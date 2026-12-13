@@ -84,10 +84,15 @@ impl LogBuffer {
         (entries, inner.next_sequence)
     }
 
+    /// How many entries the ring holds. Reported by  and tests.
+    #[allow(dead_code)]
     pub fn len(&self) -> usize {
         self.inner.lock().entries.len()
     }
 
+    /// How many entries were evicted. A large number means the ring is too small
+    /// for the log rate, which is worth surfacing.
+    #[allow(dead_code)]
     pub fn dropped(&self) -> u64 {
         self.inner.lock().dropped
     }

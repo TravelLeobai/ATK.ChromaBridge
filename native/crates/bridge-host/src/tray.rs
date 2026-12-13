@@ -18,8 +18,7 @@ use windows::core::{w, PCWSTR};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Shell::{
-    Shell_NotifyIconW, NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY,
-    NOTIFYICONDATAW,
+    Shell_NotifyIconW, NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NOTIFYICONDATAW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu, DestroyWindow,
@@ -44,8 +43,6 @@ pub struct TrayHost {
 }
 
 struct TrayState {
-    title: String,
-    tooltip: String,
     commands: Sender<Command>,
 }
 
@@ -176,8 +173,6 @@ fn notify_data(hwnd: HWND, tooltip: &str) -> NOTIFYICONDATAW {
 pub fn run(host: TrayHost) -> windows::core::Result<()> {
     let tooltip = host.tooltip.clone();
     let state = Box::into_raw(Box::new(TrayState {
-        title: host.title.clone(),
-        tooltip: tooltip.clone(),
         commands: host.commands,
     }));
     // SAFETY: the pointer is stored for the lifetime of the message loop and

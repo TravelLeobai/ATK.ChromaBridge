@@ -1,0 +1,11 @@
+[package]
+name = "lamparray"
+description = "HID LampArray (usage page 0x59): descriptor, report codec and frame staging."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }

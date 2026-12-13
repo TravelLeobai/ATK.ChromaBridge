@@ -9,8 +9,8 @@ pub mod ipc;
 pub mod sources;
 
 pub use config::{
-    DeviceSelection, DiagnosticsSettings, GeneralSettings, LightingSettings, Settings,
-    SourceKind, SourceSettings,
+    DeviceSelection, DiagnosticsSettings, GeneralSettings, LightingSettings, Settings, SourceKind,
+    SourceSettings,
 };
 pub use engine::{
     make_source, policy_for, simulated_bridge, Bridge, BridgeStatus, Metrics, TickOutcome,

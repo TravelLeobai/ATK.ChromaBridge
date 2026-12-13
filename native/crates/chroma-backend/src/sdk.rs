@@ -99,12 +99,7 @@ fn module() -> Option<&'static Module> {
                 // SAFETY: NUL terminated, and the handle is intentionally kept
                 // for the process lifetime.
                 match unsafe { LoadLibraryW(windows::core::PCWSTR(wide.as_ptr())) } {
-                    Ok(handle) => {
-                        return Some(Module {
-                            handle,
-                            path,
-                        })
-                    }
+                    Ok(handle) => return Some(Module { handle, path }),
                     Err(error) => {
                         tracing::warn!(%error, %path, "LoadLibraryW failed");
                     }
@@ -225,7 +220,10 @@ pub enum SdkError {
     #[error("the SDK does not export {0}")]
     MissingExport(&'static str),
     #[error("{function} returned {code} ({})", result_name(*code))]
-    Refused { function: &'static str, code: RzResult },
+    Refused {
+        function: &'static str,
+        code: RzResult,
+    },
 }
 
 #[cfg(test)]
@@ -235,7 +233,11 @@ mod tests {
     #[test]
     fn the_export_probe_never_panics_without_the_sdk() {
         let exports = exported_functions();
-        assert_eq!(exports.len(), 15, "the probe must cover every documented export");
+        assert_eq!(
+            exports.len(),
+            15,
+            "the probe must cover every documented export"
+        );
         // On a machine without Razer installed every entry is false, which is a
         // reported fact rather than a failure.
         if loaded_path().is_none() {

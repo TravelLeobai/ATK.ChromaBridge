@@ -33,6 +33,10 @@ struct Options {
     record: Option<PathBuf>,
     mock_only: bool,
     budget: Option<usize>,
+    /// Which display to sample, and how long to run, for the capture probe.
+    monitor: usize,
+    frames: u64,
+    ppm: Option<PathBuf>,
 }
 
 impl Default for Options {
@@ -48,6 +52,9 @@ impl Default for Options {
             record: None,
             mock_only: false,
             budget: None,
+            monitor: 0,
+            frames: 10,
+            ppm: None,
         }
     }
 }
@@ -98,6 +105,24 @@ fn main() {
                 options.record = args.get(index).map(PathBuf::from);
             }
             "--mock" => options.mock_only = true,
+            "--monitor" => {
+                index += 1;
+                options.monitor = args
+                    .get(index)
+                    .and_then(|value| value.parse().ok())
+                    .unwrap_or(0);
+            }
+            "--frames" => {
+                index += 1;
+                options.frames = args
+                    .get(index)
+                    .and_then(|value| value.parse().ok())
+                    .unwrap_or(10);
+            }
+            "--ppm" => {
+                index += 1;
+                options.ppm = args.get(index).map(PathBuf::from);
+            }
             "--budget" => {
                 index += 1;
                 options.budget = args.get(index).and_then(|value| value.parse().ok());
@@ -140,6 +165,7 @@ fn main() {
         "models" => cmd_models(&options),
         "probe" => cmd_probe(&options),
         "chroma" => cmd_chroma(&options, &positional),
+        "capture" => cmd_capture(&options, &positional),
         other => {
             eprintln!("unknown command `{other}`\n");
             print_help();
@@ -151,6 +177,171 @@ fn main() {
         eprintln!("error: {error}");
         std::process::exit(1);
     }
+}
+
+// ---------------------------------------------------------------------------
+// capture: prove the GPU screen sampler against the real display
+// ---------------------------------------------------------------------------
+
+/// `capture [WxH]` — sample the real screen through the GPU and print what came
+/// back.
+///
+/// The point of this command is evidence: it prints the backend name, whether the
+/// sampler is simulated, per-region hex colours, per-sample latency, and can dump
+/// the grid as an image. Compare a region here against a screenshot of the same
+/// area and the numbers either agree or they do not.
+fn cmd_capture(options: &Options, positional: &[String]) -> Result<(), Box<dyn std::error::Error>> {
+    let (cols, rows) = parse_grid(positional.first().map(String::as_str));
+    let mut sampler = capture_backend::open_gpu_sampler(options.monitor)?;
+
+    let status = sampler.status();
+    println!("backend    : {}", status.backend);
+    println!("simulated  : {}", status.simulated);
+    println!("available  : {}", status.available);
+    for monitor in &status.monitors {
+        let marker = if monitor.index == options.monitor {
+            "*"
+        } else {
+            " "
+        };
+        println!(" {} {}", marker, monitor.label());
+    }
+
+    let regions: Vec<lighting_engine::SampleRegion> = (0..rows)
+        .flat_map(|row| {
+            (0..cols).map(move |col| {
+                lighting_engine::SampleRegion::new(
+                    col as f32 / cols as f32,
+                    row as f32 / rows as f32,
+                    1.0 / cols as f32,
+                    1.0 / rows as f32,
+                )
+            })
+        })
+        .collect();
+
+    let frames = options.frames.max(1);
+    let mut last: Vec<lighting_engine::Rgb8> = Vec::new();
+    let mut timings = Vec::with_capacity(frames as usize);
+
+    for _ in 0..frames {
+        let started = Instant::now();
+        let colours = sampler.sample(&regions)?;
+        timings.push(started.elapsed().as_secs_f64() * 1e3);
+        last = colours;
+        // Roughly one display refresh: the capture only produces a frame when
+        // something on screen changed.
+        std::thread::sleep(Duration::from_millis(16));
+    }
+
+    if last.len() != regions.len() {
+        return Err(format!(
+            "the sampler returned {} colours for {} regions",
+            last.len(),
+            regions.len()
+        )
+        .into());
+    }
+
+    println!("\n{}x{} grid over the whole display:", cols, rows);
+    for row in 0..rows {
+        let mut line = String::new();
+        for col in 0..cols {
+            let colour = last[row * cols + col];
+            line.push_str(&format!(
+                "{:02x}{:02x}{:02x} ",
+                colour.r, colour.g, colour.b
+            ));
+        }
+        println!("  {line}");
+    }
+
+    let mut sorted = timings.clone();
+    sorted.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    let p50 = sorted[sorted.len() / 2];
+    let p95 = sorted[(sorted.len() * 95 / 100).min(sorted.len() - 1)];
+    println!("\nper-sample cost: p50 {p50:.2} ms, p95 {p95:.2} ms over {frames} samples");
+    println!(
+        "upstream reports: {} samples taken, last sample {:.2} ms",
+        sampler.status().samples,
+        sampler.status().last_sample_ms
+    );
+
+    if let Some(path) = &options.ppm {
+        write_ppm(path, &last, cols, rows)?;
+        println!("wrote {}", path.display());
+    }
+
+    if options.json {
+        let cells: Vec<String> = last
+            .iter()
+            .map(|colour| format!("{:02x}{:02x}{:02x}", colour.r, colour.g, colour.b))
+            .collect();
+        println!(
+            "\n{}",
+            serde_json::json!({
+                "backend": status.backend,
+                "simulated": status.simulated,
+                "cols": cols,
+                "rows": rows,
+                "cells": cells,
+                "p50_ms": p50,
+                "p95_ms": p95,
+            })
+        );
+    }
+    Ok(())
+}
+
+fn parse_grid(argument: Option<&str>) -> (usize, usize) {
+    let Some(text) = argument else {
+        return (8, 6);
+    };
+    let mut parts = text.split(['x', 'X']);
+    let cols = parts.next().and_then(|part| part.parse::<usize>().ok());
+    let rows = parts.next().and_then(|part| part.parse::<usize>().ok());
+    match (cols, rows) {
+        (Some(cols), Some(rows)) if cols > 0 && rows > 0 && cols <= 64 && rows <= 64 => {
+            (cols, rows)
+        }
+        _ => {
+            eprintln!("ignoring `{text}`: expected WxH such as 8x6");
+            (8, 6)
+        }
+    }
+}
+
+/// Write the sampled grid as a binary PPM, one block per region.
+///
+/// PPM because it needs no encoder and no dependency: the point is to look at the
+/// colours, and every image viewer opens a P6 file.
+fn write_ppm(
+    path: &std::path::Path,
+    colours: &[lighting_engine::Rgb8],
+    cols: usize,
+    rows: usize,
+) -> std::io::Result<()> {
+    const BLOCK: usize = 64;
+    let width = cols * BLOCK;
+    let height = rows * BLOCK;
+
+    let mut header = format!("P6\n{width} {height}\n255\n").into_bytes();
+    let mut body = vec![0u8; width * height * 3];
+    for (index, colour) in colours.iter().enumerate() {
+        let col = index % cols;
+        let row = index / cols;
+        for y in 0..BLOCK {
+            for x in 0..BLOCK {
+                let offset = ((row * BLOCK + y) * width + (col * BLOCK + x)) * 3;
+                body[offset] = colour.r;
+                body[offset + 1] = colour.g;
+                body[offset + 2] = colour.b;
+            }
+        }
+    }
+    header.extend_from_slice(&body);
+    std::fs::write(path, header)?;
+    Ok(())
 }
 
 fn print_help() {
@@ -170,8 +361,13 @@ fn print_help() {
       light <led> <rrggbb> [--allow-write]\n\
                         write one LED; refuses without --allow-write\n\
       glow <rrggbb> [--allow-write] [--budget N]\n\
-                        sweep every LED once; refuses without --allow-write\n\n\
+                        sweep every LED once; refuses without --allow-write\n\
+      capture [WxH]     sample the real screen on the GPU and print region colours\n\
+      chroma            what the Razer stack on this machine can actually do\n\n\
     OPTIONS:\n\
+      --monitor <n>          display index for capture (default 0)\n\
+      --frames <n>           samples to take (default 10)\n\
+      --ppm <file>           also write the sampled grid as a PPM image\n\
       --json                 machine-readable output\n\
       --settings-dir <dir>   where device overrides live\n\
       --timeout-ms <n>       per-report timeout (default 900)\n\
@@ -213,11 +409,7 @@ fn mock_session(model: &DeviceModel, options: &Options) -> AtkSession {
         simulated: true,
         ..Default::default()
     };
-    let mut session = AtkSession::new(
-        Box::new(transport),
-        SafetyPolicy::default(),
-        info,
-    );
+    let mut session = AtkSession::new(Box::new(transport), SafetyPolicy::default(), info);
     session.set_timeouts(
         Duration::from_millis(options.timeout_ms),
         Duration::from_millis(options.timeout_ms),
@@ -409,7 +601,10 @@ fn report_session(
         None => println!("Travel:    unknown (the board did not answer the travel channel)"),
     }
     match &status.dead_zone {
-        Some(zone) => println!("Dead band: top {:.3} mm, bottom {:.3} mm", zone.top, zone.bottom),
+        Some(zone) => println!(
+            "Dead band: top {:.3} mm, bottom {:.3} mm",
+            zone.top, zone.bottom
+        ),
         None => println!("Dead band: unknown"),
     }
     match &status.report_rate_hz {
@@ -424,7 +619,12 @@ fn report_session(
     match &status.light {
         Some(light) => println!(
             "Lighting:  effect {}, brightness {}, colour #{:02x}{:02x}{:02x}, colorful {}",
-            light.effect, light.brightness, light.color.r, light.color.g, light.color.b, light.colorful
+            light.effect,
+            light.brightness,
+            light.color.r,
+            light.color.g,
+            light.color.b,
+            light.colorful
         ),
         None => println!("Lighting:  unknown"),
     }
@@ -539,10 +739,7 @@ fn cmd_probe(options: &Options) -> Result<(), Box<dyn std::error::Error>> {
             continue;
         }
         tried += 1;
-        println!(
-            "{} ...",
-            candidate.summary()
-        );
+        println!("{} ...", candidate.summary());
         let info = SessionInfo {
             product: candidate.product.clone(),
             vendor_id: candidate.vendor_id,
@@ -559,12 +756,11 @@ fn cmd_probe(options: &Options) -> Result<(), Box<dyn std::error::Error>> {
                 continue;
             }
         };
-        let mut session = AtkSession::new(
-            Box::new(platform),
-            SafetyPolicy::default(),
-            info,
+        let mut session = AtkSession::new(Box::new(platform), SafetyPolicy::default(), info);
+        session.set_timeouts(
+            Duration::from_millis(options.timeout_ms),
+            Duration::from_millis(options.timeout_ms),
         );
-        session.set_timeouts(Duration::from_millis(options.timeout_ms), Duration::from_millis(options.timeout_ms));
         match session.exchange(&proto::build_get_protocol_version()) {
             Ok(reply) => {
                 let version = proto::decode_protocol_version(&reply);
@@ -574,7 +770,9 @@ fn cmd_probe(options: &Options) -> Result<(), Box<dyn std::error::Error>> {
                     Err(error) => println!("  firmware read failed: {error}"),
                 }
             }
-            Err(TransportError::Timeout { .. }) => println!("  no reply (not an ATK configuration collection)"),
+            Err(TransportError::Timeout { .. }) => {
+                println!("  no reply (not an ATK configuration collection)")
+            }
             Err(error) => println!("  {error}"),
         }
     }
@@ -605,14 +803,26 @@ fn cmd_chroma(options: &Options, positional: &[String]) -> Result<(), Box<dyn st
     }
 
     println!("Chroma SDK installed:     {}", capability.sdk_installed);
-    println!("Connect SDK installed:    {}", capability.connect_sdk_installed);
+    println!(
+        "Connect SDK installed:    {}",
+        capability.connect_sdk_installed
+    );
     println!("Chroma service running:   {}", capability.service_running);
     println!("A Razer process running:  {}", capability.synapse_running);
     println!("Can write effects:        {}", capability.can_write_effects);
-    println!("Can read ChromaLink:      {}", capability.can_read_chromalink);
-    println!("Can read keyboard matrix: {}", capability.can_read_keyboard_matrix);
+    println!(
+        "Can read ChromaLink:      {}",
+        capability.can_read_chromalink
+    );
+    println!(
+        "Can read keyboard matrix: {}",
+        capability.can_read_keyboard_matrix
+    );
     println!("Can read ambient output:  {}", capability.can_read_ambient);
-    println!("Best read route:          {}", capability.best_route.label());
+    println!(
+        "Best read route:          {}",
+        capability.best_route.label()
+    );
 
     println!("\nDLLs inspected:");
     for (path, exists) in &capability.inspected_paths {
@@ -628,7 +838,30 @@ fn cmd_chroma(options: &Options, positional: &[String]) -> Result<(), Box<dyn st
         println!("  [{}] {name}", if present { "x" } else { " " });
     }
 
-    if let Ok((matrix, probe)) = chroma_backend::shm::read_keyboard() {
+    if let Ok(dump) = chroma_backend::shm::dump_keyboard() {
+        println!(
+            "
+Shared-memory ring:"
+        );
+        println!(
+            "  {} records, head {}, newest slot {}, {} bytes",
+            dump.slots.len(),
+            dump.head,
+            dump.live_slot,
+            dump.size
+        );
+        for slot in dump.slots.iter().take(4) {
+            println!(
+                "  slot {}: tick {} effect {} static {:06x}",
+                slot.index,
+                slot.tick,
+                slot.effect,
+                slot.static_color & 0xFFFFFF
+            );
+        }
+    }
+
+    if let Ok((matrix, probe, encoding)) = chroma_backend::shm::read_keyboard_with_encoding() {
         println!("\nShared-memory keyboard read: OK");
         println!(
             "  section {} ({} bytes), newest tick {}",
@@ -640,6 +873,15 @@ fn cmd_chroma(options: &Options, positional: &[String]) -> Result<(), Box<dyn st
             matrix.to_rgb(0, 1),
             matrix.to_rgb(0, 2)
         );
+        println!("  colour encoding: {encoding:?}");
+        if encoding == chroma_backend::ring::ColourEncoding::Obfuscated {
+            println!(
+                "  note: colour fields are XOR-obfuscated per record. Set ATK_CHROMA_KEYSTREAM to a"
+            );
+            println!(
+                "        512-byte table to decode them; until then these words are ciphertext."
+            );
+        }
         if matrix.is_uniform() {
             println!("  note: the grid is uniform, so no application is driving it right now");
         }
@@ -654,10 +896,7 @@ fn cmd_chroma(options: &Options, positional: &[String]) -> Result<(), Box<dyn st
     Ok(())
 }
 
-fn cmd_replay(
-    _options: &Options,
-    path: Option<&String>,
-) -> Result<(), Box<dyn std::error::Error>> {
+fn cmd_replay(_options: &Options, path: Option<&String>) -> Result<(), Box<dyn std::error::Error>> {
     let Some(path) = path else {
         return Err("replay needs a recording file".into());
     };
@@ -750,7 +989,10 @@ fn cmd_models(options: &Options) -> Result<(), Box<dyn std::error::Error>> {
             if model.is_mock() { "  (simulated)" } else { "" }
         );
     }
-    println!("\nOverride directory: {}", device_models::user_device_dir().display());
+    println!(
+        "\nOverride directory: {}",
+        device_models::user_device_dir().display()
+    );
     Ok(())
 }
 
@@ -812,10 +1054,7 @@ fn cmd_benchmark(
     Ok(())
 }
 
-fn cmd_light(
-    options: &Options,
-    positional: &[String],
-) -> Result<(), Box<dyn std::error::Error>> {
+fn cmd_light(options: &Options, positional: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     if !options.allow_write {
         return Err("lighting writes need --allow-write. Nothing was sent.".into());
     }
@@ -832,15 +1071,24 @@ fn cmd_light(
         let mut session = hardware_session(&entry.candidate, options)?;
         session.identify()?;
         session.write_led(led, color)?;
-        println!("wrote LED {led} = #{:02x}{:02x}{:02x}", color.r, color.g, color.b);
+        println!(
+            "wrote LED {led} = #{:02x}{:02x}{:02x}",
+            color.r, color.g, color.b
+        );
         return Ok(());
     }
-    let model = models.iter().find(|model| model.is_mock()).ok_or("no model")?;
+    let model = models
+        .iter()
+        .find(|model| model.is_mock())
+        .ok_or("no model")?;
     println!("No hardware found; writing to the simulator instead.");
     let mut session = mock_session(model, options);
     session.identify()?;
     session.write_led(led, color)?;
-    println!("simulator accepted LED {led} = #{:02x}{:02x}{:02x}", color.r, color.g, color.b);
+    println!(
+        "simulator accepted LED {led} = #{:02x}{:02x}{:02x}",
+        color.r, color.g, color.b
+    );
     Ok(())
 }
 
@@ -884,7 +1132,11 @@ fn cmd_glow(options: &Options, positional: &[String]) -> Result<(), Box<dyn std:
     println!(
         "{written} of {} LEDs written ({})",
         model.lighting.led_count,
-        if model.is_mock() { "simulated" } else { "hardware" }
+        if model.is_mock() {
+            "simulated"
+        } else {
+            "hardware"
+        }
     );
     Ok(())
 }

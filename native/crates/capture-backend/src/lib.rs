@@ -184,47 +184,10 @@ pub fn open_gpu_sampler(monitor: usize) -> Result<Box<dyn Sampler>, CaptureError
 }
 
 #[cfg(all(windows, feature = "gpu"))]
-mod gpu {
-    use super::*;
+mod gpu;
 
-    pub fn enumerate_monitors() -> Result<Vec<MonitorInfo>, CaptureError> {
-        Err(CaptureError::Unavailable("not implemented yet".into()))
-    }
-
-    pub struct GpuSampler;
-
-    impl GpuSampler {
-        pub fn new(_monitor: usize) -> Result<Self, CaptureError> {
-            Err(CaptureError::Unavailable("not implemented yet".into()))
-        }
-    }
-
-    impl Sampler for GpuSampler {
-        fn sample(&mut self, _regions: &[SampleRegion]) -> Result<Vec<Rgb8>, CaptureError> {
-            Err(CaptureError::Unavailable("not implemented yet".into()))
-        }
-
-        fn status(&mut self) -> SamplerStatus {
-            SamplerStatus {
-                available: false,
-                simulated: false,
-                backend: "Windows Graphics Capture + D3D11".into(),
-                monitors: Vec::new(),
-                reason: Some("not implemented yet".into()),
-                last_sample_ms: 0.0,
-                samples: 0,
-            }
-        }
-
-        fn select_monitor(&mut self, _index: usize) -> Result<(), CaptureError> {
-            Err(CaptureError::Unavailable("not implemented yet".into()))
-        }
-
-        fn is_simulated(&self) -> bool {
-            false
-        }
-    }
-}
+#[cfg(all(windows, feature = "gpu"))]
+pub use gpu::GpuSampler;
 
 /// A sampler that animates, for machines with no capture permission, no
 /// monitor, or for development without looking at a screen.

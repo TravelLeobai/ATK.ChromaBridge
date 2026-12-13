@@ -33,7 +33,8 @@ fn signal(name: &str) -> bool {
     let wide_name = wide(name);
     // SAFETY: the name is NUL terminated; the handle is closed immediately.
     unsafe {
-        let handle: HANDLE = match OpenEventW(EVENT_MODIFY_STATE, false, PCWSTR(wide_name.as_ptr())) {
+        let handle: HANDLE = match OpenEventW(EVENT_MODIFY_STATE, false, PCWSTR(wide_name.as_ptr()))
+        {
             Ok(handle) => handle,
             Err(_) => return false,
         };

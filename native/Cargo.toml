@@ -7,6 +7,7 @@ members = [
     "crates/lighting-engine",
     "crates/chroma-backend",
     "crates/capture-backend",
+    "crates/lamparray",
     "crates/bridge-core",
     "crates/bridge-host",
     "crates/atkbridge-cli",
@@ -15,10 +16,7 @@ members = [
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.85"
 license = "MIT"
-authors = ["ATK.ChromaBridge contributors"]
-repository = "https://example.invalid/ATK.ChromaBridge"
 
 [workspace.dependencies]
 device-models = { path = "crates/device-models" }
@@ -36,7 +34,6 @@ serde_json = "1"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt", "json"] }
 parking_lot = "0.12"
-crossbeam-channel = "0.5"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "sync", "time", "signal"] }
 
 # Windows bindings. Only the namespaces the bridge actually consumes are enabled:

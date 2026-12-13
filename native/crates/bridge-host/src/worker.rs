@@ -14,12 +14,12 @@ use std::time::{Duration, Instant};
 use tokio::sync::oneshot::Sender;
 
 pub enum Command {
+    /// Ask the worker to stop and join. Sent by the tray's Quit path.
+    Stop,
     Request {
         request: Request,
         reply: Sender<Response>,
     },
-    /// Stop the worker after finishing the current frame.
-    Stop,
 }
 
 /// What the worker needs from the outside world.
@@ -49,7 +49,12 @@ impl Worker {
             .models
             .iter()
             .find(|model| model.id == context.settings.device.model_id)
-            .or_else(|| context.models.iter().find(|model| model.transport.is_mock()))
+            .or_else(|| {
+                context
+                    .models
+                    .iter()
+                    .find(|model| model.transport.is_mock())
+            })
             .cloned()
             .unwrap_or_else(|| {
                 device_models::builtin_models()
@@ -112,7 +117,9 @@ impl Worker {
             if !self.paused {
                 match self.bridge.tick(Instant::now()) {
                     TickOutcome::Idle => {}
-                    TickOutcome::Sent { .. } | TickOutcome::Deferred { .. } | TickOutcome::NoDevice => {}
+                    TickOutcome::Sent { .. }
+                    | TickOutcome::Deferred { .. }
+                    | TickOutcome::NoDevice => {}
                 }
             }
 
@@ -124,7 +131,9 @@ impl Worker {
             // Sleep until the next frame is plausibly due. Never a fixed 1 ms
             // spin: on a 15 FPS target that would burn a core for nothing.
             let interval = self.bridge.scheduler().interval();
-            let wait = interval.min(Duration::from_millis(16)).max(Duration::from_millis(1));
+            let wait = interval
+                .min(Duration::from_millis(16))
+                .max(Duration::from_millis(1));
             match commands.recv_timeout(wait) {
                 Ok(Command::Stop) => {
                     if self.bridge.settings().general.release_on_exit {
@@ -180,7 +189,12 @@ impl Worker {
             },
             Request::Preview => {
                 let mut frame = lighting_engine::Frame::new(1, 1);
-                if self.bridge.preview().take_if_newer(self.preview_seq, &mut frame).is_some() {
+                if self
+                    .bridge
+                    .preview()
+                    .take_if_newer(self.preview_seq, &mut frame)
+                    .is_some()
+                {
                     self.preview_seq = self.bridge.status().preview_seq;
                     self.preview_cache = Some(Preview::from_frame(
                         self.preview_seq,
@@ -190,20 +204,24 @@ impl Worker {
                     ));
                 }
                 match &self.preview_cache {
-                    Some(preview) => Response::Preview(preview.clone()),
+                    Some(preview) => Response::Preview(Box::new(preview.clone())),
                     None => {
                         // No frame yet: hand back an empty layout so the UI can
                         // draw the keyboard instead of a blank panel.
                         let empty = lighting_engine::Frame::new(
-                            if self.bridge.model().lighting.led_topology.planes() > 1 { 2 } else { 1 },
+                            if self.bridge.model().lighting.led_topology.planes() > 1 {
+                                2
+                            } else {
+                                1
+                            },
                             self.bridge.model().lighting.led_count as usize,
                         );
-                        Response::Preview(Preview::from_frame(
+                        Response::Preview(Box::new(Preview::from_frame(
                             0,
                             &empty,
                             self.bridge.model(),
                             self.bridge.settings().device.is_simulated(),
-                        ))
+                        )))
                     }
                 }
             }
@@ -211,17 +229,19 @@ impl Worker {
                 json: serde_json::to_string_pretty(self.bridge.settings())
                     .unwrap_or_else(|_| "{}".into()),
             },
-            Request::ApplySettings { settings } => match serde_json::from_str::<Settings>(&settings) {
-                Ok(settings) => {
-                    let settings = settings.migrate();
-                    self.bridge.apply_settings(settings.clone());
-                    let _ = settings.save(&self.settings_dir);
-                    Response::Ok
+            Request::ApplySettings { settings } => {
+                match serde_json::from_str::<Settings>(&settings) {
+                    Ok(settings) => {
+                        let settings = settings.migrate();
+                        self.bridge.apply_settings(settings.clone());
+                        let _ = settings.save(&self.settings_dir);
+                        Response::Ok
+                    }
+                    Err(error) => Response::Error {
+                        message: format!("settings rejected: {error}"),
+                    },
                 }
-                Err(error) => Response::Error {
-                    message: format!("settings rejected: {error}"),
-                },
-            },
+            }
             Request::SelectDevice {
                 backend,
                 model_id,
@@ -254,9 +274,9 @@ impl Worker {
             }
             Request::SetSource { kind } => {
                 let mut settings = self.bridge.settings().clone();
-                match serde_json::from_value::<bridge_core::SourceKind>(
-                    serde_json::Value::String(kind),
-                ) {
+                match serde_json::from_value::<bridge_core::SourceKind>(serde_json::Value::String(
+                    kind,
+                )) {
                     Ok(kind) => {
                         settings.source.kind = kind;
                         self.bridge.apply_settings(settings.clone());
@@ -306,15 +326,29 @@ impl Worker {
         status
     }
 
-    fn select_device(&mut self, backend: String, model_id: &str, hid_path: Option<String>) -> Response {
-        let Some(model) = self.models.iter().find(|model| model.id == model_id).cloned() else {
+    fn select_device(
+        &mut self,
+        backend: String,
+        model_id: &str,
+        hid_path: Option<String>,
+    ) -> Response {
+        let Some(model) = self
+            .models
+            .iter()
+            .find(|model| model.id == model_id)
+            .cloned()
+        else {
             return Response::Error {
                 message: format!("unknown device model `{model_id}`"),
             };
         };
 
         let mut settings = self.bridge.settings().clone();
-        settings.device.backend = if backend == "hardware" { "hardware".into() } else { "simulated".into() };
+        settings.device.backend = if backend == "hardware" {
+            "hardware".into()
+        } else {
+            "simulated".into()
+        };
         settings.device.model_id = model.id.clone();
         settings.device.hid_path = hid_path.clone();
 
@@ -334,15 +368,12 @@ impl Worker {
         if let Some(error) = error {
             return Response::Error { message: error };
         }
-        let Some(entry) = found
-            .iter()
-            .find(|entry| {
-                hid_path
-                    .as_deref()
-                    .map(|path| entry.candidate.path == path)
-                    .unwrap_or(true)
-            })
-        else {
+        let Some(entry) = found.iter().find(|entry| {
+            hid_path
+                .as_deref()
+                .map(|path| entry.candidate.path == path)
+                .unwrap_or(true)
+        }) else {
             return Response::Error {
                 message: format!(
                     "no HID collection matches {} (VID 0x{:04x}, usage 0xFF60:0x61). \
@@ -353,7 +384,10 @@ impl Worker {
             };
         };
 
-        match atk_hid::AtkSession::open_real(&entry.candidate, bridge_core::engine::policy_for(&settings)) {
+        match atk_hid::AtkSession::open_real(
+            &entry.candidate,
+            bridge_core::engine::policy_for(&settings),
+        ) {
             Ok(mut session) => {
                 if let Err(error) = session.identify() {
                     return Response::Error {

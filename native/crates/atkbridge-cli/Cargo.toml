@@ -10,7 +10,6 @@ name = "atkbridge"
 path = "src/main.rs"
 
 [dependencies]
-anyhow = { workspace = true }
 atk-hid = { workspace = true }
 atk-protocol = { workspace = true }
 bridge-core = { workspace = true }

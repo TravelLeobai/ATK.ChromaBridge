@@ -54,7 +54,10 @@ pub async fn serve(name: String, commands: Sender<Command>) -> std::io::Result<(
     }
 }
 
-async fn serve_connection(mut server: NamedPipeServer, commands: Sender<Command>) -> std::io::Result<()> {
+async fn serve_connection(
+    mut server: NamedPipeServer,
+    commands: Sender<Command>,
+) -> std::io::Result<()> {
     // A client that connects and then sits idle must not pin a task forever;
     // the app reconnects, so a closed pipe is cheap.
     let idle = Duration::from_secs(600);
@@ -71,7 +74,13 @@ async fn serve_connection(mut server: NamedPipeServer, commands: Sender<Command>
             Ok(length) => length,
             Err(error) => {
                 tracing::warn!(%error, "refusing an oversized message");
-                let _ = write_response(&mut server, &Response::Error { message: error.to_string() }).await;
+                let _ = write_response(
+                    &mut server,
+                    &Response::Error {
+                        message: error.to_string(),
+                    },
+                )
+                .await;
                 return Ok(());
             }
         };

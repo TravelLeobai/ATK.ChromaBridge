@@ -11,10 +11,6 @@ use std::path::{Path, PathBuf};
 pub const SCHEMA: u32 = 1;
 pub const FILE_NAME: &str = "settings.json";
 
-fn default_true() -> bool {
-    true
-}
-
 fn default_budget() -> usize {
     // 126 LEDs is a full frame. Sending every LED every frame at 30 FPS would be
     // 3780 reports/s, which the configuration endpoint cannot take. The budget
@@ -182,20 +178,11 @@ impl Default for GeneralSettings {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct DiagnosticsSettings {
     pub record_traffic: bool,
     pub recording_dir: Option<String>,
-}
-
-impl Default for DiagnosticsSettings {
-    fn default() -> Self {
-        Self {
-            record_traffic: false,
-            recording_dir: None,
-        }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

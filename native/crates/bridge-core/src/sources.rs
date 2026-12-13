@@ -168,7 +168,10 @@ impl Source for StaticSource {
     ) -> Result<SourceOutput, SourceError> {
         self.samples += 1;
         let mut output = SourceOutput::uniform(self.color, model.keys.len());
-        output.detail = format!("#{:02x}{:02x}{:02x}", self.color.r, self.color.g, self.color.b);
+        output.detail = format!(
+            "#{:02x}{:02x}{:02x}",
+            self.color.r, self.color.g, self.color.b
+        );
         Ok(output)
     }
 
@@ -179,7 +182,10 @@ impl Source for StaticSource {
             available: true,
             simulated: false,
             reason: None,
-            detail: format!("#{:02x}{:02x}{:02x}", self.color.r, self.color.g, self.color.b),
+            detail: format!(
+                "#{:02x}{:02x}{:02x}",
+                self.color.r, self.color.g, self.color.b
+            ),
             sample_ms: 0.0,
             samples: self.samples,
             errors: 0,
@@ -351,7 +357,11 @@ impl ScreenSource {
         self.sampler.as_mut()
     }
 
-    fn regions_for(model: &DeviceModel, mapping: &SpatialMapping, bands: bool) -> Vec<SampleRegion> {
+    fn regions_for(
+        model: &DeviceModel,
+        mapping: &SpatialMapping,
+        bands: bool,
+    ) -> Vec<SampleRegion> {
         let mut regions = Vec::with_capacity(model.keys.len() * if bands { 2 } else { 1 });
         for (index, key) in model.keys.iter().enumerate() {
             let region = mapping.region_of(index, key, model.identity.width_u);
@@ -369,7 +379,13 @@ impl ScreenSource {
 
 impl Source for ScreenSource {
     fn name(&self) -> &str {
-        "screen capture"
+        if self.sampler.is_simulated() {
+            // The label has to carry the truth: a fallback to the simulator is
+            // still a fallback, and the UI shows this string verbatim.
+            "screen capture (simulated)"
+        } else {
+            "screen capture"
+        }
     }
 
     fn sample(
@@ -432,16 +448,24 @@ impl Source for ScreenSource {
     }
 
     fn status(&self) -> SourceStatus {
+        // Ask the sampler, do not assume. A GPU failure falls back to the
+        // simulator, and reporting that as real capture would be a lie the user
+        // cannot see through.
+        let simulated = self.sampler.is_simulated();
+        let reason = if self.errors > 0 {
+            Some(self.last_detail.clone())
+        } else if simulated {
+            Some("the GPU sampler did not start; colours are generated".into())
+        } else {
+            None
+        };
+
         SourceStatus {
-            name: "screen capture".into(),
+            name: self.name().into(),
             kind: "screen".into(),
-            available: self.errors == 0 || self.last_good.is_some(),
-            simulated: false,
-            reason: if self.errors > 0 {
-                Some(self.last_detail.clone())
-            } else {
-                None
-            },
+            available: simulated || self.errors == 0 || self.last_good.is_some(),
+            simulated,
+            reason,
             detail: self.last_detail.clone(),
             sample_ms: self.last_ms,
             samples: self.samples,
@@ -450,7 +474,7 @@ impl Source for ScreenSource {
     }
 
     fn is_simulated(&self) -> bool {
-        false
+        self.sampler.is_simulated()
     }
 }
 

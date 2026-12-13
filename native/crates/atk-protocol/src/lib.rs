@@ -60,6 +60,12 @@ pub enum ProtocolError {
     },
     #[error("{0}")]
     Unsupported(&'static str),
+    #[error("{leds} LEDs do not fit a {report_bytes}-byte report, which holds {capacity}")]
+    FrameTooLarge {
+        leds: usize,
+        capacity: usize,
+        report_bytes: usize,
+    },
 }
 
 /// How much trust to place in a command.
@@ -99,6 +105,8 @@ impl Verification {
 }
 
 /// Command ids. Reads are always allowed; the safety policy gates writes.
+pub mod rgb_stream;
+
 pub mod command {
     pub const GET_PROTOCOL_VERSION: u8 = 0x01;
     pub const GET_KEYBOARD_VALUE: u8 = 0x02;
@@ -111,7 +119,9 @@ pub mod command {
     pub fn verification(cmd: u8) -> Option<crate::Verification> {
         use crate::Verification::*;
         match cmd {
-            GET_PROTOCOL_VERSION | GET_KEYBOARD_VALUE | KEYMAP_GET_BUFFER => Some(ObservedOnHardware),
+            GET_PROTOCOL_VERSION | GET_KEYBOARD_VALUE | KEYMAP_GET_BUFFER => {
+                Some(ObservedOnHardware)
+            }
             SET_KEYBOARD_VALUE | LIGHTING_SET_VALUE | LIGHTING_GET_VALUE => Some(FromVendorBundle),
             TAP_DANCE_WRITE => Some(FromVendorBundle),
             _ => None,
@@ -240,6 +250,7 @@ impl<'de> Deserialize<'de> for Rgb {
     }
 }
 
+#[allow(dead_code)] // kept for the next channel that needs a range check
 fn byte_of(value: i64, name: &'static str) -> Result<u8, ProtocolError> {
     if (0..=0xff).contains(&value) {
         Ok(value as u8)
@@ -601,17 +612,15 @@ pub fn decode_key_light(reply: &[u8]) -> (u8, Rgb) {
 /// protocol offers no packed per-LED frame. See
 /// [`LED_BUDGET`] for the consequence.
 pub fn build_set_key_light(key: u8, color: Rgb) -> Result<Frame, ProtocolError> {
-    custom_set(
-        channel::KEY_LIGHT,
-        &[key, color.r, color.g, color.b],
-    )
+    custom_set(channel::KEY_LIGHT, &[key, color.r, color.g, color.b])
 }
 
 /// How many LEDs one full frame costs, as a function of LED count.
 ///
 /// Used by the scheduler to derive the achievable frame rate *before* it
 /// promises one, instead of silently queueing backlog.
-pub const LED_BUDGET: &str = "one 32-byte report per LED per frame; the protocol has no packed frame write";
+pub const LED_BUDGET: &str =
+    "one 32-byte report per LED per frame; the protocol has no packed frame write";
 
 // ---------------------------------------------------------------------------
 // per-key magnet settings
@@ -634,7 +643,10 @@ pub fn decode_key_travel(reply: &[u8]) -> f32 {
 
 pub fn build_set_key_travel(row: u8, col: u8, mm: f64) -> Result<Frame, ProtocolError> {
     let value = milli_of(mm, "travel")?;
-    custom_set(channel::ONE_TOG_TH, &[row, col, (value >> 8) as u8, value as u8])
+    custom_set(
+        channel::ONE_TOG_TH,
+        &[row, col, (value >> 8) as u8, value as u8],
+    )
 }
 
 pub fn build_get_key_rapid_trigger(row: u8, col: u8) -> Result<Frame, ProtocolError> {
@@ -706,9 +718,7 @@ pub fn decode_keymap_chunk(reply: &[u8], length: usize) -> Vec<u8> {
 
 pub fn decode_keymap(bytes: &[u8], rows: u8, cols: u8) -> Vec<u16> {
     let total = rows as usize * cols as usize;
-    (0..total)
-        .map(|i| u16_at(bytes, i * 2))
-        .collect()
+    (0..total).map(|i| u16_at(bytes, i * 2)).collect()
 }
 
 // ---------------------------------------------------------------------------
@@ -821,7 +831,8 @@ impl SafetyPolicy {
                     channel::ONE_TOG_TH
                     | channel::ONE_RT
                     | channel::DEAD_BAND
-                    | channel::DKS | channel::ENTRY => WriteIntent::KeyFeel,
+                    | channel::DKS
+                    | channel::ENTRY => WriteIntent::KeyFeel,
                     channel::ADVANCED_KEY | channel::FEATURE => WriteIntent::KeyMapping,
                     channel::REPORT_RATE | channel::RESTART => WriteIntent::PollingRate,
                     other => {
@@ -945,8 +956,16 @@ mod tests {
 
     #[test]
     fn firmware_2_1_moves_decoration_to_zone_53() {
-        assert!(Firmware { major: 2, minor: 0x10 }.is_v2_or_later());
-        assert!(!Firmware { major: 2, minor: 0x00 }.is_v2_or_later());
+        assert!(Firmware {
+            major: 2,
+            minor: 0x10
+        }
+        .is_v2_or_later());
+        assert!(!Firmware {
+            major: 2,
+            minor: 0x00
+        }
+        .is_v2_or_later());
         assert_eq!(zone_channel(light_zone::LOGO, false), channel::LOGO_LIGHT);
         assert_eq!(
             zone_channel(light_zone::LOGO, true),
@@ -970,16 +989,18 @@ mod tests {
             Err(Denied::IntentNotAllowed("key feel"))
         );
         assert_eq!(
-            policy.check(&build_set_key_rapid_trigger(
-                1,
-                1,
-                &RapidTrigger {
-                    enabled: true,
-                    press: 0.1,
-                    release: 0.1
-                }
-            )
-            .unwrap()),
+            policy.check(
+                &build_set_key_rapid_trigger(
+                    1,
+                    1,
+                    &RapidTrigger {
+                        enabled: true,
+                        press: 0.1,
+                        release: 0.1
+                    }
+                )
+                .unwrap()
+            ),
             Err(Denied::IntentNotAllowed("key feel"))
         );
     }

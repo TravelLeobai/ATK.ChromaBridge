@@ -12,7 +12,11 @@ use std::time::{Duration, Instant};
 /// One request/response channel to a keyboard.
 pub trait Transport: Send {
     /// Send one report and wait for its matching reply.
-    fn exchange(&mut self, frame: &[u8], timeout: Duration) -> Result<[u8; ATK_FRAME_LENGTH], TransportError>;
+    fn exchange(
+        &mut self,
+        frame: &[u8],
+        timeout: Duration,
+    ) -> Result<[u8; ATK_FRAME_LENGTH], TransportError>;
 
     /// Short description for logs and the UI.
     fn describe(&self) -> String;

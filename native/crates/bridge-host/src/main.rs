@@ -84,8 +84,9 @@ fn default_log_path(settings_dir: &std::path::Path) -> PathBuf {
 /// Wire up three sinks: the in-memory ring the UI tails, a file for later, and
 /// stderr in debug builds.
 fn init_logging(log_path: &std::path::Path, buffer: LogBuffer) {
-    let filter = EnvFilter::try_from_default_env()
-        .unwrap_or_else(|_| EnvFilter::new("info,atk_hid=debug,bridge_core=debug,bridge_host=debug"));
+    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| {
+        EnvFilter::new("info,atk_hid=debug,bridge_core=debug,bridge_host=debug")
+    });
 
     let file_layer = std::fs::OpenOptions::new()
         .create(true)
@@ -166,9 +167,8 @@ fn main() -> anyhow::Result<()> {
     }
     let _ = settings.save(&args.settings_dir);
 
-    let (models, model_errors) = device_models::load_models(Some(
-        &args.settings_dir.join("devices"),
-    ));
+    let (models, model_errors) =
+        device_models::load_models(Some(&args.settings_dir.join("devices")));
     for error in &model_errors {
         tracing::warn!(%error, "device definition rejected");
     }

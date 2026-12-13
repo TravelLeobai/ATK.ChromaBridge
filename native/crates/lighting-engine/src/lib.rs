@@ -92,8 +92,16 @@ impl Rgb8 {
 
     pub fn lerp(self, other: Rgb8, t: f32) -> Rgb8 {
         let t = t.clamp(0.0, 1.0);
-        let mix = |a: u8, b: u8| (a as f32 + (b as f32 - a as f32) * t).round().clamp(0.0, 255.0) as u8;
-        Rgb8::new(mix(self.r, other.r), mix(self.g, other.g), mix(self.b, other.b))
+        let mix = |a: u8, b: u8| {
+            (a as f32 + (b as f32 - a as f32) * t)
+                .round()
+                .clamp(0.0, 255.0) as u8
+        };
+        Rgb8::new(
+            mix(self.r, other.r),
+            mix(self.g, other.g),
+            mix(self.b, other.b),
+        )
     }
 }
 
@@ -194,7 +202,9 @@ impl Frame {
     }
 
     pub fn is_dark(&self) -> bool {
-        self.pixels.iter().all(|p| p[0] == 0 && p[1] == 0 && p[2] == 0)
+        self.pixels
+            .iter()
+            .all(|p| p[0] == 0 && p[1] == 0 && p[2] == 0)
     }
 }
 
@@ -467,10 +477,7 @@ impl SampleRegion {
 
     /// Map a point inside this region to 0..1 in region-local space.
     pub fn local(&self, u: f32, v: f32) -> (f32, f32) {
-        (
-            self.x + u * self.w,
-            self.y + v * self.h,
-        )
+        (self.x + u * self.w, self.y + v * self.h)
     }
 }
 
@@ -516,7 +523,12 @@ pub enum SpatialMapping {
 }
 
 impl SpatialMapping {
-    pub fn region_of(&self, key_index: usize, key: &device_models::Key, width_u: f32) -> SampleRegion {
+    pub fn region_of(
+        &self,
+        key_index: usize,
+        key: &device_models::Key,
+        width_u: f32,
+    ) -> SampleRegion {
         match self {
             SpatialMapping::Uniform { region } => *region,
             SpatialMapping::Grid { region, margin } => {
@@ -526,7 +538,11 @@ impl SpatialMapping {
                 let x = region.x + (margin + u * usable_w) * region.w;
                 // Five bands, one per row, but a wide key (space) gets one band
                 // so its two LEDs do not disagree across 6.5 key widths.
-                let band = if key.w >= 4.0 { 0.5 } else { (key.y + key.h / 2.0) / 5.0 };
+                let band = if key.w >= 4.0 {
+                    0.5
+                } else {
+                    (key.y + key.h / 2.0) / 5.0
+                };
                 let y = region.y + band.clamp(0.0, 1.0) * region.h;
                 SampleRegion::new(x - 0.01, y - 0.01, 0.02, 0.02)
             }
@@ -747,7 +763,8 @@ impl Scheduler {
                 if elapsed >= self.interval() {
                     // Snap `last_tick` forward by whole intervals so a stalled
                     // scheduler does not build a burst of catch-up frames.
-                    let intervals = (elapsed.as_micros() / self.interval().as_micros().max(1)) as u32;
+                    let intervals =
+                        (elapsed.as_micros() / self.interval().as_micros().max(1)) as u32;
                     self.last_tick = Some(last + self.interval() * intervals.max(1));
                     self.frames_due += 1;
                     true
@@ -773,7 +790,7 @@ impl Scheduler {
         }
         self.latency_window.push_back(latency.as_secs_f32() * 1e3);
 
-        if self.frames_written % 30 == 0 {
+        if self.frames_written.is_multiple_of(30) {
             self.effective_hz = self.adaptive_hz();
         }
     }
@@ -789,7 +806,8 @@ impl Scheduler {
             return None;
         }
         self.latency_sorted.clear();
-        self.latency_sorted.extend(self.latency_window.iter().copied());
+        self.latency_sorted
+            .extend(self.latency_window.iter().copied());
         self.latency_sorted
             .sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
         let index = ((self.latency_sorted.len() as f32) * 0.95).ceil() as usize;
@@ -950,8 +968,10 @@ mod tests {
     #[test]
     fn neutral_settings_are_detected() {
         assert!(ColorSettings::default().is_neutral());
-        let mut settings = ColorSettings::default();
-        settings.gamma = 1.2;
+        let settings = ColorSettings {
+            gamma: 1.2,
+            ..ColorSettings::default()
+        };
         assert!(!settings.is_neutral());
     }
 
@@ -974,7 +994,10 @@ mod tests {
         // darkened substantially and that the ceiling still applies.
         let scaled = frame.get(0, 0);
         assert!(scaled.r < 200, "brightness 0.5 must darken, got {scaled:?}");
-        assert!(scaled.r > 100, "brightness 0.5 must not crush, got {scaled:?}");
+        assert!(
+            scaled.r > 100,
+            "brightness 0.5 must not crush, got {scaled:?}"
+        );
         assert_eq!(frame.get(0, 1).r, 120, "max_level must clamp");
         assert!(frame.get(0, 1).g <= 120 && frame.get(0, 1).b <= 120);
     }
@@ -1097,8 +1120,14 @@ mod tests {
         let model = DeviceModel::from_json(BUILTIN_FUZZY63_V2).unwrap();
         for key in &model.keys {
             let region = mapping.region_of(0, key, model.identity.width_u);
-            assert!(region.x >= 0.0 && region.x + region.w <= 1.0001, "{region:?}");
-            assert!(region.y >= 0.0 && region.y + region.h <= 1.0001, "{region:?}");
+            assert!(
+                region.x >= 0.0 && region.x + region.w <= 1.0001,
+                "{region:?}"
+            );
+            assert!(
+                region.y >= 0.0 && region.y + region.h <= 1.0001,
+                "{region:?}"
+            );
         }
     }
 

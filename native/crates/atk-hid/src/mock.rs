@@ -195,7 +195,11 @@ impl MockTransport {
         state.window_reports > self.config.reports_per_second
     }
 
-    fn answer(state: &mut MockState, config: &MockConfig, frame: &[u8]) -> Result<[u8; ATK_FRAME_LENGTH], TransportError> {
+    fn answer(
+        state: &mut MockState,
+        config: &MockConfig,
+        frame: &[u8],
+    ) -> Result<[u8; ATK_FRAME_LENGTH], TransportError> {
         let mut reply = [0u8; ATK_FRAME_LENGTH];
         let command = *frame.first().unwrap_or(&0);
 
@@ -217,11 +221,12 @@ impl MockTransport {
                     }
                     proto::channel::TRAVEL => {
                         let t = &state.travel;
-                        let put = |reply: &mut [u8; ATK_FRAME_LENGTH], offset: usize, value: f32| {
-                            let raw = (value * 1000.0).round() as u16;
-                            let at = proto::ATK_PAYLOAD_OFFSET + offset;
-                            reply[at..at + 2].copy_from_slice(&raw.to_be_bytes());
-                        };
+                        let put =
+                            |reply: &mut [u8; ATK_FRAME_LENGTH], offset: usize, value: f32| {
+                                let raw = (value * 1000.0).round() as u16;
+                                let at = proto::ATK_PAYLOAD_OFFSET + offset;
+                                reply[at..at + 2].copy_from_slice(&raw.to_be_bytes());
+                            };
                         put(&mut reply, 2, t.travel_max);
                         put(&mut reply, 4, t.travel_min);
                         put(&mut reply, 6, t.travel_step);
@@ -321,7 +326,8 @@ impl MockTransport {
             proto::command::KEYMAP_GET_BUFFER => {
                 reply[0] = command;
                 // A plausible 5x15 keymap: sequential 0x04.. codes.
-                let offset = ((*frame.get(1).unwrap_or(&0) as usize) << 8) | *frame.get(2).unwrap_or(&0) as usize;
+                let offset = ((*frame.get(1).unwrap_or(&0) as usize) << 8)
+                    | *frame.get(2).unwrap_or(&0) as usize;
                 let length = *frame.get(3).unwrap_or(&0) as usize;
                 for chunk in 0..length {
                     reply[4 + chunk] = (offset + chunk) as u8;
@@ -351,10 +357,11 @@ impl Transport for MockTransport {
         let jitter = if self.config.jitter.is_zero() {
             0
         } else {
-            let mut rng = Rng(
-                Instant::now().elapsed().as_nanos() as u64
-                    ^ self.written.load(Ordering::Relaxed).wrapping_mul(0x9e37_79b9),
-            );
+            let mut rng = Rng(Instant::now().elapsed().as_nanos() as u64
+                ^ self
+                    .written
+                    .load(Ordering::Relaxed)
+                    .wrapping_mul(0x9e37_79b9));
             (rng.next_f64() * self.config.jitter.as_micros() as f64) as u64
         };
         std::thread::sleep(self.config.latency + Duration::from_micros(jitter));
@@ -479,7 +486,10 @@ mod tests {
     fn travel_limits_round_trip() {
         let mut mock = transport();
         let reply = mock
-            .exchange(&proto::build_get_travel_limits().unwrap(), Duration::from_millis(50))
+            .exchange(
+                &proto::build_get_travel_limits().unwrap(),
+                Duration::from_millis(50),
+            )
             .unwrap();
         let limits = proto::decode_travel_limits(&reply);
         assert!((limits.travel_max - 3.2).abs() < 1e-4);
@@ -515,7 +525,11 @@ mod tests {
                 Duration::from_millis(50),
             )
             .unwrap();
-        assert_ne!(reply[2], proto::channel::KEY_LIGHT, "expected an error marker");
+        assert_ne!(
+            reply[2],
+            proto::channel::KEY_LIGHT,
+            "expected an error marker"
+        );
     }
 
     #[test]
@@ -533,11 +547,17 @@ mod tests {
         let mut mock = transport();
         mock.disconnect();
         assert!(mock
-            .exchange(&proto::build_get_protocol_version(), Duration::from_millis(20))
+            .exchange(
+                &proto::build_get_protocol_version(),
+                Duration::from_millis(20)
+            )
             .is_err());
         mock.reconnect();
         assert!(mock
-            .exchange(&proto::build_get_protocol_version(), Duration::from_millis(20))
+            .exchange(
+                &proto::build_get_protocol_version(),
+                Duration::from_millis(20)
+            )
             .is_ok());
     }
 
@@ -563,6 +583,9 @@ mod tests {
         let error = mock
             .exchange(&[0x7f; 32], Duration::from_millis(20))
             .unwrap_err();
-        assert!(matches!(error, TransportError::Timeout { command: 0x7f, .. }));
+        assert!(matches!(
+            error,
+            TransportError::Timeout { command: 0x7f, .. }
+        ));
     }
 }

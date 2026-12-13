@@ -66,7 +66,6 @@ pub struct SessionStats {
     pub reconnects: u64,
 }
 
-
 /// Encode errors are programming errors, not transport failures; fold them into
 /// the transport error type so the caller has one error to reason about.
 fn protocol_error(error: proto::ProtocolError) -> TransportError {
@@ -136,11 +135,7 @@ pub struct AtkSession {
 }
 
 impl AtkSession {
-    pub fn new(
-        transport: Box<dyn Transport>,
-        policy: SafetyPolicy,
-        info: SessionInfo,
-    ) -> Self {
+    pub fn new(transport: Box<dyn Transport>, policy: SafetyPolicy, info: SessionInfo) -> Self {
         let limiter = RateLimiter::new(policy.max_reports_per_second);
         Self {
             transport,
@@ -228,7 +223,10 @@ impl AtkSession {
 
     /// Raw exchange with the policy applied. Used by the diagnostics CLI, which
     /// must be able to see a refusal rather than have it silently swallowed.
-    pub fn exchange(&mut self, frame: &[u8]) -> Result<[u8; proto::ATK_FRAME_LENGTH], TransportError> {
+    pub fn exchange(
+        &mut self,
+        frame: &[u8],
+    ) -> Result<[u8; proto::ATK_FRAME_LENGTH], TransportError> {
         // Reads pass straight through; writes are gated.
         let is_write = matches!(
             frame.first(),
@@ -366,13 +364,14 @@ impl AtkSession {
             proto::decode_feature,
             &mut failed,
         );
-        status.report_rate_hz = self.read_or_note(
-            proto::build_get_report_rate(),
-            "polling rate",
-            proto::decode_report_rate,
-            &mut failed,
-        )
-        .flatten();
+        status.report_rate_hz = self
+            .read_or_note(
+                proto::build_get_report_rate(),
+                "polling rate",
+                proto::decode_report_rate,
+                &mut failed,
+            )
+            .flatten();
         status.sleep_seconds = self.read_or_note(
             proto::build_get_sleep(),
             "light-off timer",
@@ -397,7 +396,9 @@ impl AtkSession {
     pub fn read_keymap(&mut self, rows: u8, cols: u8) -> Result<Vec<u16>, TransportError> {
         let mut bytes = Vec::with_capacity(rows as usize * cols as usize * 2);
         for (offset, length) in proto::keymap_chunks(rows, cols) {
-            let reply = self.exchange(&proto::build_get_keymap_chunk(offset, length).map_err(protocol_error)?)?;
+            let reply = self.exchange(
+                &proto::build_get_keymap_chunk(offset, length).map_err(protocol_error)?,
+            )?;
             bytes.extend_from_slice(&proto::decode_keymap_chunk(&reply, length));
         }
         Ok(proto::decode_keymap(&bytes, rows, cols))
@@ -445,7 +446,10 @@ impl AtkSession {
         (sent, remainder)
     }
 
-    pub fn write_light_config(&mut self, config: &proto::LightConfig) -> Result<(), TransportError> {
+    pub fn write_light_config(
+        &mut self,
+        config: &proto::LightConfig,
+    ) -> Result<(), TransportError> {
         self.write(&proto::build_set_light_config(config).map_err(protocol_error)?)
     }
 }
@@ -493,7 +497,11 @@ mod tests {
             .unwrap_err();
         assert!(matches!(error, TransportError::Refused(_)));
         assert_eq!(session.stats().reports_written, before);
-        assert_eq!(session.stats().denied, 0, "denial is reported to the caller, not counted here");
+        assert_eq!(
+            session.stats().denied,
+            0,
+            "denial is reported to the caller, not counted here"
+        );
     }
 
     #[test]

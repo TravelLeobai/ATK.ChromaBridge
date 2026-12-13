@@ -20,12 +20,17 @@ pub const MAX_MESSAGE: usize = 16 * 1024 * 1024;
 #[serde(tag = "op", rename_all = "kebab-case")]
 pub enum Request {
     /// First message on a connection.
-    Hello { client: String, version: u32 },
+    Hello {
+        client: String,
+        version: u32,
+    },
     Status,
     Preview,
     Settings,
     /// Replace the whole settings document.
-    ApplySettings { settings: String },
+    ApplySettings {
+        settings: String,
+    },
     /// Which device to drive.
     SelectDevice {
         backend: String,
@@ -41,17 +46,27 @@ pub enum Request {
     /// Capture the board's own lighting block so `Release` can restore it.
     CaptureBaseline,
     /// Start or stop the loop.
-    SetPaused { paused: bool },
+    SetPaused {
+        paused: bool,
+    },
     /// Switch source kind without touching anything else.
-    SetSource { kind: String },
+    SetSource {
+        kind: String,
+    },
     /// A simulated-device fault injection, for testing the reconnect path.
-    MockDisconnect { reconnect_after_ms: u64 },
+    MockDisconnect {
+        reconnect_after_ms: u64,
+    },
     /// Everything a support report needs.
     Diagnostics,
     /// Tail the host's in-memory log ring, starting after the given sequence.
-    Logs { since: u64 },
+    Logs {
+        since: u64,
+    },
     /// Read or change whether the host starts with the session.
-    SetAutostart { enabled: bool },
+    SetAutostart {
+        enabled: bool,
+    },
     /// Where the host writes its log file, so the UI can offer "open folder".
     LogPath,
     Shutdown,
@@ -72,7 +87,7 @@ pub enum Response {
         status: crate::engine::BridgeStatus,
         session_stats: Option<atk_hid::SessionStats>,
     },
-    Preview(crate::ipc::Preview),
+    Preview(Box<crate::ipc::Preview>),
     Settings {
         json: String,
     },
@@ -167,9 +182,7 @@ impl Preview {
         let colors = frame
             .pixels()
             .iter()
-            .map(|pixel| {
-                ((pixel[0] as u32) << 16) | ((pixel[1] as u32) << 8) | pixel[2] as u32
-            })
+            .map(|pixel| ((pixel[0] as u32) << 16) | ((pixel[1] as u32) << 8) | pixel[2] as u32)
             .collect();
         Self {
             seq,
@@ -207,7 +220,10 @@ pub fn encode<T: Serialize>(message: &T) -> std::io::Result<Vec<u8>> {
     if body.len() > MAX_MESSAGE {
         return Err(std::io::Error::new(
             std::io::ErrorKind::InvalidData,
-            format!("message of {} bytes exceeds the {MAX_MESSAGE}-byte limit", body.len()),
+            format!(
+                "message of {} bytes exceeds the {MAX_MESSAGE}-byte limit",
+                body.len()
+            ),
         ));
     }
     let mut out = Vec::with_capacity(body.len() + 4);

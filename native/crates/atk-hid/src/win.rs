@@ -35,8 +35,8 @@ use windows::Win32::Storage::FileSystem::{
     CreateFileW, ReadFile, WriteFile, FILE_ATTRIBUTE_NORMAL, FILE_FLAGS_AND_ATTRIBUTES,
     FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
 };
-use windows::Win32::System::IO::{DeviceIoControl, GetOverlappedResult, OVERLAPPED};
 use windows::Win32::System::Threading::{CreateEventW, WaitForSingleObject};
+use windows::Win32::System::IO::{DeviceIoControl, GetOverlappedResult, OVERLAPPED};
 
 const FILE_FLAG_OVERLAPPED: u32 = 0x4000_0000;
 
@@ -94,7 +94,13 @@ type ReadStringFn = unsafe fn(HANDLE, *mut c_void, u32) -> u8;
 fn read_string(handle: HANDLE, read: ReadStringFn) -> Option<String> {
     let mut buffer = [0u16; 128];
     // SAFETY: the buffer is 256 bytes and we pass its real byte length.
-    let ok = unsafe { read(handle, buffer.as_mut_ptr() as *mut c_void, (buffer.len() * 2) as u32) };
+    let ok = unsafe {
+        read(
+            handle,
+            buffer.as_mut_ptr() as *mut c_void,
+            (buffer.len() * 2) as u32,
+        )
+    };
     if ok != 0 {
         wide_to_string(&buffer)
     } else {
@@ -178,7 +184,8 @@ pub fn enumerate() -> Result<Vec<HidCandidate>, TransportError> {
                 cbSize: std::mem::size_of::<SP_DEVICE_INTERFACE_DATA>() as u32,
                 ..Default::default()
             };
-            if SetupDiEnumDeviceInterfaces(class_devs, None, &hid_guid, index, &mut interface).is_err()
+            if SetupDiEnumDeviceInterfaces(class_devs, None, &hid_guid, index, &mut interface)
+                .is_err()
             {
                 break;
             }
@@ -254,8 +261,16 @@ pub fn enumerate() -> Result<Vec<HidCandidate>, TransportError> {
             let caps = query_caps(handle);
 
             let candidate = HidCandidate {
-                vendor_id: if have_attributes { attributes.VendorID } else { 0 },
-                product_id: if have_attributes { attributes.ProductID } else { 0 },
+                vendor_id: if have_attributes {
+                    attributes.VendorID
+                } else {
+                    0
+                },
+                product_id: if have_attributes {
+                    attributes.ProductID
+                } else {
+                    0
+                },
                 version_number: if have_attributes {
                     attributes.VersionNumber
                 } else {
@@ -587,7 +602,10 @@ mod tests {
             0x81, 0x02, // Input (Data,Var,Abs)
             0xc0, // End Collection
         ];
-        assert_eq!(parse_top_level_collections(&descriptor), vec![(0xff60, 0x61)]);
+        assert_eq!(
+            parse_top_level_collections(&descriptor),
+            vec![(0xff60, 0x61)]
+        );
     }
 
     #[test]

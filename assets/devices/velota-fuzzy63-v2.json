@@ -7,7 +7,9 @@
   "transport": {
     "kind": "atk-via-raw-hid",
     "vendorId": 14139,
-    "productIds": [],
+    "productIds": [
+      4774
+    ],
     "usagePage": 65376,
     "usage": 97,
     "reportId": 0,
@@ -15,7 +17,10 @@
     "productStringHints": [
       "FUZZY"
     ],
-    "manufacturerStringHints": []
+    "manufacturerStringHints": [],
+    "productIdEvidence": "vendor-bundle",
+    "bootloaderProductId": 8646,
+    "matchByProductString": false
   },
   "identity": {
     "rows": 5,
@@ -29,11 +34,15 @@
     "ledTopology": "vertical-dual",
     "channelOrder": "rgb",
     "maxUpdateRateHz": 60,
-    "realtime": "unsupported",
+    "realtime": "supported",
     "persistent": false,
     "requiresExplicitSave": true,
     "evidence": "assumed",
-    "notes": "LED numbering is assigned sequentially (upper = 2i, lower = 2i + 1) as a starting hypothesis. It has to be calibrated against the board: press a key in the calibration view and confirm which two LEDs answer."
+    "notes": "LED numbering is assigned sequentially (upper = 2i, lower = 2i + 1) as a starting hypothesis. It has to be calibrated against the board: press a key in the calibration view and confirm which two LEDs answer.",
+    "realtimeCommand": "0x20",
+    "realtimeEvidence": "vendor-bundle",
+    "batchReportBytes": 384,
+    "ledsPerBatchReport": 126
   },
   "keys": [
     {

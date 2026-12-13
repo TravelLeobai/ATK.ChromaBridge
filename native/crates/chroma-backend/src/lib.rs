@@ -27,6 +27,7 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 pub mod detect;
+pub mod ring;
 pub mod shm;
 
 /// Which read transport this build used, if any.
@@ -68,6 +69,9 @@ pub struct ChromaCapability {
     pub can_read_chromalink: bool,
     /// The shared-memory keyboard ring opened successfully.
     pub can_read_keyboard_matrix: bool,
+    /// True only when the colour fields could actually be decoded. Reading the
+    /// ring and being able to use its colours are different capabilities.
+    pub can_read_keyboard_matrix_decoded: bool,
     /// Ambient Awareness output is reachable (only through the ChromaLink route).
     pub can_read_ambient: bool,
     /// The best route actually available right now.
@@ -219,6 +223,8 @@ pub fn capability_with_probe(broadcast: &BroadcastConfig) -> ChromaCapability {
         match shm::probe_keyboard() {
             Ok(probe) => {
                 capability.can_read_keyboard_matrix = true;
+                capability.can_read_keyboard_matrix_decoded =
+                    ring::Decoder::from_environment().is_decoded();
                 capability.best_route = ReadRoute::ExperimentalSharedMemory;
                 capability.notes.push(format!(
                     "The Chroma 4.x keyboard ring opened ({} bytes). This is reverse-engineered \
@@ -226,6 +232,20 @@ pub fn capability_with_probe(broadcast: &BroadcastConfig) -> ChromaCapability {
                      composite.",
                     probe.section_size
                 ));
+                if capability.can_read_keyboard_matrix_decoded {
+                    capability.notes.push(
+                        "A keystream is loaded, so the obfuscated colour fields decode to real \
+                         values."
+                            .to_string(),
+                    );
+                } else {
+                    capability.notes.push(
+                        "Colour fields are obfuscated per record and no keystream is loaded \
+                         (ATK_CHROMA_KEYSTREAM), so the ring is readable but its colours are not \
+                         usable. No colour from this route reaches a keyboard."
+                            .to_string(),
+                    );
+                }
             }
             Err(error) => {
                 capability.notes.push(format!(

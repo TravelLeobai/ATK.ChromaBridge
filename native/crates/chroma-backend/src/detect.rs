@@ -94,6 +94,7 @@ pub fn inspect() -> ChromaCapability {
         // either has an AppID or a mapping to show for itself.
         can_read_chromalink: false,
         can_read_keyboard_matrix: false,
+        can_read_keyboard_matrix_decoded: false,
         can_read_ambient: false,
         best_route: ReadRoute::None,
         inspected_paths,

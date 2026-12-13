@@ -27,7 +27,7 @@ use atk_protocol::{LightConfig, Rgb, SafetyPolicy};
 use device_models::DeviceModel;
 use lighting_engine::{
     ColorProcessor, DiffEncoder, DualLedMode, Frame, LatestSlot, Mapper, Rgb8, Scheduler,
-    SchedulerStats, TargetFps,
+    SchedulerStats,
 };
 use serde::{Deserialize, Serialize};
 use std::time::{Duration, Instant};
@@ -150,10 +150,8 @@ impl Bridge {
             settings.lighting.target_fps,
             model.lighting.max_update_rate_hz.max(1) as u32,
         );
-        let mut processor = ColorProcessor::new(
-            settings.lighting.color.clone(),
-            planes * led_count,
-        );
+        let mut processor =
+            ColorProcessor::new(settings.lighting.color.clone(), planes * led_count);
         processor.reset_history();
 
         Self {
@@ -237,8 +235,7 @@ impl Bridge {
                 Err(error) => Err(format!("restore failed: {error}")),
             },
             None => Err(
-                "the board's lighting block was never read, so there is nothing to restore"
-                    .into(),
+                "the board's lighting block was never read, so there is nothing to restore".into(),
             ),
         }
     }
@@ -255,7 +252,8 @@ impl Bridge {
         }
         self.processor
             .set_settings(self.settings.lighting.color.clone());
-        self.mapper.set_default_mode(self.settings.lighting.dual_led);
+        self.mapper
+            .set_default_mode(self.settings.lighting.dual_led);
 
         if source_changed {
             self.source = make_source(&self.settings);
@@ -387,10 +385,7 @@ impl Bridge {
             .take(budget)
             .map(|index| {
                 let color = self.frame.pixels()[*index as usize];
-                (
-                    *index,
-                    Rgb::new(color[0], color[1], color[2]),
-                )
+                (*index, Rgb::new(color[0], color[1], color[2]))
             })
             .collect();
 
@@ -559,7 +554,8 @@ impl ChromaSource {
                     for dc in -2..=2isize {
                         let r = row + dr;
                         let c = col + dc;
-                        if r < 0 || c < 0 || r >= matrix.rows as isize || c >= matrix.cols as isize {
+                        if r < 0 || c < 0 || r >= matrix.rows as isize || c >= matrix.cols as isize
+                        {
                             continue;
                         }
                         let color = matrix.to_rgb(r as usize, c as usize);
@@ -640,8 +636,15 @@ impl Source for ChromaSource {
             ));
         }
 
-        match chroma_backend::shm::read_keyboard() {
-            Ok((matrix, probe)) => {
+        match chroma_backend::shm::read_keyboard_with_encoding() {
+            Ok((_matrix, _probe, chroma_backend::ring::ColourEncoding::Obfuscated)) => {
+                // The ring opened, but what it holds is ciphertext. Painting it
+                // would be confidently wrong, which is worse than doing nothing.
+                self.errors += 1;
+                self.detail = "the Chroma ring is obfuscated and no keystream is loaded".into();
+                Err(SourceError::Unavailable(self.detail.clone()))
+            }
+            Ok((matrix, probe, _encoding)) => {
                 let colors = Self::map_matrix(&matrix, model);
                 self.last_ms = started.elapsed().as_secs_f32() * 1e3;
                 self.last_matrix_was_uniform = matrix.is_uniform();
@@ -746,7 +749,10 @@ mod tests {
         driven(&mut bridge, 30);
         let status = bridge.status();
         assert!(status.metrics.frames > 0);
-        assert!(status.metrics.leds_written > 0, "no LED ever reached the device");
+        assert!(
+            status.metrics.leds_written > 0,
+            "no LED ever reached the device"
+        );
         assert!(status.simulated);
     }
 

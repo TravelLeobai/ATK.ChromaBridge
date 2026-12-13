@@ -27,7 +27,10 @@ pub const KNOWN_SECTIONS: &[(&str, &str)] = &[
     ("keyboard", "74164FAD-E73C-4FA1-A9AA-70813315ED9C"),
     ("mouse", "8AE08F8C-BE3E-4248-AB01-0B595960EC3E"),
     ("control", "96264859-7FDE-4DA1-A433-BB5109D17DB2"),
-    ("applicationRegistry", "D4E1A960-872F-4BF8-B09A-9E54F646D7CE"),
+    (
+        "applicationRegistry",
+        "D4E1A960-872F-4BF8-B09A-9E54F646D7CE",
+    ),
     ("clientRegistry", "D41D8537-2D95-4AD2-8A77-51DC00946366"),
     ("session", "821AA2A2-8215-4A16-BE9D-7CD8CEBDC398"),
 ];
@@ -40,17 +43,32 @@ mod layout {
     pub const DEPTH: usize = 10;
     /// Offset of the first record from the start of the mapping.
     pub const RECORD0: usize = 8;
-    /// Effect id within a record.
-    pub const EFFECT: usize = 0x04;
     /// Frame counter within a record.
     pub const TICK: usize = 0xB90;
     /// The 6x22 colour grid within a record.
     pub const GRID: usize = 0x4C;
     pub const ROWS: usize = 6;
     pub const COLS: usize = 22;
-    /// A plausible upper bound on the mapping, so a wrong size cannot walk off
-    /// the end.
-    pub const MAX_SECTION: usize = 1 << 20;
+}
+
+/// One record in the ring, reported without interpreting its colour fields.
+#[derive(Debug, Clone)]
+pub struct SlotDump {
+    pub index: usize,
+    pub tick: u64,
+    pub effect: u32,
+    pub static_color: u32,
+    /// Raw words as they sit in memory, one per grid cell.
+    pub grid: Vec<u32>,
+}
+
+/// The whole keyboard ring, for diagnostics.
+#[derive(Debug, Clone)]
+pub struct SectionDump {
+    pub size: usize,
+    pub head: u32,
+    pub live_slot: usize,
+    pub slots: Vec<SlotDump>,
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
@@ -86,10 +104,31 @@ pub enum ShmError {
 /// `MapViewOfFile` is cheap; holding a handle open across a Razer service
 /// restart would be worse.
 pub fn read_keyboard() -> Result<(RazerMatrix, Probe), ShmError> {
+    let (matrix, probe, _encoding) = read_keyboard_with_encoding()?;
+    Ok((matrix, probe))
+}
+
+/// Read the keyboard ring together with the encoding that was used.
+///
+/// The encoding is not a detail a caller may ignore: when it is
+/// `ColourEncoding::Obfuscated` the colour words are ciphertext, and putting
+/// them on a keyboard would paint the wrong colours with total confidence.
+/// Callers that drive hardware must branch on it.
+pub fn read_keyboard_with_encoding(
+) -> Result<(RazerMatrix, Probe, crate::ring::ColourEncoding), ShmError> {
     let (bytes, section_name) = map_section("keyboard")?;
-    let result = decode_keyboard(&bytes, &section_name);
+    let decoder = crate::ring::Decoder::from_environment();
+    let result = crate::ring::read_keyboard_checked(&bytes, &section_name, &decoder);
     unmap_and_close(&bytes);
     result
+}
+
+/// Read the whole ring without interpreting it. Diagnostics only.
+pub fn dump_keyboard() -> Result<SectionDump, ShmError> {
+    let (bytes, _name) = map_section("keyboard")?;
+    let dump = crate::ring::dump_section_bounds(&bytes);
+    unmap_and_close(&bytes);
+    Ok(dump)
 }
 
 /// Does the section exist at all, and how big is it?
@@ -224,9 +263,7 @@ impl std::ops::Deref for MappedSection {
 fn map_section(kind: &str) -> Result<(MappedSection, String), ShmError> {
     use windows::core::PCWSTR;
     use windows::Win32::Foundation::CloseHandle;
-    use windows::Win32::System::Memory::{
-        MapViewOfFile, OpenFileMappingW, FILE_MAP_READ,
-    };
+    use windows::Win32::System::Memory::{MapViewOfFile, OpenFileMappingW, FILE_MAP_READ};
 
     let guid = KNOWN_SECTIONS
         .iter()
@@ -246,15 +283,16 @@ fn map_section(kind: &str) -> Result<(MappedSection, String), ShmError> {
     // SAFETY: the name is NUL terminated and outlives the call; the mapping is
     // released by , which is called exactly once per open.
     unsafe {
-        let handle = OpenFileMappingW(FILE_MAP_READ.0, false, PCWSTR(wide.as_ptr())).map_err(
-            |error| ShmError::Open {
-                name: full.clone(),
-                source: std::io::Error::new(
-                    std::io::ErrorKind::NotFound,
-                    format!("{error} (is the Razer Chroma service running?)"),
-                ),
-            },
-        )?;
+        let handle =
+            OpenFileMappingW(FILE_MAP_READ.0, false, PCWSTR(wide.as_ptr())).map_err(|error| {
+                ShmError::Open {
+                    name: full.clone(),
+                    source: std::io::Error::new(
+                        std::io::ErrorKind::NotFound,
+                        format!("{error} (is the Razer Chroma service running?)"),
+                    ),
+                }
+            })?;
 
         let view = MapViewOfFile(handle, FILE_MAP_READ, 0, 0, 0);
         if view.Value.is_null() {
@@ -267,7 +305,11 @@ fn map_section(kind: &str) -> Result<(MappedSection, String), ShmError> {
         let bytes = std::slice::from_raw_parts(pointer, size);
 
         Ok((
-            MappedSection { bytes, view, handle },
+            MappedSection {
+                bytes,
+                view,
+                handle,
+            },
             full,
         ))
     }
@@ -302,7 +344,8 @@ mod tests {
 
         let write_record = |bytes: &mut Vec<u8>, index: usize, tick: u64, color: u32| {
             let base = layout::RECORD0 + index * layout::STRIDE;
-            bytes[base + layout::TICK..base + layout::TICK + 8].copy_from_slice(&tick.to_le_bytes());
+            bytes[base + layout::TICK..base + layout::TICK + 8]
+                .copy_from_slice(&tick.to_le_bytes());
             for cell in 0..(layout::ROWS * layout::COLS) {
                 let offset = base + layout::GRID + cell * 4;
                 bytes[offset..offset + 4].copy_from_slice(&color.to_le_bytes());

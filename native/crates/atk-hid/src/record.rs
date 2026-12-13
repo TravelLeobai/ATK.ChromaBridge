@@ -22,7 +22,7 @@ fn hex_of(bytes: &[u8]) -> String {
 }
 
 pub fn bytes_of_hex(text: &str) -> Result<Vec<u8>, TransportError> {
-    if text.len() % 2 != 0 {
+    if !text.len().is_multiple_of(2) {
         return Err(TransportError::Protocol("odd-length hex string".into()));
     }
     let mut out = Vec::with_capacity(text.len() / 2);
@@ -71,10 +71,7 @@ impl Recorder {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        let file = OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&path)?;
+        let file = OpenOptions::new().create(true).append(true).open(&path)?;
         Ok(Self {
             file,
             path,
@@ -96,7 +93,12 @@ impl Recorder {
     }
 
     pub fn record_timeout(&mut self, frame: &[u8], error: &str) {
-        self.write_entry("request", frame, Some(error.to_string()), *frame.first().unwrap_or(&0));
+        self.write_entry(
+            "request",
+            frame,
+            Some(error.to_string()),
+            *frame.first().unwrap_or(&0),
+        );
     }
 
     fn write_entry(&mut self, dir: &str, frame: &[u8], note: Option<String>, cmd: u8) {
@@ -136,9 +138,8 @@ impl Recording {
             if line.trim().is_empty() {
                 continue;
             }
-            let entry: RecordEntry = serde_json::from_str(&line).map_err(|e| {
-                TransportError::Protocol(format!("line {}: {e}", number + 1))
-            })?;
+            let entry: RecordEntry = serde_json::from_str(&line)
+                .map_err(|e| TransportError::Protocol(format!("line {}: {e}", number + 1)))?;
             entries.push(entry);
         }
         Ok(Self { entries })
@@ -249,9 +250,7 @@ mod tests {
         let path = dir.join("session.jsonl");
         {
             let mut recorder = Recorder::create(&path).unwrap();
-            recorder.record_request(
-                &atk_protocol::build_get_protocol_version(),
-            );
+            recorder.record_request(&atk_protocol::build_get_protocol_version());
         }
         let recording = Recording::load(&path).unwrap();
         let mut mock = MockTransport::new(MockConfig {

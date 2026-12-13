@@ -33,7 +33,11 @@ impl Discovered {
             self.candidate.product.as_deref().unwrap_or("?"),
             self.candidate.usage_page,
             self.candidate.usage,
-            if self.matched_by_hint { " (matched by product string)" } else { "" }
+            if self.matched_by_hint {
+                " (matched by product string)"
+            } else {
+                ""
+            }
         )
     }
 }
@@ -125,7 +129,10 @@ pub fn discover(models: &[DeviceModel]) -> (Vec<Discovered>, Option<String>) {
     #[cfg(not(windows))]
     {
         let _ = models;
-        (Vec::new(), Some("HID enumeration is only implemented on Windows".into()))
+        (
+            Vec::new(),
+            Some("HID enumeration is only implemented on Windows".into()),
+        )
     }
 }
 
@@ -165,7 +172,13 @@ mod tests {
         DeviceModel::from_json(BUILTIN_FUZZY63_V2).unwrap()
     }
 
-    fn candidate(vendor: u16, product: u16, usage_page: u16, usage: u16, name: &str) -> HidCandidate {
+    fn candidate(
+        vendor: u16,
+        product: u16,
+        usage_page: u16,
+        usage: u16,
+        name: &str,
+    ) -> HidCandidate {
         HidCandidate {
             path: "\\\\?\\hid#test".into(),
             vendor_id: vendor,
@@ -184,19 +197,28 @@ mod tests {
 
     #[test]
     fn fuzzy_product_string_is_accepted_but_flagged() {
-        let result = candidate_matches(&model(), &candidate(0x373b, 0x9999, 0xff60, 0x61, "VELOTA FUZZY63 V2"));
+        let result = candidate_matches(
+            &model(),
+            &candidate(0x373b, 0x9999, 0xff60, 0x61, "VELOTA FUZZY63 V2"),
+        );
         assert_eq!(result, Some(true));
     }
 
     #[test]
     fn unknown_product_on_the_right_vendor_is_refused() {
-        let result = candidate_matches(&model(), &candidate(0x373b, 0x9999, 0xff60, 0x61, "ATK RS7"));
+        let result = candidate_matches(
+            &model(),
+            &candidate(0x373b, 0x9999, 0xff60, 0x61, "ATK RS7"),
+        );
         assert_eq!(result, None, "a stranger's keyboard must not be claimed");
     }
 
     #[test]
     fn the_keyboard_collection_is_not_the_config_collection() {
-        let result = candidate_matches(&model(), &candidate(0x373b, 0x12a6, 0x0001, 0x0006, "VELOTA FUZZY63"));
+        let result = candidate_matches(
+            &model(),
+            &candidate(0x373b, 0x12a6, 0x0001, 0x0006, "VELOTA FUZZY63"),
+        );
         assert_eq!(result, None);
     }
 
@@ -213,7 +235,10 @@ mod tests {
     #[test]
     fn other_vendor_is_refused() {
         assert_eq!(
-            candidate_matches(&model(), &candidate(0x1a81, 0x207e, 0xff60, 0x61, "FUZZY63")),
+            candidate_matches(
+                &model(),
+                &candidate(0x1a81, 0x207e, 0xff60, 0x61, "FUZZY63")
+            ),
             None
         );
     }

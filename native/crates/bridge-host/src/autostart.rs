@@ -32,7 +32,15 @@ fn open(access: windows::Win32::System::Registry::REG_SAM_FLAGS) -> Option<HKEY>
     let path = wide(RUN_KEY);
     let mut key = HKEY::default();
     // SAFETY: the path is NUL terminated and outlives the call.
-    let status = unsafe { RegOpenKeyExW(HKEY_CURRENT_USER, PCWSTR(path.as_ptr()), None, access, &mut key) };
+    let status = unsafe {
+        RegOpenKeyExW(
+            HKEY_CURRENT_USER,
+            PCWSTR(path.as_ptr()),
+            None,
+            access,
+            &mut key,
+        )
+    };
     (status == ERROR_SUCCESS).then_some(key)
 }
 
@@ -67,11 +75,15 @@ pub fn current_value() -> Option<String> {
         return None;
     }
 
-    let utf16: Vec<u16> = buffer[..size as usize]
-        .chunks_exact(2)
-        .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
-        .take_while(|unit| *unit != 0)
-        .collect();
+    let bytes = &buffer[..size as usize];
+    let mut utf16 = Vec::with_capacity(bytes.len() / 2);
+    for pair in bytes.windows(2).step_by(2) {
+        let unit = u16::from_le_bytes([pair[0], pair[1]]);
+        if unit == 0 {
+            break;
+        }
+        utf16.push(unit);
+    }
     Some(String::from_utf16_lossy(&utf16))
 }
 
@@ -142,7 +154,10 @@ mod tests {
     #[test]
     fn the_command_line_is_quoted_and_absolute() {
         let command = command_line().expect("the test process has a path");
-        assert!(command.starts_with('"') && command.ends_with('"'), "{command}");
+        assert!(
+            command.starts_with('"') && command.ends_with('"'),
+            "{command}"
+        );
         let inner = &command[1..command.len() - 1];
         assert!(std::path::Path::new(inner).is_absolute(), "{inner}");
     }

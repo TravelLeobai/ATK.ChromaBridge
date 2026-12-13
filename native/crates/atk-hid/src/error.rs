@@ -21,8 +21,14 @@ pub enum TransportError {
 impl fmt::Display for TransportError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            TransportError::Timeout { command, timeout_ms } => {
-                write!(f, "no reply to command 0x{command:02x} within {timeout_ms} ms")
+            TransportError::Timeout {
+                command,
+                timeout_ms,
+            } => {
+                write!(
+                    f,
+                    "no reply to command 0x{command:02x} within {timeout_ms} ms"
+                )
             }
             TransportError::Disconnected(message) => write!(f, "device disconnected: {message}"),
             TransportError::Refused(message) => write!(f, "refused by policy: {message}"),

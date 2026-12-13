@@ -151,7 +151,7 @@ impl BroadcastReceiver {
             CALLBACK_STATE.with(|slot| {
                 // The slot holds a leaked pointer so the callback can reach it
                 // without capturing, which a plain fn pointer cannot do.
-                *slot.borrow_mut() = Some(Arc::into_raw(callback_state) as *const Shared);
+                *slot.borrow_mut() = Some(Arc::into_raw(callback_state));
             });
 
             let code = register(Some(on_chroma_event));
@@ -210,9 +210,10 @@ impl Drop for BroadcastReceiver {
         }
         // SAFETY: matching the documented signature.
         unsafe {
-            if let Some(unregister) =
-                resolve::<unsafe extern "system" fn() -> i32>(self.module, s!("UnRegisterEventNotification"))
-            {
+            if let Some(unregister) = resolve::<unsafe extern "system" fn() -> i32>(
+                self.module,
+                s!("UnRegisterEventNotification"),
+            ) {
                 let _ = unregister();
             }
             if let Some(uninit) =
@@ -318,7 +319,10 @@ pub fn parse_appid(text: &str) -> Result<RzAppId, String> {
             .zip(expected)
             .any(|(part, length)| part.len() != length)
     {
-        return Err("an AppID must be a 36-character GUID, e.g. {xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx}".into());
+        return Err(
+            "an AppID must be a 36-character GUID, e.g. {xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx}"
+                .into(),
+        );
     }
 
     let hex_group = |text: &str| -> Result<u32, String> {
@@ -357,7 +361,7 @@ mod tests {
         assert_eq!(rgb[0], 0x00ff_0000, "Razer red becomes RGB red");
         assert_eq!(rgb[1], 0x0000_ff00, "Razer green becomes RGB green");
         assert_eq!(rgb[2], 0x0000_00ff, "Razer blue becomes RGB blue");
-        assert!(colors.is_dark() == false);
+        assert!(!colors.is_dark());
     }
 
     #[test]

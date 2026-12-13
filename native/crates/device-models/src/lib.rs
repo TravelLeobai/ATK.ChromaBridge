@@ -59,7 +59,11 @@ impl Evidence {
 
 /// How the host talks to the device.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "kebab-case", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "kind",
+    rename_all = "kebab-case",
+    rename_all_fields = "camelCase"
+)]
 pub enum Transport {
     /// The VIA-framed raw-HID collection: usage page 0xFF60, usage 0x61, 32-byte reports.
     AtkViaRawHid {
@@ -297,7 +301,10 @@ impl DeviceModel {
                 ));
             }
             if !matrix.insert((key.row, key.col)) {
-                return invalid(format!("matrix position ({}, {}) is used twice", key.row, key.col));
+                return invalid(format!(
+                    "matrix position ({}, {}) is used twice",
+                    key.row, key.col
+                ));
             }
             if !codes.insert(key.code.clone()) {
                 return invalid(format!("key code `{}` is used twice", key.code));
@@ -359,7 +366,9 @@ impl DeviceModel {
     }
 
     pub fn key_at(&self, row: u8, col: u8) -> Option<&Key> {
-        self.keys.iter().find(|key| key.row == row && key.col == col)
+        self.keys
+            .iter()
+            .find(|key| key.row == row && key.col == col)
     }
 
     /// LED index to `(key, plane)`.
@@ -392,7 +401,12 @@ impl DeviceModel {
         vec![
             Capability {
                 id: "device.enumerate".into(),
-                value: format!("VID 0x{:04x} / usage page 0x{:04x}:0x{:02x}", self.transport.vendor_id().unwrap_or(0), default_usage_page(), default_usage()),
+                value: format!(
+                    "VID 0x{:04x} / usage page 0x{:04x}:0x{:02x}",
+                    self.transport.vendor_id().unwrap_or(0),
+                    default_usage_page(),
+                    default_usage()
+                ),
                 evidence: transport_evidence,
             },
             Capability {
@@ -402,7 +416,11 @@ impl DeviceModel {
             },
             Capability {
                 id: "lighting.leds".into(),
-                value: format!("{} LEDs, {}", self.lighting.led_count, self.lighting.led_topology.label()),
+                value: format!(
+                    "{} LEDs, {}",
+                    self.lighting.led_count,
+                    self.lighting.led_topology.label()
+                ),
                 evidence: self.lighting.evidence,
             },
             Capability {
@@ -410,7 +428,9 @@ impl DeviceModel {
                 value: match self.lighting.realtime {
                     RealtimeLighting::Supported => "supported".to_string(),
                     RealtimeLighting::Unverified => "unverified".to_string(),
-                    RealtimeLighting::Unsupported => "unsupported (per-key writes only)".to_string(),
+                    RealtimeLighting::Unsupported => {
+                        "unsupported (per-key writes only)".to_string()
+                    }
                 },
                 evidence: self.lighting.evidence,
             },
@@ -446,7 +466,8 @@ pub struct Capability {
 
 /// The FUZZY63 V2 definition, compiled in so a fresh install is useful before
 /// any file has been written to disk.
-pub const BUILTIN_FUZZY63_V2: &str = include_str!("../../../../assets/devices/velota-fuzzy63-v2.json");
+pub const BUILTIN_FUZZY63_V2: &str =
+    include_str!("../../../../assets/devices/velota-fuzzy63-v2.json");
 /// A simulated copy of the same board, so the preview works with no hardware.
 pub const BUILTIN_FUZZY63_V2_MOCK: &str =
     include_str!("../../../../assets/devices/velota-fuzzy63-v2-mock.json");
@@ -523,7 +544,9 @@ mod tests {
         let models = builtin_models().expect("built-in definitions must parse");
         assert_eq!(models.len(), 2);
         for model in &models {
-            model.validate().unwrap_or_else(|e| panic!("{}: {e}", model.id));
+            model
+                .validate()
+                .unwrap_or_else(|e| panic!("{}: {e}", model.id));
         }
     }
 
