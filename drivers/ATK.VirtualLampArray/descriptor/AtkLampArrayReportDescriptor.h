@@ -17,7 +17,10 @@
 #define ATK_LAMPARRAY_DESCRIPTOR_VARIANT_NOPAD 1
 
 #ifndef ATK_LAMPARRAY_DESCRIPTOR_VARIANT
-#define ATK_LAMPARRAY_DESCRIPTOR_VARIANT ATK_LAMPARRAY_DESCRIPTOR_VARIANT_PAD
+/* NOPAD is the default: descriptor.rs no longer emits the zero-count padding
+ * field, so the two now agree on 401 bytes (verified byte for byte). The PAD
+ * variant is kept only so an older capture can still be compared against. */
+#define ATK_LAMPARRAY_DESCRIPTOR_VARIANT ATK_LAMPARRAY_DESCRIPTOR_VARIANT_NOPAD
 #endif
 
 /* 407 bytes -- descriptor.rs as written. */
