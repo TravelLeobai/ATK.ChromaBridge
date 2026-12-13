@@ -318,10 +318,15 @@ impl Worker {
                 json: self.diagnostics(),
             },
             Request::Shutdown => {
+                // Release the board first, then hand the shutdown to `main`.
+                // The old code exited the whole process from this thread, so the
+                // frame loop, the capture device and the log buffer were all
+                // abandoned mid-flight.
                 if self.bridge.settings().general.release_on_exit {
                     let _ = self.bridge.release();
                 }
-                std::process::exit(0);
+                crate::shutdown::request("shutdown requested");
+                Response::Ok
             }
         }
     }

@@ -6,6 +6,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+lamparray = { workspace = true }
 atk-hid = { workspace = true }
 atk-protocol = { workspace = true }
 chroma-backend = { workspace = true }

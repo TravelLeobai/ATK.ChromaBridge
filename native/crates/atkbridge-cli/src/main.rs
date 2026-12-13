@@ -6,6 +6,8 @@
 //!
 //! Nothing here requires the host process to be running.
 
+mod lamparray_cmd;
+
 use atk_hid::error::TransportError;
 use atk_hid::record::Recording;
 use atk_hid::transport::Transport;
@@ -166,6 +168,7 @@ fn main() {
         "probe" => cmd_probe(&options),
         "chroma" => cmd_chroma(&options, &positional),
         "capture" => cmd_capture(&options, &positional),
+        "lamparray" => lamparray_cmd::run(&positional).map_err(|error| error.into()),
         other => {
             eprintln!("unknown command `{other}`\n");
             print_help();

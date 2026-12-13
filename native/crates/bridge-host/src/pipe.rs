@@ -110,8 +110,11 @@ async fn serve_connection(
         write_response(&mut server, &response).await?;
 
         if shutdown {
+            // Ask, do not kill. `main` owns the teardown order; exiting here
+            // would drop the GPU capture and the log on the floor.
+            crate::shutdown::request("shutdown requested");
             tokio::time::sleep(Duration::from_millis(150)).await;
-            std::process::exit(0);
+            return Ok(());
         }
     }
 }

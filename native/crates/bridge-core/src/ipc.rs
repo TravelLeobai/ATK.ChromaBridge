@@ -11,6 +11,19 @@
 use serde::{Deserialize, Serialize};
 
 pub const PIPE_NAME: &str = r"\\.\pipe\ATK.ChromaBridge.v1";
+
+/// Pipe name for a named instance.
+///
+/// Tests and soak runs need their own pipe: with one name, the first host to
+/// claim it wins and every other process silently talks to the wrong bridge -
+/// or, more often, times out and looks like a bug in the client.
+pub fn pipe_name_for(instance: Option<&str>) -> String {
+    match instance {
+        None => PIPE_NAME.to_string(),
+        Some(id) if id.is_empty() => PIPE_NAME.to_string(),
+        Some(id) => format!(r"\\.\pipe\ATK.ChromaBridge.v1.{id}"),
+    }
+}
 pub const PROTOCOL_VERSION: u32 = 1;
 /// Longest message either side will accept. A 16 MiB cap is generous for a
 /// settings document and small enough that a corrupt frame cannot exhaust memory.

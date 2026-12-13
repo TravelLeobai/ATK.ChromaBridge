@@ -15,6 +15,7 @@
 mod autostart;
 mod logbuf;
 mod pipe;
+mod shutdown;
 mod tray;
 mod ui;
 mod worker;
@@ -44,6 +45,12 @@ struct Args {
     /// Without it a  host has no graceful exit at all: nothing can
     /// send it a stop, so tests had to kill it and read exit code -1.
     run_for_seconds: u64,
+    /// Name this host's pipe and mutex.
+    ///
+    /// Two hosts cannot share one keyboard, so production keeps the single
+    /// instance guard. Tests need to run beside it, and the only safe way is a
+    /// separate namespace rather than disabling the guard.
+    instance_id: Option<String>,
     /// Exit as soon as the bridge is healthy. Used by the build scripts to prove
     /// the host starts.
     self_test: bool,
@@ -56,6 +63,7 @@ fn parse_args() -> Args {
         no_tray: false,
         no_single_instance: false,
         run_for_seconds: 0,
+        instance_id: None,
         self_test: false,
         log_file: None,
     };
@@ -69,6 +77,11 @@ fn parse_args() -> Args {
             }
             "--no-tray" => args.no_tray = true,
             "--no-single-instance" => args.no_single_instance = true,
+            "--instance-id" => {
+                if let Some(value) = source.next() {
+                    args.instance_id = Some(value);
+                }
+            }
             "--run-for" => {
                 if let Some(value) = source.next() {
                     args.run_for_seconds = value.parse().unwrap_or(0);
@@ -137,16 +150,21 @@ fn init_logging(log_path: &std::path::Path, buffer: LogBuffer) {
 ///
 /// A second host would open a second HID handle and the two would interleave
 /// LED writes. A named mutex is the cheapest correct guard.
-fn acquire_single_instance() -> bool {
+fn acquire_single_instance(instance: Option<&str>) -> bool {
     #[cfg(windows)]
     {
-        use windows::core::w;
+        use windows::core::PCWSTR;
         use windows::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS};
         use windows::Win32::System::Threading::CreateMutexW;
         // SAFETY: the mutex handle is intentionally leaked: it must live as long
         // as the process for the guard to mean anything.
         unsafe {
-            match CreateMutexW(None, false, w!("Local\\ATK.ChromaBridge.Host")) {
+            let name = match instance {
+                None => "Local\\ATK.ChromaBridge.Host".to_string(),
+                Some(id) => format!("Local\\ATK.ChromaBridge.Host.{id}"),
+            };
+            let wide: Vec<u16> = name.encode_utf16().chain(std::iter::once(0)).collect();
+            match CreateMutexW(None, false, PCWSTR(wide.as_ptr())) {
                 Ok(_handle) => GetLastError() != ERROR_ALREADY_EXISTS,
                 Err(error) => {
                     tracing::warn!(%error, "could not create the single-instance mutex");
@@ -179,7 +197,7 @@ fn main() -> anyhow::Result<()> {
         tracing::warn!("single-instance check skipped by --no-single-instance");
     }
 
-    if !args.no_single_instance && !acquire_single_instance() {
+    if !args.no_single_instance && !acquire_single_instance(args.instance_id.as_deref()) {
         tracing::warn!("another atkbridge-host is already running; exiting");
         println!("ATK.ChromaBridge host is already running.");
         return Ok(());
@@ -221,7 +239,8 @@ fn main() -> anyhow::Result<()> {
 
     // The pipe server needs its own runtime; the worker must not share it.
     let pipe_commands = commands.clone();
-    let pipe_name = bridge_core::ipc::PIPE_NAME.to_string();
+    let pipe_name = bridge_core::ipc::pipe_name_for(args.instance_id.as_deref());
+    tracing::info!(pipe = %pipe_name, instance = ?args.instance_id, "using pipe");
     std::thread::Builder::new()
         .name("bridge-pipe".into())
         .spawn(move || {
@@ -260,13 +279,15 @@ fn main() -> anyhow::Result<()> {
         }
         println!("{status}");
 
-        let (reply, _receiver) = tokio::sync::oneshot::channel();
-        let _ = commands.send(worker::Command::Request {
-            request: bridge_core::Request::Shutdown,
-            reply,
-        });
+        // Command::Stop makes the worker return from its loop. Sending a
+        // Request::Shutdown instead only produced a reply: the worker kept
+        // looping, so join() below never returned and --run-for appeared to do
+        // nothing at all.
+        let _ = commands.send(worker::Command::Stop);
         let _ = worker_thread.join();
-        return Ok(());
+        tracing::info!(reason = shutdown::reason_text(), "host stopped");
+        let code = shutdown::exit_code();
+        std::process::exit(code);
     }
 
     if args.no_tray {
@@ -282,22 +303,28 @@ fn main() -> anyhow::Result<()> {
             Some(std::time::Instant::now() + Duration::from_secs(args.run_for_seconds))
         };
         loop {
+            if shutdown::is_requested() {
+                tracing::info!("shutdown requested; leaving the park loop");
+                break;
+            }
             if let Some(deadline) = deadline {
                 if std::time::Instant::now() >= deadline {
-                    tracing::info!("--run-for elapsed; shutting down cleanly");
+                    shutdown::request("time up");
                     break;
                 }
             }
             std::thread::sleep(Duration::from_millis(500));
         }
 
-        let (reply, _receiver) = tokio::sync::oneshot::channel();
-        let _ = commands.send(worker::Command::Request {
-            request: bridge_core::Request::Shutdown,
-            reply,
-        });
+        // Command::Stop makes the worker return from its loop. Sending a
+        // Request::Shutdown instead only produced a reply: the worker kept
+        // looping, so join() below never returned and --run-for appeared to do
+        // nothing at all.
+        let _ = commands.send(worker::Command::Stop);
         let _ = worker_thread.join();
-        return Ok(());
+        tracing::info!(reason = shutdown::reason_text(), "host stopped");
+        let code = shutdown::exit_code();
+        std::process::exit(code);
     }
 
     let tray_result = tray::run(tray::TrayHost {
