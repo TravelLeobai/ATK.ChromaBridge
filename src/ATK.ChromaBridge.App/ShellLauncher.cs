@@ -15,6 +15,12 @@ namespace ATK.ChromaBridge.App;
 public static class ShellLauncher
 {
     /// <summary>The Settings page for Dynamic Lighting, on the builds that have it.</summary>
+    /// <remarks>
+    /// A page this Windows build does not recognise is ignored silently: Settings
+    /// opens (or comes to the front) on its home page and nothing reports an
+    /// error. That is documented behaviour of the <c>ms-settings:</c> scheme and
+    /// the reason the page's success message names the manual path as well.
+    /// </remarks>
     private const string DynamicLightingUri = "ms-settings:dynamiclighting";
 
     public static async Task<string?> OpenDynamicLightingAsync()

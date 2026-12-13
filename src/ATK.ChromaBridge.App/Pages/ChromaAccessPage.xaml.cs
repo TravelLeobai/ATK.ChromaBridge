@@ -257,7 +257,12 @@ public sealed partial class ChromaAccessPage : Page
         string? error = await ShellLauncher.OpenDynamicLightingAsync();
         if (error is null)
         {
-            ActionNote.Text = "已请求打开「动态照明」设置页。";
+            // An ms-settings page this Windows build does not know is ignored
+            // silently and Settings opens its home page instead, so "no error"
+            // is not the same as "you are looking at Dynamic Lighting".
+            ActionNote.Text =
+                "已请求打开设置。若本机没有「动态照明」这一页，会停在设置首页——" +
+                "手动路径：设置 → 个性化 → 动态照明。";
         }
         else
         {

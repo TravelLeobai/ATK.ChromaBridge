@@ -63,7 +63,7 @@
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="LED writes per frame" VerticalAlignment="Center" />
                         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12">
-                            <Slider x:Name="BudgetSlider" Width="320" Minimum="1" Maximum="126"
+                            <Slider x:Name="BudgetSlider" Width="320" Maximum="126" Minimum="1"
                                     StepFrequency="1" ValueChanged="Budget_Changed" />
                             <TextBlock x:Name="BudgetText" VerticalAlignment="Center" Text="24" />
                         </StackPanel>
@@ -101,7 +101,7 @@
                         <TextBlock Grid.Row="1" Grid.Column="2" x:Name="SaturationText" VerticalAlignment="Center" />
 
                         <TextBlock Grid.Row="2" Text="Gamma" VerticalAlignment="Center" />
-                        <Slider Grid.Row="2" Grid.Column="1" x:Name="GammaSlider" Minimum="0.4" Maximum="2.6" StepFrequency="0.05" ValueChanged="Colour_Changed" />
+                        <Slider Grid.Row="2" Grid.Column="1" x:Name="GammaSlider" Maximum="2.6" Minimum="0.4" StepFrequency="0.05" ValueChanged="Colour_Changed" />
                         <TextBlock Grid.Row="2" Grid.Column="2" x:Name="GammaText" VerticalAlignment="Center" />
 
                         <TextBlock Grid.Row="3" Text="Dark boost" VerticalAlignment="Center" />

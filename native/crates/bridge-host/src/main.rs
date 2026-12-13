@@ -32,6 +32,18 @@ use tracing_subscriber::EnvFilter;
 struct Args {
     settings_dir: PathBuf,
     no_tray: bool,
+    /// Skip the single-instance mutex.
+    ///
+    /// Needed by tests: the UI spawns its own host, so a long-running test host
+    /// could never coexist with it, and the only way to free the mutex was to
+    /// kill a process. Two hosts against one keyboard is a real hazard, so this
+    /// stays opt-in and is logged loudly.
+    no_single_instance: bool,
+    /// Exit after this many seconds. Zero means run until told otherwise.
+    ///
+    /// Without it a  host has no graceful exit at all: nothing can
+    /// send it a stop, so tests had to kill it and read exit code -1.
+    run_for_seconds: u64,
     /// Exit as soon as the bridge is healthy. Used by the build scripts to prove
     /// the host starts.
     self_test: bool,
@@ -42,6 +54,8 @@ fn parse_args() -> Args {
     let mut args = Args {
         settings_dir: default_dir(),
         no_tray: false,
+        no_single_instance: false,
+        run_for_seconds: 0,
         self_test: false,
         log_file: None,
     };
@@ -54,6 +68,12 @@ fn parse_args() -> Args {
                 }
             }
             "--no-tray" => args.no_tray = true,
+            "--no-single-instance" => args.no_single_instance = true,
+            "--run-for" => {
+                if let Some(value) = source.next() {
+                    args.run_for_seconds = value.parse().unwrap_or(0);
+                }
+            }
             "--self-test" => args.self_test = true,
             "--log-file" => {
                 if let Some(value) = source.next() {
@@ -155,7 +175,11 @@ fn main() -> anyhow::Result<()> {
     let logs = LogBuffer::new();
     init_logging(&log_path, logs.clone());
 
-    if !acquire_single_instance() {
+    if args.no_single_instance {
+        tracing::warn!("single-instance check skipped by --no-single-instance");
+    }
+
+    if !args.no_single_instance && !acquire_single_instance() {
         tracing::warn!("another atkbridge-host is already running; exiting");
         println!("ATK.ChromaBridge host is already running.");
         return Ok(());
@@ -247,10 +271,33 @@ fn main() -> anyhow::Result<()> {
 
     if args.no_tray {
         // Without a tray there is nothing to drive the process, so park until
-        // the pipe tells us to stop.
+        // the pipe tells us to stop - or until the requested time is up.
+        let deadline = if args.run_for_seconds == 0 {
+            None
+        } else {
+            tracing::info!(
+                seconds = args.run_for_seconds,
+                "will exit when the time is up"
+            );
+            Some(std::time::Instant::now() + Duration::from_secs(args.run_for_seconds))
+        };
         loop {
-            std::thread::sleep(Duration::from_secs(3600));
+            if let Some(deadline) = deadline {
+                if std::time::Instant::now() >= deadline {
+                    tracing::info!("--run-for elapsed; shutting down cleanly");
+                    break;
+                }
+            }
+            std::thread::sleep(Duration::from_millis(500));
         }
+
+        let (reply, _receiver) = tokio::sync::oneshot::channel();
+        let _ = commands.send(worker::Command::Request {
+            request: bridge_core::Request::Shutdown,
+            reply,
+        });
+        let _ = worker_thread.join();
+        return Ok(());
     }
 
     let tray_result = tray::run(tray::TrayHost {
