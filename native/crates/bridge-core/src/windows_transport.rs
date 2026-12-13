@@ -130,6 +130,39 @@ mod imp {
         Ok(out)
     }
 
+    /// What a failed call means for the *connection*.
+    ///
+    /// The first version marked the client dead on any error, which is wrong in
+    /// a way that matters:  on an empty ring returns
+    ///  as a matter of course, and a static light effect can
+    /// leave the ring empty for hours. Treating that as a dead device would end
+    /// the bridge session the first time Chroma set a colour and then went quiet.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    enum Severity {
+        /// The call failed, the connection is fine.
+        Benign,
+        /// Something is wrong, but the handle is still usable.
+        Recoverable,
+        /// The device is gone; stop using the handle.
+        Fatal,
+    }
+
+    fn classify(code: u32) -> Severity {
+        match code {
+            // 259 ERROR_NO_MORE_ITEMS / 1168 ERROR_NOT_FOUND: nothing new.
+            259 | 1168 => Severity::Benign,
+            // 5 access denied, 87 bad parameter, 1 unsupported function,
+            // 995 aborted. The driver is alive; ours was the wrong request.
+            1 | 5 | 87 | 995 => Severity::Recoverable,
+            // 6 invalid handle, 2 file not found, 1167 device not connected,
+            // 21 not ready, 31 general failure.
+            2 | 6 | 21 | 31 | 1167 => Severity::Fatal,
+            // Anything unmapped is treated as recoverable: killing the session
+            // on an unexpected code is worse than retrying a call that may work.
+            _ => Severity::Recoverable,
+        }
+    }
+
     fn open_path(path: &str) -> Result<HANDLE, DriverError> {
         let wide: Vec<u16> = path.encode_utf16().chain(std::iter::once(0)).collect();
         // SAFETY: `wide` is NUL-terminated and outlives the call.
@@ -239,6 +272,47 @@ mod imp {
             unsafe {
                 let _ = CloseHandle(self.handle);
             }
+        }
+    }
+
+    #[cfg(test)]
+    mod classify_tests {
+        use super::*;
+
+        #[test]
+        fn an_empty_ring_is_not_a_dead_device() {
+            // The bug this locks down: treating any ioctl failure as fatal meant
+            // one quiet moment from the driver ended the whole bridge session.
+            assert_eq!(classify(259), Severity::Benign, "ERROR_NO_MORE_ITEMS");
+            assert_eq!(classify(1168), Severity::Benign, "ERROR_NOT_FOUND");
+        }
+
+        #[test]
+        fn a_permission_problem_does_not_look_like_a_missing_driver() {
+            assert_eq!(classify(5), Severity::Recoverable, "ERROR_ACCESS_DENIED");
+            assert_eq!(
+                classify(87),
+                Severity::Recoverable,
+                "ERROR_INVALID_PARAMETER"
+            );
+            assert_eq!(classify(1), Severity::Recoverable, "ERROR_INVALID_FUNCTION");
+        }
+
+        #[test]
+        fn a_closed_device_is_fatal() {
+            assert_eq!(classify(6), Severity::Fatal, "ERROR_INVALID_HANDLE");
+            assert_eq!(
+                classify(1167),
+                Severity::Fatal,
+                "ERROR_DEVICE_NOT_CONNECTED"
+            );
+        }
+
+        #[test]
+        fn an_unmapped_code_does_not_kill_the_session() {
+            // Being wrong in this direction costs a retry; being wrong the other
+            // way costs the session.
+            assert_eq!(classify(0xDEAD), Severity::Recoverable);
         }
     }
 
