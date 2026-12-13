@@ -89,6 +89,8 @@ impl Worker {
         );
 
         let mut last_metrics = Instant::now();
+        // The last gate refusal we logged, so a closed gate logs once.
+        let mut last_refusal: Option<String> = None;
         loop {
             // Drain commands without blocking the frame loop.
             loop {
@@ -120,6 +122,14 @@ impl Worker {
                     TickOutcome::Sent { .. }
                     | TickOutcome::Deferred { .. }
                     | TickOutcome::NoDevice => {}
+                    // The gate refused. Logged once at the transition, not per
+                    // frame, so a closed gate does not fill the ring buffer.
+                    TickOutcome::OutputDisabled { reason } => {
+                        if last_refusal.as_deref() != Some(reason.as_str()) {
+                            tracing::warn!(%reason, "lighting output is disabled");
+                            last_refusal = Some(reason);
+                        }
+                    }
                 }
             }
 

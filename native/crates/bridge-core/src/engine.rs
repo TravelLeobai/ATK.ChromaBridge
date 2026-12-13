@@ -121,6 +121,11 @@ pub enum TickOutcome {
     Deferred { reason: String },
     /// A frame was produced but there was no device to send it to.
     NoDevice,
+    /// A frame was produced but the write gate does not permit sending it.
+    ///
+    /// Distinct from [`TickOutcome::Deferred`]: nothing was attempted, and no
+    /// command reached the device. The reason names the missing capability.
+    OutputDisabled { reason: String },
 }
 
 /// One bridge: one device, one source, one scheduler.
@@ -520,6 +525,21 @@ impl Bridge {
             return self.send_full_frame(write_started);
         }
 
+        // Falling back to per-LED writes is only allowed when a *static* write is
+        // itself permitted. An unverified board must not be written to just
+        // because the batch path is unavailable: those are two different claims,
+        // and conflating them would turn "we could not stream" into "we will
+        // hammer the board with per-key configuration writes".
+        if !self.gate.allows_continuous_diff() {
+            let reason = self
+                .gate
+                .blocking_reason()
+                .unwrap_or_else(|| "the write gate is closed".into());
+            self.metrics.leds_skipped += self.frame.color_count() as u64;
+            self.metrics.write_ms = write_started.elapsed().as_secs_f32() * 1e3;
+            return TickOutcome::OutputDisabled { reason };
+        }
+
         let budget = self.settings.lighting.write_budget.max(1);
         let dirty: Vec<u16> = if self.settings.lighting.full_frame {
             (0..self.frame.pixels().len() as u16).collect()
@@ -896,6 +916,100 @@ mod tests {
         }
     }
 
+    /// A bridge whose session is the simulator, but whose gate is a real board's:
+    /// everything unverified. This is the shape a genuine FUZZY63 V2 has on the
+    /// day it is first plugged in.
+    fn unverified_real_bridge() -> Bridge {
+        let mut bridge = simulated_bridge();
+        bridge.gate = WriteGate::default();
+        bridge
+    }
+
+    #[test]
+    fn an_unverified_board_is_never_written_to() {
+        let mut bridge = unverified_real_bridge();
+        let before = bridge.status().metrics.leds_written;
+        let outcome = bridge.tick(Instant::now() + Duration::from_millis(20));
+
+        assert!(
+            matches!(outcome, TickOutcome::OutputDisabled { .. }),
+            "expected the gate to refuse, got {outcome:?}"
+        );
+        assert_eq!(
+            bridge.status().metrics.leds_written,
+            before,
+            "not one LED may be written without evidence"
+        );
+        assert!(
+            bridge.last_report().is_none(),
+            "no report reached the transport"
+        );
+    }
+
+    #[test]
+    fn user_authorisation_alone_does_not_open_the_gate() {
+        let mut bridge = unverified_real_bridge();
+        bridge.gate.user_authorised = true;
+        let outcome = bridge.tick(Instant::now() + Duration::from_millis(20));
+        assert!(matches!(outcome, TickOutcome::OutputDisabled { .. }));
+        assert!(bridge.last_report().is_none());
+    }
+
+    #[test]
+    fn a_matching_product_id_alone_does_not_open_the_gate() {
+        let mut bridge = unverified_real_bridge();
+        bridge.gate.user_authorised = true;
+        bridge.gate.identity_confirmed = true;
+        let outcome = bridge.tick(Instant::now() + Duration::from_millis(20));
+        assert!(
+            matches!(outcome, TickOutcome::OutputDisabled { .. }),
+            "identity without protocol evidence is not enough"
+        );
+    }
+
+    #[test]
+    fn a_closed_batch_path_does_not_fall_back_to_unverified_per_led_writes() {
+        // Static writes are verified, so the diff path is legitimate; but the
+        // batch path is closed, and that must not be read as permission to send
+        // per-key configuration writes at frame rate.
+        let mut bridge = simulated_bridge();
+        bridge.gate.realtime_verified = false;
+        bridge.gate.volatile_write_verified = false;
+
+        let outcome = bridge.tick(Instant::now() + Duration::from_millis(20));
+        assert!(
+            matches!(outcome, TickOutcome::OutputDisabled { .. }),
+            "volatility unknown means no continuous output at all, got {outcome:?}"
+        );
+    }
+
+    #[test]
+    fn a_bootloader_device_is_refused_outright() {
+        let mut bridge = simulated_bridge();
+        bridge.gate.bootloader = true;
+        let outcome = bridge.tick(Instant::now() + Duration::from_millis(20));
+        match outcome {
+            TickOutcome::OutputDisabled { reason } => {
+                assert!(reason.contains("bootloader"), "{reason}")
+            }
+            other => panic!("expected a refusal, got {other:?}"),
+        }
+        assert!(bridge.last_report().is_none());
+    }
+
+    #[test]
+    fn a_simulated_bridge_still_streams_after_the_gate_work() {
+        // The hardening above must not have locked out the simulator, which is
+        // how the whole pipeline is exercised without hardware.
+        let mut bridge = simulated_bridge();
+        let outcome = bridge.tick(Instant::now() + Duration::from_millis(20));
+        assert!(
+            matches!(outcome, TickOutcome::Sent { .. }),
+            "got {outcome:?}"
+        );
+        assert!(bridge.last_report().is_some());
+    }
+
     #[test]
     fn a_frame_never_holds_more_colours_than_the_board_has_leds() {
         // The defect this locks down: the model's `led_count` is the *total*
@@ -1011,6 +1125,9 @@ mod tests {
         bridge.gate.identity_confirmed = true;
         bridge.gate.firmware_compatible = true;
         bridge.gate.protocol_discovered = true;
+        // Continuous per-LED output additionally requires that a colour write is
+        // known to be volatile; without it the engine refuses to loop at all.
+        bridge.gate.volatile_write_verified = true;
         bridge.settings.lighting.write_budget = 8;
         assert_eq!(bridge.gate.strategy(), OutputStrategy::LegacyDiff);
         let mut now = Instant::now();

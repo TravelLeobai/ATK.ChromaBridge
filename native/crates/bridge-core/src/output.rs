@@ -107,6 +107,15 @@ impl WriteGate {
             && self.realtime_verified
     }
 
+    /// True when the engine may run *continuous* output on the per-LED path.
+    ///
+    /// Stricter than []: a single configuration write
+    /// is one thing, repeating it at frame rate is another. If it is not known
+    /// that colour writes are volatile, a loop of them could be hammering flash.
+    pub fn allows_continuous_diff(&self) -> bool {
+        self.allows_static_write() && self.volatile_write_verified
+    }
+
     /// Pick the strategy.
     pub fn strategy(&self) -> OutputStrategy {
         if self.allows_realtime() {

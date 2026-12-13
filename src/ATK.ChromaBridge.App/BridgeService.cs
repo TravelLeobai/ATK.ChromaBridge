@@ -1112,7 +1112,10 @@ public sealed partial class BridgeService : ObservableObject
                 "pass" or "ok" or "confirmed" or "true" => ("通过 / Pass", ToneOk),
                 "fail" or "error" or "false" => ("未通过 / Fail", ToneBad),
                 "pending" => ("待验证 / Pending", ToneWarn),
-                "unknown" or "" => (Unknown, ToneUnknown),
+                // "unknown" is the host saying it has not decided; "" is the host
+                // saying nothing at all. Different facts, different words.
+                "unknown" => ("未知 / Unknown", ToneUnknown),
+                "" => (Unknown, ToneUnknown),
                 _ => (item.State!, ToneInfo),
             };
 
