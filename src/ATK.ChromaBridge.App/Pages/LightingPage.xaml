@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="ATK.ChromaBridge.App.Pages.LightingPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <ScrollViewer Padding="24">
+        <StackPanel Spacing="16" MaxWidth="1000">
+
+            <TextBlock Text="Lighting" Style="{StaticResource TitleTextBlockStyle}" />
+            <InfoBar x:Name="StatusBar" IsOpen="False" IsClosable="True" />
+
+            <Border Style="{StaticResource CardBorderStyle}">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="Source" Style="{StaticResource SectionHeaderStyle}" />
+                    <RadioButtons x:Name="SourceChoice" SelectionChanged="Source_Changed">
+                        <RadioButton Content="Razer Chroma（读取 Chroma 共享内存）" Tag="chroma" />
+                        <RadioButton Content="屏幕感应（本地采集）" Tag="screen" />
+                        <RadioButton Content="静态颜色" Tag="static" />
+                        <RadioButton Content="测试图案" Tag="test-pattern" />
+                        <RadioButton Content="关闭（保持键盘原有效果）" Tag="off" />
+                    </RadioButtons>
+                    <TextBlock x:Name="SourceNote" Style="{StaticResource CaptionTextBlockStyle}"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource CardBorderStyle}">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="Output" Style="{StaticResource SectionHeaderStyle}" />
+
+                    <Grid ColumnSpacing="16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="Target frame rate" VerticalAlignment="Center" />
+                        <ComboBox x:Name="FpsChoice" Grid.Column="1" SelectionChanged="Fps_Changed">
+                            <ComboBoxItem Content="15 FPS" Tag="fps15" />
+                            <ComboBoxItem Content="30 FPS" Tag="fps30" />
+                            <ComboBoxItem Content="60 FPS" Tag="fps60" />
+                        </ComboBox>
+                    </Grid>
+
+                    <Grid ColumnSpacing="16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="Dual LED mapping" VerticalAlignment="Center" />
+                        <ComboBox x:Name="DualLedChoice" Grid.Column="1" SelectionChanged="DualLed_Changed">
+                            <ComboBoxItem Content="上下同色" Tag="same-color" />
+                            <ComboBoxItem Content="上下分割（按键内）" Tag="vertical-split" />
+                            <ComboBoxItem Content="上下跟随屏幕条带" Tag="screen-bands" />
+                            <ComboBoxItem Content="下灯位作暗色点缀" Tag="accent" />
+                        </ComboBox>
+                    </Grid>
+
+                    <Grid ColumnSpacing="16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="LED writes per frame" VerticalAlignment="Center" />
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12">
+                            <Slider x:Name="BudgetSlider" Width="320" Minimum="1" Maximum="126"
+                                    StepFrequency="1" ValueChanged="Budget_Changed" />
+                            <TextBlock x:Name="BudgetText" VerticalAlignment="Center" Text="24" />
+                        </StackPanel>
+                    </Grid>
+
+                    <TextBlock x:Name="BudgetNote" Style="{StaticResource CaptionTextBlockStyle}"
+                               Foreground="{ThemeResource TextFillColorTertiaryBrush}" TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource CardBorderStyle}">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="Colour" Style="{StaticResource SectionHeaderStyle}" />
+
+                    <Grid ColumnSpacing="16" RowSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="140" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="56" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <TextBlock Grid.Row="0" Text="Brightness" VerticalAlignment="Center" />
+                        <Slider Grid.Row="0" Grid.Column="1" x:Name="BrightnessSlider" Minimum="0" Maximum="2" StepFrequency="0.05" ValueChanged="Colour_Changed" />
+                        <TextBlock Grid.Row="0" Grid.Column="2" x:Name="BrightnessText" VerticalAlignment="Center" />
+
+                        <TextBlock Grid.Row="1" Text="Saturation" VerticalAlignment="Center" />
+                        <Slider Grid.Row="1" Grid.Column="1" x:Name="SaturationSlider" Minimum="0" Maximum="2" StepFrequency="0.05" ValueChanged="Colour_Changed" />
+                        <TextBlock Grid.Row="1" Grid.Column="2" x:Name="SaturationText" VerticalAlignment="Center" />
+
+                        <TextBlock Grid.Row="2" Text="Gamma" VerticalAlignment="Center" />
+                        <Slider Grid.Row="2" Grid.Column="1" x:Name="GammaSlider" Minimum="0.4" Maximum="2.6" StepFrequency="0.05" ValueChanged="Colour_Changed" />
+                        <TextBlock Grid.Row="2" Grid.Column="2" x:Name="GammaText" VerticalAlignment="Center" />
+
+                        <TextBlock Grid.Row="3" Text="Dark boost" VerticalAlignment="Center" />
+                        <Slider Grid.Row="3" Grid.Column="1" x:Name="DarkBoostSlider" Minimum="0" Maximum="1.5" StepFrequency="0.05" ValueChanged="Colour_Changed" />
+                        <TextBlock Grid.Row="3" Grid.Column="2" x:Name="DarkBoostText" VerticalAlignment="Center" />
+
+                        <TextBlock Grid.Row="4" Text="Smoothing" VerticalAlignment="Center" />
+                        <Slider Grid.Row="4" Grid.Column="1" x:Name="SmoothingSlider" Minimum="0" Maximum="0.95" StepFrequency="0.05" ValueChanged="Colour_Changed" />
+                        <TextBlock Grid.Row="4" Grid.Column="2" x:Name="SmoothingText" VerticalAlignment="Center" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <Button Content="Apply" Style="{StaticResource AccentButtonStyle}" Click="Apply_Click" />
+                <Button Content="Reload from host" Click="Reload_Click" />
+                <ToggleSwitch x:Name="EnableSwitch" Header="Lighting enabled" OnContent="On" OffContent="Off" Toggled="Enable_Toggled" />
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

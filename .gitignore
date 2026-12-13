@@ -1,0 +1,37 @@
+# Rust
+native/target/
+**/*.rs.bk
+
+# .NET / WinUI
+[Bb]in/
+[Oo]bj/
+*.user
+*.suo
+.vs/
+*.pri.tmp
+
+# The packaged output of a publish run
+publish/
+
+# Local runtime state. The app never writes into the repository; these cover a
+# build that was pointed at the source folder by mistake.
+*.log
+logs/
+exports/
+settings.json
+settings.json.corrupt
+self-test.json
+*.jsonl
+
+# The device override directory is a user thing, not a source thing
+devices-local/
+
+# Editors
+.idea/
+.vscode/
+*.swp
+
+# OS
+Thumbs.db
+desktop.ini
+.DS_Store

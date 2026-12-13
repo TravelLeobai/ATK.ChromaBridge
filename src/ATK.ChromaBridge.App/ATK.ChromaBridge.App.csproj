@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <RootNamespace>ATK.ChromaBridge.App</RootNamespace>
+    <AssemblyName>ATK.ChromaBridge.App</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Platforms>x64;ARM64</Platforms>
+    <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
+    <UseWinUI>true</UseWinUI>
+    <!-- Unpackaged: the app is a plain .exe beside the host, not an MSIX. -->
+    <WindowsPackageType>None</WindowsPackageType>
+    <!-- Carry the Windows App SDK runtime with the app so it launches on a
+         machine that has never seen Synapse or the Store. -->
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <EnableMsixTooling>false</EnableMsixTooling>
+    <EnableDefaultPRIResource>true</EnableDefaultPRIResource>
+    <DefaultLanguage>zh-CN</DefaultLanguage>
+    <!-- MVVMTK0045 warns that [ObservableProperty] fields are not Native-AOT
+         friendly in WinRT scenarios. This app ships framework-dependent, not
+         AOT, so the advisory does not apply here; it is suppressed with that
+         reason rather than silenced blindly. -->
+    <NoWarn>$(NoWarn);MVVMTK0045</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.6.5" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ATK.ChromaBridge.Contracts\ATK.ChromaBridge.Contracts.csproj" />
+    <ProjectReference Include="..\ATK.ChromaBridge.Interop\ATK.ChromaBridge.Interop.csproj" />
+  </ItemGroup>
+
+  <!-- The native host ships beside the app; the build copies it when present so
+       a debug run has something to talk to without a separate publish step. -->
+  <ItemGroup Condition="Exists('$(MSBuildProjectDirectory)\..\..\native\target\release\atkbridge-host.exe')">
+    <Content Include="..\..\native\target\release\atkbridge-host.exe" Link="atkbridge-host.exe" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

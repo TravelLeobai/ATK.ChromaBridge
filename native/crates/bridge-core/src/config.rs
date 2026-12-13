@@ -1,0 +1,357 @@
+//! Persisted settings.
+//!
+//! One JSON file, written atomically, versioned by `schema`. Everything the UI
+//! can change lives here so the bridge host can be restarted without losing
+//! state, and so a support report can carry the exact configuration.
+
+use lighting_engine::{ColorSettings, DualLedMode, SampleRegion, SpatialMapping, TargetFps};
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+
+pub const SCHEMA: u32 = 1;
+pub const FILE_NAME: &str = "settings.json";
+
+fn default_true() -> bool {
+    true
+}
+
+fn default_budget() -> usize {
+    // 126 LEDs is a full frame. Sending every LED every frame at 30 FPS would be
+    // 3780 reports/s, which the configuration endpoint cannot take. The budget
+    // caps a frame at what one frame interval can actually absorb, and the
+    // remainder rides on the next frame.
+    24
+}
+
+/// Which keyboard the bridge should drive.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DeviceSelection {
+    /// `hardware` or `simulated`.
+    pub backend: String,
+    pub model_id: String,
+    /// HID interface path when `backend` is `hardware`; empty means "pick the first match".
+    pub hid_path: Option<String>,
+    /// Reconnect automatically when the handle dies.
+    pub auto_reconnect: bool,
+}
+
+impl Default for DeviceSelection {
+    fn default() -> Self {
+        Self {
+            backend: "simulated".into(),
+            model_id: "velota-fuzzy63-v2-mock".into(),
+            hid_path: None,
+            auto_reconnect: true,
+        }
+    }
+}
+
+impl DeviceSelection {
+    pub fn is_simulated(&self) -> bool {
+        self.backend != "hardware"
+    }
+}
+
+/// Where the colours come from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum SourceKind {
+    /// Nothing; the board is left alone.
+    Off,
+    /// A single colour.
+    Static,
+    /// A generated animation, for testing the pipeline without a screen.
+    TestPattern,
+    /// Chroma data, if a backend can provide it.
+    Chroma,
+    /// Local screen capture.
+    Screen,
+}
+
+impl SourceKind {
+    pub fn label(self) -> &'static str {
+        match self {
+            SourceKind::Off => "off",
+            SourceKind::Static => "static colour",
+            SourceKind::TestPattern => "test pattern",
+            SourceKind::Chroma => "Razer Chroma",
+            SourceKind::Screen => "screen capture",
+        }
+    }
+
+    pub fn all() -> [SourceKind; 5] {
+        [
+            SourceKind::Off,
+            SourceKind::Static,
+            SourceKind::TestPattern,
+            SourceKind::Chroma,
+            SourceKind::Screen,
+        ]
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SourceSettings {
+    pub kind: SourceKind,
+    /// 0xRRGGBB.
+    pub static_color: u32,
+    /// Which monitor index to sample; 0 is the primary.
+    pub monitor: usize,
+    /// Crop within the monitor, normalised.
+    pub region: SampleRegion,
+    /// Where on the board that crop lands.
+    pub mapping: SpatialMapping,
+    /// Reuse of the last good frame when capture stalls, in milliseconds.
+    pub stale_after_ms: u64,
+}
+
+impl Default for SourceSettings {
+    fn default() -> Self {
+        Self {
+            kind: SourceKind::TestPattern,
+            static_color: 0x3d7bff,
+            monitor: 0,
+            region: SampleRegion::FULL,
+            mapping: SpatialMapping::Grid {
+                region: SampleRegion::FULL,
+                margin: 0.02,
+            },
+            stale_after_ms: 500,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LightingSettings {
+    pub target_fps: TargetFps,
+    pub color: ColorSettings,
+    pub dual_led: DualLedMode,
+    /// Maximum LED reports one frame may spend.
+    pub write_budget: usize,
+    /// Send every LED every frame instead of a diff. Only useful for diagnosis.
+    pub full_frame: bool,
+    pub enabled: bool,
+}
+
+impl Default for LightingSettings {
+    fn default() -> Self {
+        Self {
+            target_fps: TargetFps::Fps30,
+            color: ColorSettings::default(),
+            dual_led: DualLedMode::SameColor,
+            write_budget: default_budget(),
+            full_frame: false,
+            enabled: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GeneralSettings {
+    pub launch_at_login: bool,
+    pub start_minimized: bool,
+    pub close_to_tray: bool,
+    /// Release control (restore the board's own effect) when the bridge exits.
+    pub release_on_exit: bool,
+    /// Ask the board to stop showing its own effect while the bridge runs.
+    pub disable_native_effect: bool,
+    pub log_level: String,
+    /// Unlocks writes the policy otherwise refuses. Off by default, and it stays
+    /// off until the on-device checklist has been run.
+    pub experimental: bool,
+    /// Run a real HID write outside the lighting channel. Only for the CLI.
+    pub allow_non_lighting_writes: bool,
+}
+
+impl Default for GeneralSettings {
+    fn default() -> Self {
+        Self {
+            launch_at_login: false,
+            start_minimized: false,
+            close_to_tray: true,
+            release_on_exit: true,
+            disable_native_effect: false,
+            log_level: "info".into(),
+            experimental: false,
+            allow_non_lighting_writes: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DiagnosticsSettings {
+    pub record_traffic: bool,
+    pub recording_dir: Option<String>,
+}
+
+impl Default for DiagnosticsSettings {
+    fn default() -> Self {
+        Self {
+            record_traffic: false,
+            recording_dir: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    pub schema: u32,
+    pub device: DeviceSelection,
+    pub source: SourceSettings,
+    pub lighting: LightingSettings,
+    pub general: GeneralSettings,
+    pub diagnostics: DiagnosticsSettings,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            schema: SCHEMA,
+            device: DeviceSelection::default(),
+            source: SourceSettings::default(),
+            lighting: LightingSettings::default(),
+            general: GeneralSettings::default(),
+            diagnostics: DiagnosticsSettings::default(),
+        }
+    }
+}
+
+fn settings_path_in(dir: &Path) -> PathBuf {
+    dir.join(FILE_NAME)
+}
+
+/// `%LOCALAPPDATA%\ATK.ChromaBridge\`
+pub fn default_dir() -> PathBuf {
+    std::env::var_os("LOCALAPPDATA")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join("ATK.ChromaBridge")
+}
+
+impl Settings {
+    /// Load, or fall back to defaults while keeping the old file out of the way.
+    ///
+    /// A corrupt settings file must not stop the bridge: it is renamed to
+    /// `settings.json.corrupt-<n>` and defaults are used.
+    pub fn load_or_default(dir: &Path) -> (Self, Option<String>) {
+        let path = settings_path_in(dir);
+        if !path.is_file() {
+            return (Self::default(), None);
+        }
+        match std::fs::read_to_string(&path) {
+            Ok(text) => match serde_json::from_str::<Settings>(&text) {
+                Ok(settings) => (settings.migrate(), None),
+                Err(error) => {
+                    let backup = path.with_extension("json.corrupt");
+                    let _ = std::fs::rename(&path, &backup);
+                    (
+                        Self::default(),
+                        Some(format!(
+                            "{error}; the previous file was moved to {}",
+                            backup.display()
+                        )),
+                    )
+                }
+            },
+            Err(error) => (Self::default(), Some(error.to_string())),
+        }
+    }
+
+    /// Clamp values a hand-edited file might have got wrong.
+    pub fn migrate(mut self) -> Self {
+        if self.schema > SCHEMA {
+            self.schema = SCHEMA;
+        }
+        self.lighting.write_budget = self.lighting.write_budget.clamp(1, 512);
+        self.lighting.color.brightness = self.lighting.color.brightness.clamp(0.0, 2.0);
+        self.lighting.color.saturation = self.lighting.color.saturation.clamp(0.0, 2.0);
+        self.lighting.color.gamma = self.lighting.color.gamma.clamp(0.4, 2.6);
+        self.lighting.color.smoothing = self.lighting.color.smoothing.clamp(0.0, 0.95);
+        self.source.region = SampleRegion::new(
+            self.source.region.x,
+            self.source.region.y,
+            self.source.region.w.clamp(0.01, 1.0),
+            self.source.region.h.clamp(0.01, 1.0),
+        );
+        self
+    }
+
+    /// Write atomically: a partial file is worse than no file.
+    pub fn save(&self, dir: &Path) -> std::io::Result<PathBuf> {
+        std::fs::create_dir_all(dir)?;
+        let path = settings_path_in(dir);
+        let temporary = path.with_extension("json.tmp");
+        std::fs::write(&temporary, serde_json::to_vec_pretty(self)?)?;
+        std::fs::rename(&temporary, &path)?;
+        Ok(path)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn defaults_round_trip_through_json() {
+        let settings = Settings::default();
+        let text = serde_json::to_string_pretty(&settings).unwrap();
+        let parsed: Settings = serde_json::from_str(&text).unwrap();
+        assert_eq!(parsed, settings);
+    }
+
+    #[test]
+    fn a_corrupt_file_is_moved_aside_not_fatal() {
+        let dir = std::env::temp_dir().join("atkbridge-settings-test");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join(FILE_NAME), "{ not json").unwrap();
+
+        let (settings, error) = Settings::load_or_default(&dir);
+        assert_eq!(settings.schema, SCHEMA);
+        assert!(error.is_some());
+        assert!(dir.join("settings.json.corrupt").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn hand_edited_values_are_clamped() {
+        let mut settings = Settings::default();
+        settings.lighting.write_budget = 100_000;
+        settings.lighting.color.gamma = 0.0;
+        settings.lighting.color.smoothing = 4.0;
+        let migrated = settings.migrate();
+        assert_eq!(migrated.lighting.write_budget, 512);
+        assert!(migrated.lighting.color.gamma >= 0.4);
+        assert!(migrated.lighting.color.smoothing <= 0.95);
+    }
+
+    #[test]
+    fn save_then_load_returns_the_same_settings() {
+        let dir = std::env::temp_dir().join("atkbridge-settings-save");
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut settings = Settings::default();
+        settings.source.kind = SourceKind::Screen;
+        settings.lighting.target_fps = TargetFps::Fps60;
+        settings.save(&dir).unwrap();
+
+        let (loaded, error) = Settings::load_or_default(&dir);
+        assert!(error.is_none());
+        assert_eq!(loaded.source.kind, SourceKind::Screen);
+        assert_eq!(loaded.lighting.target_fps, TargetFps::Fps60);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn simulated_is_the_default_so_a_fresh_install_shows_light() {
+        let settings = Settings::default();
+        assert!(settings.device.is_simulated());
+        assert_ne!(settings.source.kind, SourceKind::Off);
+        assert!(settings.lighting.enabled);
+    }
+}

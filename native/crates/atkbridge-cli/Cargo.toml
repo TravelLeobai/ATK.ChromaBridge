@@ -1,0 +1,24 @@
+[package]
+name = "atkbridge-cli"
+description = "Diagnostics CLI: enumeration, descriptor dump, capability report, recording replay, mock benchmark."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "atkbridge"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = { workspace = true }
+atk-hid = { workspace = true }
+atk-protocol = { workspace = true }
+bridge-core = { workspace = true }
+capture-backend = { workspace = true }
+chroma-backend = { workspace = true }
+device-models = { workspace = true }
+lighting-engine = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }

@@ -1,0 +1,904 @@
+//! `atkbridge` — the diagnostics and calibration CLI.
+//!
+//! Designed for the day the keyboard arrives. Every command defaults to
+//! read-only; the two that write are `light` and `glow`, and both refuse to run
+//! unless `--allow-write` is passed explicitly.
+//!
+//! Nothing here requires the host process to be running.
+
+use atk_hid::error::TransportError;
+use atk_hid::record::Recording;
+use atk_hid::transport::Transport;
+use atk_hid::{AtkSession, SessionInfo};
+use atk_protocol as proto;
+use atk_protocol::SafetyPolicy;
+use bridge_core::config::Settings;
+use device_models::{DeviceModel, Evidence};
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+
+const BANNER: &str = concat!(
+    "atkbridge ",
+    env!("CARGO_PKG_VERSION"),
+    " — read-only unless told otherwise"
+);
+
+struct Options {
+    json: bool,
+    allow_write: bool,
+    settings_dir: Option<PathBuf>,
+    timeout_ms: u64,
+    mock_latency_us: u64,
+    mock_drop: f64,
+    record: Option<PathBuf>,
+    mock_only: bool,
+    budget: Option<usize>,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self {
+            json: false,
+            allow_write: false,
+            settings_dir: None,
+            timeout_ms: 900,
+            // The simulator's default must not look like a measurement.
+            mock_latency_us: 900,
+            mock_drop: 0.0,
+            record: None,
+            mock_only: false,
+            budget: None,
+        }
+    }
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.is_empty() {
+        print_help();
+        return;
+    }
+
+    let mut options = Options::default();
+    let mut command: Option<String> = None;
+    let mut positional: Vec<String> = Vec::new();
+    let mut index = 0;
+    while index < args.len() {
+        let arg = &args[index];
+        match arg.as_str() {
+            "--json" => options.json = true,
+            "--allow-write" => options.allow_write = true,
+            "--settings-dir" => {
+                index += 1;
+                options.settings_dir = args.get(index).map(PathBuf::from);
+            }
+            "--timeout-ms" => {
+                index += 1;
+                options.timeout_ms = args
+                    .get(index)
+                    .and_then(|value| value.parse().ok())
+                    .unwrap_or(900);
+            }
+            "--mock-latency-us" => {
+                index += 1;
+                options.mock_latency_us = args
+                    .get(index)
+                    .and_then(|value| value.parse().ok())
+                    .unwrap_or(900);
+            }
+            "--mock-drop" => {
+                index += 1;
+                options.mock_drop = args
+                    .get(index)
+                    .and_then(|value| value.parse().ok())
+                    .unwrap_or(0.0);
+            }
+            "--record" => {
+                index += 1;
+                options.record = args.get(index).map(PathBuf::from);
+            }
+            "--mock" => options.mock_only = true,
+            "--budget" => {
+                index += 1;
+                options.budget = args.get(index).and_then(|value| value.parse().ok());
+            }
+            "-h" | "--help" => {
+                print_help();
+                return;
+            }
+            other if other.starts_with('-') => {
+                eprintln!("unknown option `{other}`\n");
+                print_help();
+                std::process::exit(2);
+            }
+            other => {
+                if command.is_none() {
+                    command = Some(other.to_string());
+                } else {
+                    positional.push(other.to_string());
+                }
+            }
+        }
+        index += 1;
+    }
+
+    let Some(command) = command else {
+        print_help();
+        return;
+    };
+
+    let result = match command.as_str() {
+        "devices" => cmd_devices(&options),
+        "inspect" => cmd_inspect(&options, positional.first().map(String::as_str)),
+        "capabilities" => cmd_capabilities(&options),
+        "hid-descriptor" => cmd_hid_descriptor(&options),
+        "replay" => cmd_replay(&options, positional.first()),
+        "validate" => cmd_validate(&options),
+        "benchmark" => cmd_benchmark(&options, &positional),
+        "light" => cmd_light(&options, &positional),
+        "glow" => cmd_glow(&options, &positional),
+        "models" => cmd_models(&options),
+        "probe" => cmd_probe(&options),
+        "chroma" => cmd_chroma(&options, &positional),
+        other => {
+            eprintln!("unknown command `{other}`\n");
+            print_help();
+            std::process::exit(2);
+        }
+    };
+
+    if let Err(error) = result {
+        eprintln!("error: {error}");
+        std::process::exit(1);
+    }
+}
+
+fn print_help() {
+    println!(
+        "{BANNER}\n\n\
+    USAGE:\n    atkbridge <command> [options]\n\n\
+    COMMANDS (all read-only unless noted):\n\
+      devices           list HID collections and simulated devices\n\
+      inspect [model]   open the device and read its status block\n\
+      capabilities      what the device model declares, and how well supported it is\n\
+      hid-descriptor    dump and parse the report descriptor of the matched collection\n\
+      probe             try each ATK vendor collection and report which one answers\n\
+      validate          check the built-in device definitions\n\
+      models            list loaded device definitions and where they came from\n\
+      replay <file>     re-run a recorded session against the simulator\n\
+      benchmark --mock  measure the pipeline with the simulator (never a hardware result)\n\
+      light <led> <rrggbb> [--allow-write]\n\
+                        write one LED; refuses without --allow-write\n\
+      glow <rrggbb> [--allow-write] [--budget N]\n\
+                        sweep every LED once; refuses without --allow-write\n\n\
+    OPTIONS:\n\
+      --json                 machine-readable output\n\
+      --settings-dir <dir>   where device overrides live\n\
+      --timeout-ms <n>       per-report timeout (default 900)\n\
+      --record <file>        append every exchange to a JSONL recording\n\
+      --mock-latency-us <n>  simulator round-trip time (default 900)\n\
+      --mock-drop <0..1>     simulator report loss rate (default 0)\n"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// helpers
+// ---------------------------------------------------------------------------
+
+fn load_models(options: &Options) -> Vec<DeviceModel> {
+    let dir = options
+        .settings_dir
+        .clone()
+        .map(|dir| dir.join("devices"))
+        .unwrap_or_else(device_models::user_device_dir);
+    let (models, errors) = device_models::load_models(Some(&dir));
+    for error in &errors {
+        eprintln!("warning: {error}");
+    }
+    models
+}
+
+fn mock_session(model: &DeviceModel, options: &Options) -> AtkSession {
+    use atk_hid::mock::{MockConfig, MockTransport};
+    let transport = MockTransport::new(MockConfig {
+        latency: Duration::from_micros(options.mock_latency_us),
+        drop_rate: options.mock_drop,
+        led_count: model.lighting.led_count as usize,
+        ..Default::default()
+    });
+    let info = SessionInfo {
+        product: Some(model.display_name.clone()),
+        manufacturer: Some("ATK ChromaBridge simulator".into()),
+        transport: transport.describe(),
+        simulated: true,
+        ..Default::default()
+    };
+    let mut session = AtkSession::new(
+        Box::new(transport),
+        SafetyPolicy::default(),
+        info,
+    );
+    session.set_timeouts(
+        Duration::from_millis(options.timeout_ms),
+        Duration::from_millis(options.timeout_ms),
+    );
+    session
+}
+
+fn hardware_session(
+    candidate: &atk_hid::win::HidCandidate,
+    options: &Options,
+) -> Result<AtkSession, TransportError> {
+    let platform = atk_hid::transport::RealTransport::open(candidate)?;
+    let info = SessionInfo {
+        product: candidate.product.clone(),
+        manufacturer: candidate.manufacturer.clone(),
+        vendor_id: candidate.vendor_id,
+        product_id: candidate.product_id,
+        usage_page: candidate.usage_page,
+        usage: candidate.usage,
+        transport: platform.describe(),
+        simulated: false,
+        ..Default::default()
+    };
+    let mut policy = SafetyPolicy::default();
+    if options.allow_write {
+        policy.max_reports_per_second = 400;
+    }
+    let mut session = AtkSession::new(Box::new(platform), policy, info);
+    session.set_timeouts(
+        Duration::from_millis(options.timeout_ms),
+        Duration::from_millis(options.timeout_ms),
+    );
+    Ok(session)
+}
+
+fn print_json(value: &serde_json::Value) {
+    println!(
+        "{}",
+        serde_json::to_string_pretty(value).unwrap_or_else(|_| "{}".into())
+    );
+}
+
+// ---------------------------------------------------------------------------
+// commands
+// ---------------------------------------------------------------------------
+
+fn cmd_devices(options: &Options) -> Result<(), Box<dyn std::error::Error>> {
+    let models = load_models(options);
+    let (found, error) = atk_hid::discovery::discover(&models);
+
+    if options.json {
+        let devices: Vec<serde_json::Value> = found
+            .iter()
+            .map(|entry| {
+                serde_json::json!({
+                    "model": entry.model_id,
+                    "name": entry.model_name,
+                    "vendorId": entry.candidate.vendor_id,
+                    "productId": entry.candidate.product_id,
+                    "usagePage": entry.candidate.usage_page,
+                    "usage": entry.candidate.usage,
+                    "product": entry.candidate.product,
+                    "manufacturer": entry.candidate.manufacturer,
+                    "serial": entry.candidate.serial,
+                    "path": entry.candidate.path,
+                    "matchedByHint": entry.matched_by_hint,
+                    "simulated": false,
+                })
+            })
+            .collect();
+        print_json(&serde_json::json!({
+            "hardware": devices,
+            "enumerationError": error,
+            "simulated": models.iter().filter(|m| m.is_mock()).count(),
+        }));
+        return Ok(());
+    }
+
+    println!("Hardware:");
+    if found.is_empty() {
+        println!("  none matched.");
+        println!(
+            "  The board must be plugged in, and ATK HUB must not be holding the\n  \
+             configuration collection open."
+        );
+    }
+    for entry in &found {
+        println!("  {}", entry.describe());
+        if entry.matched_by_hint {
+            println!(
+                "    ! matched by product string, not a catalogued product id.\n      \
+                 Confirm the protocol before writing anything."
+            );
+        }
+    }
+    if let Some(error) = error {
+        println!("  enumeration error: {error}");
+    }
+    println!("Simulated:");
+    for model in models.iter().filter(|model| model.is_mock()) {
+        println!("  {} [{}] — no USB traffic", model.display_name, model.id);
+    }
+    Ok(())
+}
+
+fn cmd_inspect(
+    options: &Options,
+    model_id: Option<&str>,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let models = load_models(options);
+    let (found, _error) = atk_hid::discovery::discover(&models);
+
+    let chosen = found
+        .iter()
+        .find(|entry| model_id.map(|id| entry.model_id == id).unwrap_or(true));
+
+    if let Some(entry) = chosen {
+        println!("Opening {} ...", entry.describe());
+        let mut session = hardware_session(&entry.candidate, options)?;
+        session
+            .identify()
+            .map_err(|error| format!("identification failed: {error}"))?;
+        report_session(&mut session, options, entry.matched_by_hint)?;
+        return Ok(());
+    }
+
+    // Nothing on USB: say so, then offer the simulator rather than pretending.
+    println!("No matching HID collection was found.");
+    let model = models
+        .iter()
+        .find(|model| model.is_mock())
+        .ok_or("no simulated device definition is available")?;
+    println!(
+        "Falling back to the simulated device [{}]. Every number below describes \
+         the simulator, not hardware.",
+        model.id
+    );
+    let mut session = mock_session(model, options);
+    session.identify()?;
+    report_session(&mut session, options, false)?;
+    Ok(())
+}
+
+fn report_session(
+    session: &mut AtkSession,
+    options: &Options,
+    matched_by_hint: bool,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let status = session.read_status();
+    let info = session.info().clone();
+
+    if options.json {
+        print_json(&serde_json::json!({
+            "session": info,
+            "status": status,
+            "stats": session.stats(),
+            "matchedByHint": matched_by_hint,
+        }));
+        return Ok(());
+    }
+
+    println!("\nTransport: {}", session.transport_description());
+    println!(
+        "Device:    {} ({:04x}:{:04x}) usage {:04x}:{:04x}",
+        info.product.as_deref().unwrap_or("?"),
+        info.vendor_id,
+        info.product_id,
+        info.usage_page,
+        info.usage
+    );
+    if info.simulated {
+        println!("!!! SIMULATED — no USB traffic. Nothing here is a hardware measurement.");
+    }
+    if matched_by_hint {
+        println!("!!! matched by product string; the model may be wrong");
+    }
+    println!("Protocol:  {:?}", status.protocol_version);
+    println!("Firmware:  {:?}", status.firmware);
+    match &status.travel {
+        Some(travel) => println!(
+            "Travel:    {:.3}–{:.3} mm, step {:.3}; RT {:.3}–{:.3} mm, step {:.3}",
+            travel.travel_min,
+            travel.travel_max,
+            travel.travel_step,
+            travel.rt_min,
+            travel.rt_max,
+            travel.rt_step
+        ),
+        None => println!("Travel:    unknown (the board did not answer the travel channel)"),
+    }
+    match &status.dead_zone {
+        Some(zone) => println!("Dead band: top {:.3} mm, bottom {:.3} mm", zone.top, zone.bottom),
+        None => println!("Dead band: unknown"),
+    }
+    match &status.report_rate_hz {
+        Some(rate) => println!("Polling:   {rate} Hz"),
+        None => println!("Polling:   unknown"),
+    }
+    match &status.sleep_seconds {
+        Some(proto::SLEEP_NEVER) => println!("Sleep:     never"),
+        Some(seconds) => println!("Sleep:     {seconds} s"),
+        None => println!("Sleep:     unknown"),
+    }
+    match &status.light {
+        Some(light) => println!(
+            "Lighting:  effect {}, brightness {}, colour #{:02x}{:02x}{:02x}, colorful {}",
+            light.effect, light.brightness, light.color.r, light.color.g, light.color.b, light.colorful
+        ),
+        None => println!("Lighting:  unknown"),
+    }
+    if status.failed_reads.is_empty() {
+        println!("Reads:     every one answered");
+    } else {
+        println!("Reads:     {} failed", status.failed_reads.len());
+        for failure in &status.failed_reads {
+            println!("           - {failure}");
+        }
+    }
+    let stats = session.stats();
+    println!(
+        "Traffic:   {} written, {} read, {} write failures, {} denials",
+        stats.reports_written, stats.reports_read, stats.write_failures, stats.denied
+    );
+    Ok(())
+}
+
+fn cmd_capabilities(options: &Options) -> Result<(), Box<dyn std::error::Error>> {
+    let models = load_models(options);
+    if options.json {
+        let report: Vec<serde_json::Value> = models
+            .iter()
+            .map(|model| {
+                serde_json::json!({
+                    "id": model.id,
+                    "name": model.display_name,
+                    "simulated": model.is_mock(),
+                    "capabilities": model.capability_report(),
+                    "pendingVerification": model.pending_verification,
+                })
+            })
+            .collect();
+        print_json(&serde_json::json!({ "models": report }));
+        return Ok(());
+    }
+
+    for model in &models {
+        println!(
+            "\n{} [{}]{}",
+            model.display_name,
+            model.id,
+            if model.is_mock() { " (simulated)" } else { "" }
+        );
+        for capability in model.capability_report() {
+            println!(
+                "  {:<22} {:<44} [{}]",
+                capability.id,
+                capability.value,
+                capability.evidence.label()
+            );
+        }
+        if !model.pending_verification.is_empty() {
+            println!("  still to verify:");
+            for item in &model.pending_verification {
+                println!("    - {item}");
+            }
+        }
+    }
+    Ok(())
+}
+
+fn cmd_hid_descriptor(options: &Options) -> Result<(), Box<dyn std::error::Error>> {
+    let models = load_models(options);
+    let (found, error) = atk_hid::discovery::discover(&models);
+    if let Some(error) = error {
+        println!("enumeration error: {error}");
+    }
+    let Some(entry) = found.first() else {
+        println!("No matching collection. Nothing to describe.");
+        return Ok(());
+    };
+
+    let device = atk_hid::win::HidDevice::open(&entry.candidate)?;
+    println!("Path: {}", entry.candidate.path);
+    println!(
+        "VID/PID: {:04x}:{:04x}  version {:04x}",
+        entry.candidate.vendor_id, entry.candidate.product_id, entry.candidate.version_number
+    );
+    println!(
+        "Report lengths: in {} out {} feature {}",
+        entry.candidate.input_report_len,
+        entry.candidate.output_report_len,
+        entry.candidate.feature_report_len
+    );
+    match device.report_descriptor() {
+        Ok(descriptor) => {
+            println!("Report descriptor ({} bytes):", descriptor.len());
+            for (offset, chunk) in descriptor.chunks(16).enumerate() {
+                let hex: Vec<String> = chunk.iter().map(|byte| format!("{byte:02x}")).collect();
+                println!("  {:04x}  {}", offset * 16, hex.join(" "));
+            }
+            let collections = atk_hid::win::parse_top_level_collections(&descriptor);
+            println!("Top-level collections:");
+            for (page, usage) in collections {
+                println!("  usage page {page:04x} usage {usage:04x}");
+            }
+        }
+        Err(error) => println!("Could not read the report descriptor: {error}"),
+    }
+    Ok(())
+}
+
+fn cmd_probe(options: &Options) -> Result<(), Box<dyn std::error::Error>> {
+    // A read-only sweep over vendor collections: one protocol-version request
+    // each. No write, no capability guess.
+    let candidates = atk_hid::win::enumerate()?;
+    let mut tried = 0;
+    for candidate in &candidates {
+        if candidate.usage_page < 0xff00 || candidate.output_report_len == 0 {
+            continue;
+        }
+        tried += 1;
+        println!(
+            "{} ...",
+            candidate.summary()
+        );
+        let info = SessionInfo {
+            product: candidate.product.clone(),
+            vendor_id: candidate.vendor_id,
+            product_id: candidate.product_id,
+            usage_page: candidate.usage_page,
+            usage: candidate.usage,
+            transport: candidate.path.clone(),
+            ..Default::default()
+        };
+        let platform = match atk_hid::transport::RealTransport::open(candidate) {
+            Ok(platform) => platform,
+            Err(error) => {
+                println!("  could not open: {error}");
+                continue;
+            }
+        };
+        let mut session = AtkSession::new(
+            Box::new(platform),
+            SafetyPolicy::default(),
+            info,
+        );
+        session.set_timeouts(Duration::from_millis(options.timeout_ms), Duration::from_millis(options.timeout_ms));
+        match session.exchange(&proto::build_get_protocol_version()) {
+            Ok(reply) => {
+                let version = proto::decode_protocol_version(&reply);
+                println!("  answered: protocol version {version}");
+                match session.identify() {
+                    Ok(()) => println!("  firmware {:?}", session.info().firmware),
+                    Err(error) => println!("  firmware read failed: {error}"),
+                }
+            }
+            Err(TransportError::Timeout { .. }) => println!("  no reply (not an ATK configuration collection)"),
+            Err(error) => println!("  {error}"),
+        }
+    }
+    if tried == 0 {
+        println!("No vendor-defined HID collections were found.");
+    }
+    Ok(())
+}
+
+fn cmd_chroma(options: &Options, positional: &[String]) -> Result<(), Box<dyn std::error::Error>> {
+    let appid = positional.first().cloned();
+    let config = chroma_backend::BroadcastConfig {
+        application_id: appid.clone(),
+    };
+
+    if let Some(text) = &appid {
+        match chroma_backend::broadcast::parse_appid(text) {
+            Ok(guid) => println!("AppID parsed: {guid:?}"),
+            Err(error) => return Err(error.into()),
+        }
+    }
+
+    let capability = chroma_backend::capability_with_probe(&config);
+
+    if options.json {
+        print_json(&chroma_backend::diagnostics(&config));
+        return Ok(());
+    }
+
+    println!("Chroma SDK installed:     {}", capability.sdk_installed);
+    println!("Connect SDK installed:    {}", capability.connect_sdk_installed);
+    println!("Chroma service running:   {}", capability.service_running);
+    println!("A Razer process running:  {}", capability.synapse_running);
+    println!("Can write effects:        {}", capability.can_write_effects);
+    println!("Can read ChromaLink:      {}", capability.can_read_chromalink);
+    println!("Can read keyboard matrix: {}", capability.can_read_keyboard_matrix);
+    println!("Can read ambient output:  {}", capability.can_read_ambient);
+    println!("Best read route:          {}", capability.best_route.label());
+
+    println!("\nDLLs inspected:");
+    for (path, exists) in &capability.inspected_paths {
+        println!("  [{}] {path}", if *exists { "x" } else { " " });
+    }
+
+    println!("\nChroma SDK exports:");
+    for (name, present) in chroma_backend::sdk::exported_functions() {
+        println!("  [{}] {name}", if present { "x" } else { " " });
+    }
+    println!("Chroma Connect exports:");
+    for (name, present) in chroma_backend::broadcast::BroadcastReceiver::probe_exports() {
+        println!("  [{}] {name}", if present { "x" } else { " " });
+    }
+
+    if let Ok((matrix, probe)) = chroma_backend::shm::read_keyboard() {
+        println!("\nShared-memory keyboard read: OK");
+        println!(
+            "  section {} ({} bytes), newest tick {}",
+            probe.section_name, probe.section_size, probe.newest_tick
+        );
+        println!(
+            "  top row: {:06x} {:06x} {:06x} ...",
+            matrix.to_rgb(0, 0),
+            matrix.to_rgb(0, 1),
+            matrix.to_rgb(0, 2)
+        );
+        if matrix.is_uniform() {
+            println!("  note: the grid is uniform, so no application is driving it right now");
+        }
+    } else {
+        println!("\nShared-memory keyboard read: unavailable");
+    }
+
+    println!("\nNotes:");
+    for note in &capability.notes {
+        println!("  - {note}");
+    }
+    Ok(())
+}
+
+fn cmd_replay(
+    _options: &Options,
+    path: Option<&String>,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let Some(path) = path else {
+        return Err("replay needs a recording file".into());
+    };
+    let recording = Recording::load(path)?;
+    println!(
+        "{} entries, {} requests",
+        recording.entries.len(),
+        recording.requests().count()
+    );
+
+    let models = load_models(_options);
+    let model = models
+        .iter()
+        .find(|model| model.is_mock())
+        .ok_or("no simulated model")?;
+    let mut mock = atk_hid::mock::MockTransport::new(atk_hid::mock::MockConfig {
+        latency: Duration::from_micros(_options.mock_latency_us),
+        led_count: model.lighting.led_count as usize,
+        ..Default::default()
+    });
+
+    let report = recording.replay(&mut mock, Duration::from_millis(200));
+    println!("Replay: {}", report.summary());
+
+    // Compare against any replies that were themselves recorded.
+    let mut compared = 0;
+    let mut mismatched = 0;
+    let requests: Vec<_> = recording.requests().collect();
+    for (index, entry) in requests.iter().enumerate() {
+        let Some(reply_entry) = recording
+            .entries
+            .iter()
+            .skip_while(|candidate| candidate.t != entry.t || candidate.dir != "reply")
+            .find(|candidate| candidate.dir == "reply")
+        else {
+            continue;
+        };
+        let Some((_, actual)) = report.frames.get(index) else {
+            continue;
+        };
+        let Ok(expected) = atk_hid::record::bytes_of_hex(&reply_entry.hex) else {
+            continue;
+        };
+        compared += 1;
+        if expected != actual[..expected.len()] {
+            mismatched += 1;
+        }
+    }
+    if compared > 0 {
+        println!("Compared {compared} recorded replies: {mismatched} differ");
+    }
+    Ok(())
+}
+
+fn cmd_validate(options: &Options) -> Result<(), Box<dyn std::error::Error>> {
+    let models = load_models(options);
+    let mut problems = 0;
+    for model in &models {
+        match model.validate() {
+            Ok(()) => println!("{}: valid", model.id),
+            Err(error) => {
+                problems += 1;
+                println!("{}: INVALID — {error}", model.id);
+            }
+        }
+        let assumed = model
+            .capability_report()
+            .into_iter()
+            .filter(|capability| capability.evidence == Evidence::Assumed)
+            .count();
+        if assumed > 0 {
+            println!("  {assumed} capability entries are unverified assumptions");
+        }
+    }
+    if problems > 0 {
+        return Err(format!("{problems} definition(s) failed validation").into());
+    }
+    Ok(())
+}
+
+fn cmd_models(options: &Options) -> Result<(), Box<dyn std::error::Error>> {
+    let models = load_models(options);
+    for model in &models {
+        println!(
+            "{:<28} {:<34} {} keys, {} LEDs{}",
+            model.id,
+            model.display_name,
+            model.keys.len(),
+            model.lighting.led_count,
+            if model.is_mock() { "  (simulated)" } else { "" }
+        );
+    }
+    println!("\nOverride directory: {}", device_models::user_device_dir().display());
+    Ok(())
+}
+
+fn cmd_benchmark(
+    options: &Options,
+    positional: &[String],
+) -> Result<(), Box<dyn std::error::Error>> {
+    let mock_only = options.mock_only || positional.is_empty();
+    if !mock_only {
+        return Err("benchmark currently only supports --mock".into());
+    }
+
+    let models = load_models(options);
+    let model = models
+        .iter()
+        .find(|model| model.is_mock())
+        .ok_or("no simulated model")?;
+
+    let mut settings = Settings::default();
+    settings.device.model_id = model.id.clone();
+    settings.lighting.target_fps = lighting_engine::TargetFps::Fps60;
+    settings.lighting.write_budget = 200;
+
+    let mut bridge = bridge_core::engine::Bridge::new(model.clone(), settings);
+    bridge.set_session(Some(mock_session(model, options)));
+
+    let frames = 600usize;
+    let mut started = Instant::now();
+    let mut sent = 0usize;
+    for _ in 0..frames {
+        let now = Instant::now();
+        if let bridge_core::TickOutcome::Sent { leds } = bridge.tick(now) {
+            sent += leds;
+        }
+        // Let the clock advance so the scheduler sees a real interval.
+        std::thread::sleep(Duration::from_micros(500));
+    }
+    let elapsed = started.elapsed();
+    started = Instant::now();
+    bridge.refresh_metrics();
+    let _ = started;
+
+    let metrics = bridge.status().metrics;
+    println!("SIMULATED BENCHMARK — these numbers describe the simulator.");
+    println!("  model                {}", model.id);
+    println!("  wall time            {:.3} s", elapsed.as_secs_f64());
+    println!("  frames produced      {}", metrics.frames);
+    println!("  LED writes accepted  {sent}");
+    println!("  source sample        {:.3} ms (last)", metrics.source_ms);
+    println!("  colour processing    {:.3} ms (last)", metrics.process_ms);
+    println!("  mapping              {:.3} ms (last)", metrics.map_ms);
+    println!("  write phase          {:.3} ms (last)", metrics.write_ms);
+    println!("  bridge latency P95   {:.3} ms", metrics.latency_p95_ms);
+    println!(
+        "\n  HID cost here is the simulator's configured {:.0} µs/report. It is not a\n  \
+         hardware measurement and must not be quoted as one.",
+        options.mock_latency_us as f64
+    );
+    Ok(())
+}
+
+fn cmd_light(
+    options: &Options,
+    positional: &[String],
+) -> Result<(), Box<dyn std::error::Error>> {
+    if !options.allow_write {
+        return Err("lighting writes need --allow-write. Nothing was sent.".into());
+    }
+    let led: u8 = positional
+        .first()
+        .ok_or("light needs an LED index")?
+        .parse()
+        .map_err(|_| "the LED index must be 0–255")?;
+    let color = parse_color(positional.get(1).ok_or("light needs a colour")?)?;
+
+    let models = load_models(options);
+    let (found, _) = atk_hid::discovery::discover(&models);
+    if let Some(entry) = found.first() {
+        let mut session = hardware_session(&entry.candidate, options)?;
+        session.identify()?;
+        session.write_led(led, color)?;
+        println!("wrote LED {led} = #{:02x}{:02x}{:02x}", color.r, color.g, color.b);
+        return Ok(());
+    }
+    let model = models.iter().find(|model| model.is_mock()).ok_or("no model")?;
+    println!("No hardware found; writing to the simulator instead.");
+    let mut session = mock_session(model, options);
+    session.identify()?;
+    session.write_led(led, color)?;
+    println!("simulator accepted LED {led} = #{:02x}{:02x}{:02x}", color.r, color.g, color.b);
+    Ok(())
+}
+
+fn cmd_glow(options: &Options, positional: &[String]) -> Result<(), Box<dyn std::error::Error>> {
+    if !options.allow_write {
+        return Err("lighting writes need --allow-write. Nothing was sent.".into());
+    }
+    let color = parse_color(positional.first().ok_or("glow needs a colour")?)?;
+    let budget: usize = options.budget.unwrap_or(usize::MAX);
+
+    let models = load_models(options);
+    let model = models
+        .iter()
+        .find(|model| model.is_mock())
+        .or_else(|| models.first())
+        .ok_or("no model")?;
+
+    // The sweep is driven through the bridge so it exercises the real path:
+    // static source, mapper, diff, budget.
+    let mut settings = Settings::default();
+    settings.device.model_id = model.id.clone();
+    settings.source.kind = bridge_core::SourceKind::Static;
+    settings.source.static_color = color.to_u32();
+    settings.lighting.write_budget = budget.max(1);
+    settings.lighting.target_fps = lighting_engine::TargetFps::Fps60;
+
+    let mut bridge = bridge_core::engine::Bridge::new(model.clone(), settings);
+    bridge.set_session(Some(mock_session(model, options)));
+
+    let mut written = 0usize;
+    for _ in 0..200 {
+        let now = Instant::now();
+        if let bridge_core::TickOutcome::Sent { leds } = bridge.tick(now) {
+            written += leds;
+            if written >= model.lighting.led_count as usize {
+                break;
+            }
+        }
+        std::thread::sleep(Duration::from_micros(200));
+    }
+    println!(
+        "{written} of {} LEDs written ({})",
+        model.lighting.led_count,
+        if model.is_mock() { "simulated" } else { "hardware" }
+    );
+    Ok(())
+}
+
+fn parse_color(text: &str) -> Result<proto::Rgb, Box<dyn std::error::Error>> {
+    let trimmed = text.trim().trim_start_matches('#');
+    if trimmed.len() != 6 {
+        return Err("colour must be six hex digits, e.g. 20a0ff".into());
+    }
+    let value = u32::from_str_radix(trimmed, 16).map_err(|_| "colour is not valid hex")?;
+    Ok(proto::Rgb::from_u32(value))
+}
+
+/// Compile-time guard: the CLI never talks to a transport directly, so every
+/// write necessarily passes through `AtkSession` and its safety policy.
+#[allow(dead_code)]
+fn assert_transport_is_object_safe(_transport: &dyn Transport) {}

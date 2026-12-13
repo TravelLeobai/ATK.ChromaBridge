@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="ATK.ChromaBridge.App.Pages.DiagnosticsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <ScrollViewer Padding="24">
+        <StackPanel Spacing="16" MaxWidth="1100">
+
+            <TextBlock Text="Diagnostics" Style="{StaticResource TitleTextBlockStyle}" />
+            <InfoBar x:Name="StatusBar" IsOpen="False" IsClosable="True" />
+
+            <Grid ColumnSpacing="12" RowSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <Border Grid.Row="0" Grid.Column="0" Style="{StaticResource CardBorderStyle}">
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="HID traffic" Style="{StaticResource MetricLabelStyle}" />
+                        <TextBlock Text="{x:Bind Service.SessionTraffic, Mode=OneWay}" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+
+                <Border Grid.Row="0" Grid.Column="1" Style="{StaticResource CardBorderStyle}">
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="Scheduler" Style="{StaticResource MetricLabelStyle}" />
+                        <TextBlock x:Name="SchedulerText" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+
+                <Border Grid.Row="1" Grid.Column="0" Style="{StaticResource CardBorderStyle}">
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="Frame timings" Style="{StaticResource MetricLabelStyle}" />
+                        <TextBlock x:Name="TimingText" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+
+                <Border Grid.Row="1" Grid.Column="1" Style="{StaticResource CardBorderStyle}">
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="Device" Style="{StaticResource MetricLabelStyle}" />
+                        <TextBlock Text="{x:Bind Service.AtkSummary, Mode=OneWay}" TextWrapping="Wrap" />
+                        <TextBlock Text="{x:Bind Service.LastError, Mode=OneWay}" TextWrapping="Wrap"
+                                   Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <Border Style="{StaticResource CardBorderStyle}">
+                <StackPanel Spacing="10">
+                    <TextBlock Text="Actions" Style="{StaticResource SectionHeaderStyle}" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button Content="Refresh" Click="Refresh_Click" />
+                        <Button Content="Export diagnostics" Click="Export_Click" />
+                        <Button Content="Copy to clipboard" Click="Copy_Click" />
+                        <Button Content="Release lighting" Click="Release_Click" />
+                        <Button Content="Simulate unplug (mock only)" Click="Fault_Click" />
+                    </StackPanel>
+                    <TextBlock x:Name="ExportPathText" Style="{StaticResource CaptionTextBlockStyle}"
+                               Foreground="{ThemeResource TextFillColorTertiaryBrush}" TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource CardBorderStyle}">
+                <StackPanel Spacing="8">
+                    <TextBlock Text="Activity log" Style="{StaticResource SectionHeaderStyle}" />
+                    <TextBlock x:Name="LogText" Text="{x:Bind Service.ActivityLog, Mode=OneWay}"
+                               FontFamily="Consolas" FontSize="12" TextWrapping="Wrap"
+                               IsTextSelectionEnabled="True" MaxHeight="320" />
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource CardBorderStyle}">
+                <StackPanel Spacing="8">
+                    <TextBlock Text="Recording and replay" Style="{StaticResource SectionHeaderStyle}" />
+                    <TextBlock TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               Text="命令行工具支持流量录制与回放：atkbridge replay &lt;file&gt; 会把录下的请求逐帧重放到模拟设备上比对响应。界面暂不直接调用，避免两处实现同一件事。" />
+                    <TextBlock x:Name="CliHintText" Style="{StaticResource CaptionTextBlockStyle}"
+                               FontFamily="Consolas" TextWrapping="Wrap"
+                               Text="atkbridge chroma · atkbridge probe · atkbridge hid-descriptor · atkbridge benchmark --mock" />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

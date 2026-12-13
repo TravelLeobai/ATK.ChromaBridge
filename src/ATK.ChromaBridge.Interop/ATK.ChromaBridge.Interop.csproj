@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>ATK.ChromaBridge.Interop</RootNamespace>
+    <AssemblyName>ATK.ChromaBridge.Interop</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ATK.ChromaBridge.Contracts\ATK.ChromaBridge.Contracts.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,36 @@
+[package]
+name = "bridge-host"
+description = "The resident background process: named-pipe server, frame loop, tray icon, single-instance guard."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "atkbridge-host"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = { workspace = true }
+atk-hid = { workspace = true }
+atk-protocol = { workspace = true }
+bridge-core = { workspace = true }
+capture-backend = { workspace = true }
+chroma-backend = { workspace = true }
+device-models = { workspace = true }
+lighting-engine = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+tokio = { workspace = true }
+parking_lot = { workspace = true }
+
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_System_LibraryLoader",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_System_Threading",
+    "Win32_System_Registry",
+] }

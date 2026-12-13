@@ -1,0 +1,10 @@
+[package]
+name = "atk-protocol"
+description = "ATK / VELOTA keyboard configuration protocol codec (VIA-framed raw HID, 32-byte reports). Pure encoding and decoding, no I/O."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde = { workspace = true }
+thiserror = { workspace = true }

@@ -1,0 +1,19 @@
+[package]
+name = "bridge-core"
+description = "The bridge: sources, sinks, the frame loop, IPC message types and persisted configuration."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+atk-hid = { workspace = true }
+atk-protocol = { workspace = true }
+chroma-backend = { workspace = true }
+device-models = { workspace = true }
+lighting-engine = { workspace = true }
+capture-backend = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+parking_lot = { workspace = true }

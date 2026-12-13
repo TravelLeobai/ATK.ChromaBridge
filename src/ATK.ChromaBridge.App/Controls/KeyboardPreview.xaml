@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="ATK.ChromaBridge.App.Controls.KeyboardPreview"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Viewbox so the keyboard scales with the window instead of being
+             cropped at 100% DPI and tiny at 200%. -->
+        <Viewbox Grid.Row="0" Stretch="Uniform" StretchDirection="Both" Margin="8">
+            <Border Background="{ThemeResource SolidBackgroundFillColorSecondaryBrush}"
+                    CornerRadius="12" Padding="16"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1">
+                <Canvas x:Name="Board" />
+            </Border>
+        </Viewbox>
+
+        <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="16" Margin="8,4,8,0">
+            <TextBlock x:Name="HintText" Style="{StaticResource CaptionTextBlockStyle}"
+                       Text="Each key is drawn with its upper light on top and its lower light below." />
+            <TextBlock x:Name="SequenceText" Style="{StaticResource CaptionTextBlockStyle}"
+                       Foreground="{ThemeResource TextFillColorTertiaryBrush}" Text="" />
+        </StackPanel>
+    </Grid>
+</UserControl>

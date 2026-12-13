@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="ATK.ChromaBridge.App.Pages.ScreenPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <ScrollViewer Padding="24">
+        <StackPanel Spacing="16" MaxWidth="1000">
+
+            <TextBlock Text="Screen mapping" Style="{StaticResource TitleTextBlockStyle}" />
+            <InfoBar x:Name="StatusBar" IsOpen="False" IsClosable="True" />
+
+            <Border Style="{StaticResource CardBorderStyle}">
+                <StackPanel Spacing="10">
+                    <TextBlock Text="Capture backend" Style="{StaticResource SectionHeaderStyle}" />
+                    <TextBlock Text="{x:Bind Service.SourceName, Mode=OneWay}" />
+                    <TextBlock Text="{x:Bind Service.SourceAvailability, Mode=OneWay}" TextWrapping="Wrap"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <TextBlock x:Name="BackendNote" TextWrapping="Wrap"
+                               Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                               Style="{StaticResource CaptionTextBlockStyle}" />
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource CardBorderStyle}">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="Sampling range" Style="{StaticResource SectionHeaderStyle}" />
+                    <TextBlock Text="归一化到所选显示器：0 是左/上边缘，1 是右/下边缘。分辨率变化后无需重新校准。"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+
+                    <Grid ColumnSpacing="16" RowSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="120" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="56" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <TextBlock Grid.Row="0" Text="Left (x)" VerticalAlignment="Center" />
+                        <Slider Grid.Row="0" Grid.Column="1" x:Name="XSlider" Minimum="0" Maximum="0.95" StepFrequency="0.01" ValueChanged="Region_Changed" />
+                        <TextBlock Grid.Row="0" Grid.Column="2" x:Name="XText" VerticalAlignment="Center" />
+
+                        <TextBlock Grid.Row="1" Text="Top (y)" VerticalAlignment="Center" />
+                        <Slider Grid.Row="1" Grid.Column="1" x:Name="YSlider" Minimum="0" Maximum="0.95" StepFrequency="0.01" ValueChanged="Region_Changed" />
+                        <TextBlock Grid.Row="1" Grid.Column="2" x:Name="YText" VerticalAlignment="Center" />
+
+                        <TextBlock Grid.Row="2" Text="Width" VerticalAlignment="Center" />
+                        <Slider Grid.Row="2" Grid.Column="1" x:Name="WSlider" Minimum="0.05" Maximum="1" StepFrequency="0.01" ValueChanged="Region_Changed" />
+                        <TextBlock Grid.Row="2" Grid.Column="2" x:Name="WText" VerticalAlignment="Center" />
+
+                        <TextBlock Grid.Row="3" Text="Height" VerticalAlignment="Center" />
+                        <Slider Grid.Row="3" Grid.Column="1" x:Name="HSlider" Minimum="0.05" Maximum="1" StepFrequency="0.01" ValueChanged="Region_Changed" />
+                        <TextBlock Grid.Row="3" Grid.Column="2" x:Name="HText" VerticalAlignment="Center" />
+                    </Grid>
+
+                    <Grid ColumnSpacing="16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="120" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="56" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="Edge margin" VerticalAlignment="Center" />
+                        <Slider Grid.Column="1" x:Name="MarginSlider" Minimum="0" Maximum="0.45" StepFrequency="0.01" ValueChanged="Region_Changed" />
+                        <TextBlock Grid.Column="2" x:Name="MarginText" VerticalAlignment="Center" />
+                    </Grid>
+
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <Button Content="Apply" Style="{StaticResource AccentButtonStyle}" Click="Apply_Click" />
+                        <Button Content="Reset to full screen" Click="Reset_Click" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource CardBorderStyle}">
+                <StackPanel Spacing="8">
+                    <TextBlock Text="What this mode is, and is not" Style="{StaticResource SectionHeaderStyle}" />
+                    <TextBlock TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               Text="这是独立环境感应模式的本地实现：与雷蛇 Ambient Awareness 使用同样的思路（约 5 Hz 的缩略采样、主色加对比色），但颜色由本程序采样计算，不是由 Chroma Studio 输出。两者观感接近，数值不会相同 —— 雷蛇官方文档也说明不应期望逐像素一致。" />
+                    <TextBlock x:Name="PrivacyText" TextWrapping="Wrap"
+                               Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                               Text="屏幕内容仅在本机内存中处理，不上传、不录制、不落盘。" />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

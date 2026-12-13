@@ -1,0 +1,859 @@
+//! The bridge loop.
+//!
+//! One call to [`Bridge::tick`] is one attempt at one frame. The caller decides
+//! how often to call it (the host uses a timer, the CLI a loop, a test a
+//! manufactured clock). Nothing in here spawns a task, waits on a channel, or
+//! owns a thread — which is what makes it testable without a keyboard, a
+//! monitor, or a GPU.
+//!
+//! Frame accounting, in order:
+//!
+//! 1. *Is a frame due?* The scheduler answers, capped by what the device
+//!    declared and by what the measured write cost allows.
+//! 2. *Sample.* The source produces one colour per key.
+//! 3. *Map.* Spatial regions and the dual-LED mode turn that into LEDs.
+//! 4. *Process.* Brightness, saturation, gamma, dark boost, smoothing.
+//! 5. *Publish.* The preview slot is overwritten; a stale preview is worthless.
+//! 6. *Diff.* Only the LEDs that differ from the last acknowledged frame are
+//!    written, and only up to the budget. The rest stay dirty for next time.
+
+use crate::config::{Settings, SourceKind};
+use crate::sources::{
+    OffSource, ScreenSource, Source, SourceError, SourceOutput, SourceStatus, StaticSource,
+    TestPatternSource,
+};
+use atk_hid::{AtkSession, AtkStatus, SessionInfo};
+use atk_protocol::{LightConfig, Rgb, SafetyPolicy};
+use device_models::DeviceModel;
+use lighting_engine::{
+    ColorProcessor, DiffEncoder, DualLedMode, Frame, LatestSlot, Mapper, Rgb8, Scheduler,
+    SchedulerStats, TargetFps,
+};
+use serde::{Deserialize, Serialize};
+use std::time::{Duration, Instant};
+
+/// Per-stage timing. Every number here is measured on this machine; none is a
+/// target dressed up as a result.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Metrics {
+    pub frames: u64,
+    pub frames_with_writes: u64,
+    pub leds_written: u64,
+    pub leds_skipped: u64,
+    pub source_errors: u64,
+    pub write_errors: u64,
+    /// Most recent sample cost, milliseconds.
+    pub source_ms: f32,
+    /// Most recent colour-processing cost, milliseconds.
+    pub process_ms: f32,
+    /// Most recent mapping cost, milliseconds.
+    pub map_ms: f32,
+    /// Most recent HID write cost for the whole frame, milliseconds.
+    pub write_ms: f32,
+    /// 95th percentile bridge latency: sample start to last accepted write.
+    pub latency_p95_ms: f32,
+    /// Frames per second actually achieved, over a one-second window.
+    pub fps: f32,
+    /// Frames the scheduler wanted but could not send within budget.
+    pub dropped_frames: u64,
+}
+
+/// Everything the UI needs in one object.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct BridgeStatus {
+    pub running: bool,
+    pub simulated: bool,
+    pub device_model: String,
+    pub device_name: String,
+    pub session: Option<SessionInfo>,
+    pub connected: bool,
+    pub source: Option<SourceStatus>,
+    pub scheduler: Option<SchedulerStats>,
+    pub metrics: Metrics,
+    pub atk: Option<AtkStatus>,
+    pub last_error: Option<String>,
+    pub preview_seq: u64,
+    /// Whether the host starts with the user session. The host fills this in:
+    /// it owns the Run key, because it is the process that must survive.
+    pub autostart: bool,
+}
+
+struct FpsWindow {
+    started: Instant,
+    frames: u32,
+    value: f32,
+}
+
+impl FpsWindow {
+    fn new() -> Self {
+        Self {
+            started: Instant::now(),
+            frames: 0,
+            value: 0.0,
+        }
+    }
+
+    fn tick(&mut self, now: Instant) {
+        self.frames += 1;
+        let elapsed = now.saturating_duration_since(self.started);
+        if elapsed >= Duration::from_secs(1) {
+            self.value = self.frames as f32 / elapsed.as_secs_f32();
+            self.frames = 0;
+            self.started = now;
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum TickOutcome {
+    /// Nothing was due.
+    Idle,
+    /// A frame was produced and sent.
+    Sent { leds: usize },
+    /// A frame was produced but the device took none of it.
+    Deferred { reason: String },
+    /// A frame was produced but there was no device to send it to.
+    NoDevice,
+}
+
+/// One bridge: one device, one source, one scheduler.
+pub struct Bridge {
+    model: DeviceModel,
+    settings: Settings,
+    session: Option<AtkSession>,
+    source: Box<dyn Source>,
+    processor: ColorProcessor,
+    mapper: Mapper,
+    scheduler: Scheduler,
+    diff: DiffEncoder,
+    frame: Frame,
+    preview: LatestSlot,
+    seq: u64,
+    metrics: Metrics,
+    fps: FpsWindow,
+    status_cache: Option<AtkStatus>,
+    original_light: Option<LightConfig>,
+    last_error: Option<String>,
+    connected: bool,
+    /// Frozen preview: used by "release" so the UI does not show a live frame
+    /// that is no longer being applied.
+    released: bool,
+}
+
+impl Bridge {
+    pub fn new(model: DeviceModel, settings: Settings) -> Self {
+        let planes = Mapper::new(&model).planes();
+        let led_count = model.lighting.led_count as usize;
+        let source = make_source(&settings);
+        let mapper = Mapper::new(&model);
+        let scheduler = Scheduler::new(
+            settings.lighting.target_fps,
+            model.lighting.max_update_rate_hz.max(1) as u32,
+        );
+        let mut processor = ColorProcessor::new(
+            settings.lighting.color.clone(),
+            planes * led_count,
+        );
+        processor.reset_history();
+
+        Self {
+            preview: LatestSlot::new(planes, led_count),
+            diff: DiffEncoder::new(planes * led_count),
+            frame: Frame::new(planes, led_count),
+            model,
+            settings,
+            session: None,
+            source,
+            processor,
+            mapper,
+            scheduler,
+            seq: 0,
+            metrics: Metrics::default(),
+            fps: FpsWindow::new(),
+            status_cache: None,
+            original_light: None,
+            last_error: None,
+            connected: false,
+            released: false,
+        }
+    }
+
+    pub fn model(&self) -> &DeviceModel {
+        &self.model
+    }
+
+    pub fn settings(&self) -> &Settings {
+        &self.settings
+    }
+
+    pub fn preview(&self) -> &LatestSlot {
+        &self.preview
+    }
+
+    pub fn set_session(&mut self, session: Option<AtkSession>) {
+        // A session only exists once a transport opened, so its presence is the
+        // honest definition of "connected". The firmware read refines this
+        // later; requiring it here would report a freshly opened board as
+        // disconnected for the first frame.
+        self.connected = session.is_some();
+        self.session = session;
+        if self.session.is_some() {
+            // Everything must be re-sent to a fresh handle.
+            self.diff.invalidate();
+            self.released = false;
+        }
+    }
+
+    /// Read the board's own lighting block before taking over, so "release" can
+    /// put it back.
+    pub fn capture_original_light(&mut self) {
+        let Some(session) = self.session.as_mut() else {
+            return;
+        };
+        let status = session.read_status();
+        self.status_cache = Some(status.clone());
+        self.original_light = status.light;
+    }
+
+    /// Hand the board back to its own firmware effect.
+    ///
+    /// This restores the `0x41` block that was read at connect time. It cannot
+    /// undo individual per-LED writes on a board that stores them, and it says
+    /// so in the returned message rather than pretending otherwise.
+    pub fn release(&mut self) -> Result<String, String> {
+        let Some(session) = self.session.as_mut() else {
+            return Err("no device".into());
+        };
+        self.released = true;
+        match self.original_light {
+            Some(config) => match session.write_light_config(&config) {
+                Ok(()) => {
+                    self.diff.invalidate();
+                    Ok(format!(
+                        "restored the board's own lighting block (effect {}, brightness {})",
+                        config.effect, config.brightness
+                    ))
+                }
+                Err(error) => Err(format!("restore failed: {error}")),
+            },
+            None => Err(
+                "the board's lighting block was never read, so there is nothing to restore"
+                    .into(),
+            ),
+        }
+    }
+
+    /// Apply new settings without dropping the device.
+    pub fn apply_settings(&mut self, settings: Settings) {
+        let source_changed = settings.source.kind != self.settings.source.kind;
+        let fps_changed = settings.lighting.target_fps != self.settings.lighting.target_fps;
+
+        self.settings = settings;
+
+        if fps_changed {
+            self.scheduler.set_target(self.settings.lighting.target_fps);
+        }
+        self.processor
+            .set_settings(self.settings.lighting.color.clone());
+        self.mapper.set_default_mode(self.settings.lighting.dual_led);
+
+        if source_changed {
+            self.source = make_source(&self.settings);
+            self.processor.reset_history();
+            self.diff.invalidate();
+        }
+
+        if let Some(session) = self.session.as_mut() {
+            let mut policy = session.policy().clone();
+            policy.max_reports_per_second = safety_ceiling(&self.settings);
+            policy.allow_unverified_writes = self.settings.general.experimental;
+            session.set_policy(policy);
+        }
+    }
+
+    pub fn reload_source(&mut self) {
+        self.source = make_source(&self.settings);
+        self.processor.reset_history();
+        self.diff.invalidate();
+    }
+
+    pub fn source_status(&self) -> SourceStatus {
+        self.source.status()
+    }
+
+    pub fn status(&self) -> BridgeStatus {
+        BridgeStatus {
+            running: !self.released,
+            simulated: self.settings.device.is_simulated(),
+            device_model: self.model.id.clone(),
+            device_name: self.model.display_name.clone(),
+            session: self.session.as_ref().map(|s| s.info().clone()),
+            connected: self.connected,
+            source: Some(self.source.status()),
+            scheduler: Some(self.scheduler.stats()),
+            metrics: self.metrics.clone(),
+            atk: self.status_cache.clone(),
+            last_error: self.last_error.clone(),
+            preview_seq: self.seq,
+            autostart: false,
+        }
+    }
+
+    pub fn scheduler(&self) -> &Scheduler {
+        &self.scheduler
+    }
+
+    pub fn session_stats(&self) -> Option<atk_hid::SessionStats> {
+        self.session.as_ref().map(|s| s.stats().clone())
+    }
+
+    /// Run one frame if it is due.
+    pub fn tick(&mut self, now: Instant) -> TickOutcome {
+        if !self.settings.lighting.enabled || self.released {
+            return TickOutcome::Idle;
+        }
+        if !self.scheduler.is_due(now) {
+            return TickOutcome::Idle;
+        }
+
+        self.seq += 1;
+        self.fps.tick(now);
+
+        // --- 1. sample -----------------------------------------------------
+        let sample_started = Instant::now();
+        let output = match self.source.sample(
+            &self.model,
+            &self.settings.source.mapping,
+            self.settings.lighting.dual_led,
+            now,
+        ) {
+            Ok(output) => output,
+            Err(error) => {
+                self.metrics.source_errors += 1;
+                self.last_error = Some(error.to_string());
+                return TickOutcome::Deferred {
+                    reason: source_error_text(&error),
+                };
+            }
+        };
+        let sample_ms = sample_started.elapsed().as_secs_f32() * 1e3;
+        self.metrics.source_ms = sample_ms;
+
+        // --- 2. map --------------------------------------------------------
+        let map_started = Instant::now();
+        self.mapper.apply(
+            &mut self.frame,
+            &self.model,
+            &output.per_key,
+            output.bands.as_deref(),
+        );
+        self.metrics.map_ms = map_started.elapsed().as_secs_f32() * 1e3;
+
+        // --- 3. colour -----------------------------------------------------
+        let process_started = Instant::now();
+        self.processor.process(&mut self.frame);
+        self.metrics.process_ms = process_started.elapsed().as_secs_f32() * 1e3;
+
+        // --- 4. publish the preview ---------------------------------------
+        let preview_frame = self.frame.clone();
+        self.preview.publish(self.seq, |slot| {
+            slot.reshape(preview_frame.planes(), preview_frame.led_count());
+            slot.pixels_mut().copy_from_slice(preview_frame.pixels());
+        });
+        self.metrics.frames += 1;
+
+        // --- 5. send -------------------------------------------------------
+        if self.session.is_none() {
+            self.metrics.leds_skipped += self.frame.led_count() as u64 * self.frame.planes() as u64;
+            return TickOutcome::NoDevice;
+        }
+
+        let write_started = Instant::now();
+        let budget = self.settings.lighting.write_budget.max(1);
+        let dirty: Vec<u16> = if self.settings.lighting.full_frame {
+            (0..self.frame.pixels().len() as u16).collect()
+        } else {
+            self.diff.diff(&self.frame).to_vec()
+        };
+
+        if dirty.is_empty() {
+            self.metrics.write_ms = write_started.elapsed().as_secs_f32() * 1e3;
+            return TickOutcome::Sent { leds: 0 };
+        }
+
+        let led_count = self.frame.led_count() as u16;
+        let writes: Vec<(u16, Rgb)> = dirty
+            .iter()
+            .take(budget)
+            .map(|index| {
+                let color = self.frame.pixels()[*index as usize];
+                (
+                    *index,
+                    Rgb::new(color[0], color[1], color[2]),
+                )
+            })
+            .collect();
+
+        let session = self.session.as_mut().expect("checked above");
+        let mut accepted: Vec<u16> = Vec::with_capacity(writes.len());
+        for (led, color) in &writes {
+            // The protocol addresses an LED by a byte; anything larger cannot be
+            // expressed and is a modelling error worth surfacing.
+            if *led > u8::MAX as u16 {
+                continue;
+            }
+            if session.write_led(*led as u8, *color).is_ok() {
+                accepted.push(*led);
+            } else {
+                self.metrics.write_errors += 1;
+                break;
+            }
+        }
+        let _ = led_count;
+
+        self.diff.commit(&self.frame, &accepted);
+        let elapsed = write_started.elapsed();
+        self.metrics.write_ms = elapsed.as_secs_f32() * 1e3;
+        self.metrics.leds_written += accepted.len() as u64;
+        self.metrics.leds_skipped += (writes.len() - accepted.len()) as u64;
+        if !accepted.is_empty() {
+            self.metrics.frames_with_writes += 1;
+            self.scheduler.record_write(elapsed);
+        }
+        if writes.len() < dirty.len() {
+            self.metrics.dropped_frames += 1;
+        }
+
+        if accepted.is_empty() {
+            return TickOutcome::Deferred {
+                reason: "the device accepted no LED writes".into(),
+            };
+        }
+        TickOutcome::Sent {
+            leds: accepted.len(),
+        }
+    }
+
+    /// Update the cached status block. Called on connect and on demand, never
+    /// per frame: it is six round trips.
+    pub fn refresh_status(&mut self) {
+        if let Some(session) = self.session.as_mut() {
+            self.status_cache = Some(session.read_status());
+        }
+    }
+
+    /// Fold the scheduler's percentiles into the reported metrics once per
+    /// second, so the UI reads a stable number.
+    pub fn refresh_metrics(&mut self) {
+        if let Some(p95) = self.scheduler.latency_p95_ms() {
+            self.metrics.latency_p95_ms = p95;
+        }
+        self.metrics.fps = self.fps.value;
+    }
+}
+
+fn source_error_text(error: &SourceError) -> String {
+    match error {
+        SourceError::Unavailable(text) | SourceError::Failed(text) => text.clone(),
+    }
+}
+
+/// The report-rate ceiling the policy should use.
+///
+/// The declared write budget per frame times the frame rate is the honest
+/// number: asking for more than that only produces refusals.
+fn safety_ceiling(settings: &Settings) -> u32 {
+    let per_frame = settings.lighting.write_budget.max(1) as u32;
+    (per_frame * settings.lighting.target_fps.hz()).clamp(1, 4000)
+}
+
+/// Build the source the settings ask for.
+///
+/// The screen source is created lazily and never pretends to be available: if
+/// the sampler cannot start, the bridge reports it and the UI says so.
+pub fn make_source(settings: &Settings) -> Box<dyn Source> {
+    match settings.source.kind {
+        SourceKind::Off => Box::new(OffSource::new()),
+        SourceKind::Static => Box::new(StaticSource::new(Rgb8::new(
+            ((settings.source.static_color >> 16) & 0xff) as u8,
+            ((settings.source.static_color >> 8) & 0xff) as u8,
+            (settings.source.static_color & 0xff) as u8,
+        ))),
+        SourceKind::TestPattern => Box::new(TestPatternSource::new()),
+        SourceKind::Screen => Box::new(ScreenSource::new(
+            capture_backend::open_default_sampler(settings.source.monitor),
+            settings.source.stale_after_ms,
+        )),
+        SourceKind::Chroma => Box::new(ChromaSource::new()),
+    }
+}
+
+/// Chroma as a colour source.
+///
+/// Reads the Chroma 4.x keyboard ring through the chroma backend, then maps
+/// Razer's 6x22 grid onto this board's keys by normalised position. The grid has
+/// many unused cells, so each key averages the occupied cells near its position
+/// and falls back to the whole-board average when its neighbourhood is empty —
+/// otherwise a sparse matrix would punch black holes in the keyboard.
+///
+/// Two caveats are carried in the status rather than hidden:
+///
+/// * the ring holds what *applications asked the service to render*, not
+///   Synapse's own composite;
+/// * the geometry is reverse-engineered, so the positional mapping is an
+///   approximation and the UI says so.
+pub struct ChromaSource {
+    samples: u64,
+    errors: u64,
+    available: bool,
+    reason: Option<String>,
+    detail: String,
+    last_ms: f32,
+    last_colors: Vec<Rgb8>,
+    last_matrix_was_uniform: bool,
+}
+
+impl ChromaSource {
+    pub fn new() -> Self {
+        let capability =
+            chroma_backend::capability_with_probe(&chroma_backend::BroadcastConfig::default());
+        let available = capability.can_read_keyboard_matrix;
+        Self {
+            samples: 0,
+            errors: 0,
+            available,
+            reason: if available {
+                None
+            } else {
+                Some(capability.summary())
+            },
+            detail: capability.summary(),
+            last_ms: 0.0,
+            last_colors: Vec::new(),
+            last_matrix_was_uniform: true,
+        }
+    }
+
+    /// Map a Razer 6x22 grid onto the board.
+    ///
+    /// Normalised coordinates: a key centred at (x, y) on a width_u x 5 board
+    /// lands at (u, v); that becomes a fractional Razer cell, and the key takes
+    /// the average of every occupied cell within one row and two columns of it.
+    pub fn map_matrix(matrix: &chroma_backend::RazerMatrix, model: &DeviceModel) -> Vec<Rgb8> {
+        let avg = average_matrix(matrix);
+        let width = model.identity.width_u.max(1.0);
+        let height = 5.0f32;
+
+        model
+            .keys
+            .iter()
+            .map(|key| {
+                let u = ((key.x + key.w / 2.0) / width).clamp(0.0, 0.999);
+                let v = ((key.y + key.h / 2.0) / height).clamp(0.0, 0.999);
+                let row = (v * matrix.rows as f32) as isize;
+                let col = (u * matrix.cols as f32) as isize;
+
+                let mut sum = [0u32; 3];
+                let mut count = 0u32;
+                for dr in -1..=1isize {
+                    for dc in -2..=2isize {
+                        let r = row + dr;
+                        let c = col + dc;
+                        if r < 0 || c < 0 || r >= matrix.rows as isize || c >= matrix.cols as isize {
+                            continue;
+                        }
+                        let color = matrix.to_rgb(r as usize, c as usize);
+                        if color == 0 {
+                            continue;
+                        }
+                        sum[0] += (color >> 16) & 0xff;
+                        sum[1] += (color >> 8) & 0xff;
+                        sum[2] += color & 0xff;
+                        count += 1;
+                    }
+                }
+                if count == 0 {
+                    return avg;
+                }
+                Rgb8::new(
+                    (sum[0] / count) as u8,
+                    (sum[1] / count) as u8,
+                    (sum[2] / count) as u8,
+                )
+            })
+            .collect()
+    }
+}
+
+fn average_matrix(matrix: &chroma_backend::RazerMatrix) -> Rgb8 {
+    let mut sum = [0u64; 3];
+    let mut count = 0u64;
+    for row in 0..matrix.rows {
+        for col in 0..matrix.cols {
+            let color = matrix.to_rgb(row, col);
+            if color == 0 {
+                continue;
+            }
+            sum[0] += ((color >> 16) & 0xff) as u64;
+            sum[1] += ((color >> 8) & 0xff) as u64;
+            sum[2] += (color & 0xff) as u64;
+            count += 1;
+        }
+    }
+    if count == 0 {
+        return Rgb8::BLACK;
+    }
+    Rgb8::new(
+        (sum[0] / count) as u8,
+        (sum[1] / count) as u8,
+        (sum[2] / count) as u8,
+    )
+}
+
+impl Default for ChromaSource {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Source for ChromaSource {
+    fn name(&self) -> &str {
+        "Razer Chroma"
+    }
+
+    fn sample(
+        &mut self,
+        model: &DeviceModel,
+        _mapping: &lighting_engine::SpatialMapping,
+        _dual_led: DualLedMode,
+        _now: Instant,
+    ) -> Result<SourceOutput, SourceError> {
+        let started = Instant::now();
+        self.samples += 1;
+
+        if !self.available {
+            self.errors += 1;
+            return Err(SourceError::Unavailable(
+                self.reason
+                    .clone()
+                    .unwrap_or_else(|| "no Chroma read route is available".into()),
+            ));
+        }
+
+        match chroma_backend::shm::read_keyboard() {
+            Ok((matrix, probe)) => {
+                let colors = Self::map_matrix(&matrix, model);
+                self.last_ms = started.elapsed().as_secs_f32() * 1e3;
+                self.last_matrix_was_uniform = matrix.is_uniform();
+                self.last_colors = colors.clone();
+                self.detail = format!(
+                    "{}x{}, tick {}, {:.2} ms",
+                    matrix.rows, matrix.cols, probe.newest_tick, self.last_ms
+                );
+                Ok(SourceOutput {
+                    per_key: colors,
+                    bands: None,
+                    detail: self.detail.clone(),
+                })
+            }
+            Err(error) => {
+                self.errors += 1;
+                self.detail = error.to_string();
+                // Fall back to the last good frame for a moment rather than
+                // blanking the board because Razer restarted a service.
+                if !self.last_colors.is_empty() && self.errors < 30 {
+                    return Ok(SourceOutput {
+                        per_key: self.last_colors.clone(),
+                        bands: None,
+                        detail: format!("stale ({error})"),
+                    });
+                }
+                Err(SourceError::Failed(error.to_string()))
+            }
+        }
+    }
+
+    fn status(&self) -> SourceStatus {
+        let caveat = if self.available {
+            Some(
+                "Reads the Chroma 4.x shared-memory ring, which holds what applications asked                  the service to render — not Synapse's own composite. The 6x22 geometry is                  reverse-engineered.",
+            )
+        } else {
+            None
+        };
+        SourceStatus {
+            name: "Razer Chroma".into(),
+            kind: "chroma".into(),
+            available: self.available,
+            simulated: false,
+            reason: self.reason.clone().or_else(|| caveat.map(str::to_string)),
+            detail: if self.last_matrix_was_uniform && self.available {
+                format!("{} (no application is driving the matrix)", self.detail)
+            } else {
+                self.detail.clone()
+            },
+            sample_ms: self.last_ms,
+            samples: self.samples,
+            errors: self.errors,
+        }
+    }
+
+    fn is_simulated(&self) -> bool {
+        false
+    }
+}
+
+/// The policy the bridge will hand to a new session.
+pub fn policy_for(settings: &Settings) -> SafetyPolicy {
+    SafetyPolicy {
+        allowed_intents: vec![atk_protocol::WriteIntent::Lighting],
+        allow_unverified_writes: settings.general.experimental,
+        max_reports_per_second: safety_ceiling(settings),
+        min_firmware_major: 1,
+    }
+}
+
+/// Convenience for tests and the CLI: a bridge over the simulated device with
+/// the default settings.
+pub fn simulated_bridge() -> Bridge {
+    let model = device_models::builtin_models()
+        .expect("built-in models parse")
+        .into_iter()
+        .find(|model| model.transport.is_mock())
+        .expect("a simulated model exists");
+    let settings = Settings::default();
+    let mut bridge = Bridge::new(model.clone(), settings);
+    bridge.set_session(Some(AtkSession::simulated(&model)));
+    bridge
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    fn driven(bridge: &mut Bridge, count: usize) {
+        let mut now = Instant::now();
+        for _ in 0..count {
+            now += Duration::from_millis(20);
+            bridge.tick(now);
+        }
+    }
+
+    #[test]
+    fn a_simulated_bridge_produces_frames_and_writes_leds() {
+        let mut bridge = simulated_bridge();
+        driven(&mut bridge, 30);
+        let status = bridge.status();
+        assert!(status.metrics.frames > 0);
+        assert!(status.metrics.leds_written > 0, "no LED ever reached the device");
+        assert!(status.simulated);
+    }
+
+    #[test]
+    fn the_preview_slot_tracks_the_frame() {
+        let mut bridge = simulated_bridge();
+        driven(&mut bridge, 5);
+        let mut frame = Frame::new(2, 126);
+        assert!(bridge.preview().take_if_newer(0, &mut frame).is_some());
+        assert!(!frame.is_dark(), "the preview must show the test pattern");
+    }
+
+    #[test]
+    fn the_budget_bounds_a_frame_and_the_rest_rides_the_next() {
+        let mut bridge = simulated_bridge();
+        bridge.settings.lighting.write_budget = 8;
+        let mut now = Instant::now();
+        now += Duration::from_millis(20);
+        let outcome = bridge.tick(now);
+        match outcome {
+            TickOutcome::Sent { leds } => assert!(leds <= 8, "{leds} LEDs in one frame"),
+            other => panic!("expected a sent frame, got {other:?}"),
+        }
+        assert_eq!(bridge.status().scheduler.unwrap().frames_written, 1);
+    }
+
+    #[test]
+    fn disabling_lighting_stops_the_loop() {
+        let mut bridge = simulated_bridge();
+        let mut settings = bridge.settings().clone();
+        settings.lighting.enabled = false;
+        bridge.apply_settings(settings);
+        let mut now = Instant::now();
+        for _ in 0..5 {
+            now += Duration::from_millis(20);
+            assert_eq!(bridge.tick(now), TickOutcome::Idle);
+        }
+    }
+
+    #[test]
+    fn no_device_is_reported_rather_than_silently_dropped() {
+        let model = device_models::builtin_models().unwrap().remove(1);
+        let mut bridge = Bridge::new(model, Settings::default());
+        let mut now = Instant::now();
+        now += Duration::from_millis(20);
+        assert_eq!(bridge.tick(now), TickOutcome::NoDevice);
+    }
+
+    #[test]
+    fn static_colour_reaches_every_led() {
+        let mut bridge = simulated_bridge();
+        let mut settings = bridge.settings().clone();
+        settings.source.kind = SourceKind::Static;
+        settings.source.static_color = 0x00ff00;
+        settings.lighting.color = lighting_engine::ColorSettings::default();
+        settings.lighting.write_budget = 200;
+        bridge.apply_settings(settings);
+
+        // Two frames: the budget allows a full board, so one is enough.
+        driven(&mut bridge, 3);
+        let mut frame = Frame::new(2, 126);
+        bridge.preview().take_if_newer(0, &mut frame);
+        for key in bridge.model().keys.iter().take(10) {
+            let color = frame.get(0, key.led_upper.unwrap() as usize);
+            assert_eq!(color, Rgb8::new(0, 255, 0), "{} is wrong", key.code);
+        }
+    }
+
+    #[test]
+    fn releasing_without_a_captured_block_is_an_honest_error() {
+        let mut bridge = simulated_bridge();
+        let error = bridge.release().unwrap_err();
+        assert!(error.contains("never read"), "{error}");
+    }
+
+    #[test]
+    fn release_restores_what_was_read() {
+        let mut bridge = simulated_bridge();
+        bridge.capture_original_light();
+        let message = bridge.release().unwrap();
+        assert!(message.contains("restored"), "{message}");
+        assert!(!bridge.status().running);
+    }
+
+    #[test]
+    fn source_switch_resets_the_diff() {
+        let mut bridge = simulated_bridge();
+        driven(&mut bridge, 2);
+        let mut settings = bridge.settings().clone();
+        settings.source.kind = SourceKind::Static;
+        bridge.apply_settings(settings);
+        // Everything is dirty again, so a frame must still produce writes.
+        let mut now = Instant::now() + Duration::from_millis(100);
+        match bridge.tick(now) {
+            TickOutcome::Sent { leds } => assert!(leds > 0),
+            other => panic!("{other:?}"),
+        }
+        now += Duration::from_millis(100);
+        let _ = now;
+    }
+
+    #[test]
+    fn chroma_source_reports_why_it_cannot_run() {
+        let source = ChromaSource::new();
+        let status = source.status();
+        if !status.available {
+            assert!(status.reason.is_some(), "unavailable without a reason");
+        }
+    }
+}

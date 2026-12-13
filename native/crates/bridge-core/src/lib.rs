@@ -1,0 +1,22 @@
+//! The bridge core: settings, sources, the frame loop and the IPC contract.
+//!
+//! This crate holds no Win32 and no WinUI. It is the part that can be tested on
+//! any machine, which is the whole reason the app and the host are separate.
+
+pub mod config;
+pub mod engine;
+pub mod ipc;
+pub mod sources;
+
+pub use config::{
+    DeviceSelection, DiagnosticsSettings, GeneralSettings, LightingSettings, Settings,
+    SourceKind, SourceSettings,
+};
+pub use engine::{
+    make_source, policy_for, simulated_bridge, Bridge, BridgeStatus, Metrics, TickOutcome,
+};
+pub use ipc::{DeviceEntry, Preview, PreviewKey, Request, Response};
+pub use sources::{Source, SourceOutput, SourceStatus};
+
+/// The version string the host reports to the app.
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");

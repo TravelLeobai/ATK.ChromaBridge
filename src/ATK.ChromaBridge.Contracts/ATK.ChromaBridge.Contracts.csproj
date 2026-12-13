@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>ATK.ChromaBridge.Contracts</RootNamespace>
+    <AssemblyName>ATK.ChromaBridge.Contracts</AssemblyName>
+    <!-- Plain library: no WinUI, so it can be referenced by tests and tools. -->
+    <EnableTrimAnalyzer>false</EnableTrimAnalyzer>
+  </PropertyGroup>
+
+</Project>

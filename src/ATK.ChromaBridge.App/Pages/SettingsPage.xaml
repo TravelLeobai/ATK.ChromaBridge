@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="ATK.ChromaBridge.App.Pages.SettingsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <ScrollViewer Padding="24">
+        <StackPanel Spacing="16" MaxWidth="900">
+
+            <TextBlock Text="Settings" Style="{StaticResource TitleTextBlockStyle}" />
+            <InfoBar x:Name="StatusBar" IsOpen="False" IsClosable="True" />
+
+            <Border Style="{StaticResource CardBorderStyle}">
+                <StackPanel Spacing="14">
+                    <TextBlock Text="Startup and lifetime" Style="{StaticResource SectionHeaderStyle}" />
+
+                    <ToggleSwitch x:Name="LaunchAtLoginSwitch" Header="Launch at sign-in"
+                                  OnContent="On" OffContent="Off" Toggled="Toggle_Changed" />
+                    <ToggleSwitch x:Name="CloseToTraySwitch" Header="Keep running when the window closes"
+                                  OnContent="Keep running" OffContent="Exit" Toggled="Toggle_Changed" />
+                    <ToggleSwitch x:Name="ReleaseOnExitSwitch" Header="Release lighting control on exit"
+                                  OnContent="Release" OffContent="Leave as-is" Toggled="Toggle_Changed" />
+
+                    <TextBlock Style="{StaticResource CaptionTextBlockStyle}"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"
+                               Text="后台是独立进程（atkbridge-host.exe），因此关闭窗口不会停止灯效。托盘图标在后台进程里，菜单提供打开界面、暂停与退出。" />
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource CardBorderStyle}">
+                <StackPanel Spacing="14">
+                    <TextBlock Text="Device" Style="{StaticResource SectionHeaderStyle}" />
+
+                    <ToggleSwitch x:Name="AutoReconnectSwitch" Header="Reconnect after a disconnect"
+                                  OnContent="Reconnect" OffContent="Stay disconnected" Toggled="Toggle_Changed" />
+
+                    <TextBlock Style="{StaticResource CaptionTextBlockStyle}"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"
+                               Text="ATK HUB 与本程序会争用同一个配置集合。同一时间只应有一个程序写入；关闭 ATK HUB 的灯效控制后再切换到硬件模式。" />
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource CardBorderStyle}">
+                <StackPanel Spacing="14">
+                    <TextBlock Text="Experimental" Style="{StaticResource SectionHeaderStyle}" />
+
+                    <ToggleSwitch x:Name="ExperimentalSwitch" Header="Allow unverified writes"
+                                  OnContent="Enabled" OffContent="Disabled" Toggled="Toggle_Changed" />
+                    <TextBlock Style="{StaticResource CaptionTextBlockStyle}"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"
+                               Text="开启后会允许写入证据等级仅为「同类推断」的通道。除非你已经完成实机校准，否则不要打开：磁轴触发点、RT 与键位映射都在这个范围内。" />
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource CardBorderStyle}">
+                <StackPanel Spacing="14">
+                    <TextBlock Text="Logging" Style="{StaticResource SectionHeaderStyle}" />
+                    <ComboBox x:Name="LogLevelChoice" Header="Log level" SelectionChanged="LogLevel_Changed">
+                        <ComboBoxItem Content="Error" Tag="error" />
+                        <ComboBoxItem Content="Warn" Tag="warn" />
+                        <ComboBoxItem Content="Info" Tag="info" />
+                        <ComboBoxItem Content="Debug" Tag="debug" />
+                        <ComboBoxItem Content="Trace" Tag="trace" />
+                    </ComboBox>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource CardBorderStyle}">
+                <StackPanel Spacing="10">
+                    <TextBlock Text="Danger zone" Style="{StaticResource SectionHeaderStyle}" />
+                    <TextBlock Style="{StaticResource CaptionTextBlockStyle}"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"
+                               Text="重置会删除设置文件并回到默认值（模拟设备 + 测试图案）。不会触碰设备定义。" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button Content="Reset to defaults" Click="Reset_Click" />
+                        <Button Content="Reload from host" Click="Reload_Click" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource CardBorderStyle}">
+                <StackPanel Spacing="8">
+                    <TextBlock Text="About" Style="{StaticResource SectionHeaderStyle}" />
+                    <TextBlock Text="{x:Bind Service.ConnectionText, Mode=OneWay}" TextWrapping="Wrap" />
+                    <TextBlock x:Name="VersionText" Style="{StaticResource CaptionTextBlockStyle}"
+                               Foreground="{ThemeResource TextFillColorTertiaryBrush}" TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

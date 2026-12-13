@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="ATK.ChromaBridge.App.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:muxc="using:Microsoft.UI.Xaml.Controls">
+
+    <Grid x:Name="RootGrid">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Custom title bar: the drag region is this row, and the system
+             caption buttons are drawn over the top-right by Windows. -->
+        <Grid x:Name="TitleBarGrid" Grid.Row="0" Height="48" Padding="16,0,16,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                <FontIcon Glyph="&#xE7F4;" FontSize="16" />
+                <TextBlock Text="ATK ChromaBridge" Style="{StaticResource CaptionTextBlockStyle}"
+                           VerticalAlignment="Center" />
+            </StackPanel>
+
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <InfoBar x:Name="SimulatedBadge" IsOpen="False" IsClosable="False" Severity="Warning"
+                         Title="Simulated device" Message="No USB traffic leaves this process." />
+            </StackPanel>
+        </Grid>
+
+        <muxc:NavigationView
+            x:Name="Nav"
+            Grid.Row="1"
+            IsBackButtonVisible="Collapsed"
+            IsSettingsVisible="True"
+            PaneDisplayMode="Left"
+            OpenPaneLength="220"
+            SelectionChanged="Nav_SelectionChanged">
+
+            <muxc:NavigationView.MenuItems>
+                <!-- Explicit FontIcon elements rather than Icon="SymbolName": a
+                     wrong symbol name is a parse-time exception, while an unknown
+                     glyph code merely renders as a box. -->
+                <muxc:NavigationViewItem Content="Overview" Tag="overview">
+                    <muxc:NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE80F;" />
+                    </muxc:NavigationViewItem.Icon>
+                </muxc:NavigationViewItem>
+
+                <muxc:NavigationViewItem Content="Device" Tag="device">
+                    <muxc:NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE7F4;" />
+                    </muxc:NavigationViewItem.Icon>
+                </muxc:NavigationViewItem>
+
+                <muxc:NavigationViewItem Content="Lighting" Tag="lighting">
+                    <muxc:NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE706;" />
+                    </muxc:NavigationViewItem.Icon>
+                </muxc:NavigationViewItem>
+
+                <muxc:NavigationViewItem Content="Screen mapping" Tag="screen">
+                    <muxc:NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE707;" />
+                    </muxc:NavigationViewItem.Icon>
+                </muxc:NavigationViewItem>
+
+                <muxc:NavigationViewItem Content="Logs" Tag="logs">
+                    <muxc:NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE8A5;" />
+                    </muxc:NavigationViewItem.Icon>
+                </muxc:NavigationViewItem>
+
+                <muxc:NavigationViewItem Content="Diagnostics" Tag="diagnostics">
+                    <muxc:NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE9D9;" />
+                    </muxc:NavigationViewItem.Icon>
+                </muxc:NavigationViewItem>
+            </muxc:NavigationView.MenuItems>
+
+            <Frame x:Name="ContentFrame" />
+        </muxc:NavigationView>
+    </Grid>
+</Window>
