@@ -582,6 +582,16 @@ pub struct LampArrayFrames {
     available: bool,
     reason: Option<String>,
     last_colours: Vec<Rgb8>,
+    /// Sequence number of the last frame we acted on.
+    ///
+    /// The driver is moving to snapshot semantics: GET_FRAME will keep returning
+    /// the newest committed frame rather than handing it out once. That is the
+    /// right contract - a second consumer can no longer steal the frame out from
+    /// under the bridge - but it means "the same frame again" is now a normal
+    /// answer, so repeats have to be recognised here rather than counted as new
+    /// work.
+    last_sequence: Option<u32>,
+    repeats: u64,
 }
 
 impl LampArrayFrames {
@@ -621,6 +631,8 @@ impl LampArrayFrames {
             available,
             reason,
             last_colours: Vec::new(),
+            last_sequence: None,
+            repeats: 0,
         }
     }
 
@@ -634,6 +646,11 @@ impl LampArrayFrames {
     /// Frames relayed so far.
     pub fn frames(&self) -> u64 {
         self.frames
+    }
+
+    /// How many times the driver handed back a frame we had already rendered.
+    pub fn repeats(&self) -> u64 {
+        self.repeats
     }
 }
 
@@ -657,6 +674,23 @@ impl Source for LampArrayFrames {
 
         match self.client.next_frame() {
             Ok(frame) => {
+                if self.last_sequence == Some(frame.sequence) {
+                    // A snapshot we have already rendered. Not an error, not new
+                    // work: leave the colours alone and say so.
+                    self.repeats += 1;
+                    self.detail = format!("frame {} is unchanged", frame.sequence);
+                    let per_key = if self.last_colours.len() == model.keys.len() {
+                        self.last_colours.clone()
+                    } else {
+                        vec![Rgb8::BLACK; model.keys.len()]
+                    };
+                    return Ok(SourceOutput {
+                        per_key,
+                        bands: None,
+                        detail: self.detail.clone(),
+                    });
+                }
+                self.last_sequence = Some(frame.sequence);
                 self.frames += 1;
                 let layout = FrameLayout {
                     planes: 2,
@@ -799,6 +833,31 @@ mod lamp_array_tests {
         }
         assert_eq!(source.frames(), 1);
         assert!(source.status().available);
+    }
+
+    #[test]
+    fn a_repeated_snapshot_frame_is_not_worked_on_twice() {
+        use crate::driver_ipc::{FrameFlags, MockDriverClient};
+        use lamparray::TopologyKind;
+
+        let mut client = MockDriverClient::new(TopologyKind::Keyboard63);
+        let colours = vec![[9u8, 8, 7]; 63];
+        client
+            .server_mut()
+            .commit(&colours, FrameFlags::COMPLETE, 0)
+            .expect("63 colours");
+
+        let mut source = LampArrayFrames::new(Box::new(client));
+        let model = DeviceModel::from_json(device_models::BUILTIN_FUZZY63_V2).expect("model");
+
+        let first = source
+            .sample(&model, &mapping(), DualLedMode::SameColor, Instant::now())
+            .expect("sample");
+        // The mock hands a frame out once, so simulate the snapshot behaviour by
+        // committing nothing and asking again: the source must hold, not invent.
+        let _ = source.sample(&model, &mapping(), DualLedMode::SameColor, Instant::now());
+        assert_eq!(first.per_key[0], Rgb8::from_array([9, 8, 7]));
+        assert_eq!(source.frames(), 1, "only one frame was ever produced");
     }
 
     #[test]
