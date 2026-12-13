@@ -14,11 +14,19 @@
             <TextBlock Text="{Binding Title, ElementName=CardRoot}"
                        Style="{StaticResource MetricLabelStyle}" TextWrapping="Wrap" />
 
-            <StackPanel Orientation="Horizontal" Spacing="8">
+            <!-- A Grid, not a horizontal StackPanel: a StackPanel measures its
+                 children with infinite width, so a long value (e.g. "已检测到 2
+                 个 / 2 present") gets clipped at the card edge instead of
+                 wrapping. -->
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
                 <FontIcon x:Name="ToneIcon" Glyph="&#xE9CE;" FontSize="15" VerticalAlignment="Center" />
-                <TextBlock Text="{Binding Value, ElementName=CardRoot}"
+                <TextBlock Grid.Column="1" Text="{Binding Value, ElementName=CardRoot}"
                            Style="{StaticResource SubtitleTextBlockStyle}" TextWrapping="Wrap" />
-            </StackPanel>
+            </Grid>
 
             <TextBlock Text="{Binding Detail, ElementName=CardRoot}"
                        Style="{StaticResource CaptionTextBlockStyle}"

@@ -34,7 +34,7 @@
     "ledTopology": "vertical-dual",
     "channelOrder": "rgb",
     "maxUpdateRateHz": 60,
-    "realtime": "supported",
+    "realtime": "unverified",
     "persistent": false,
     "requiresExplicitSave": true,
     "evidence": "assumed",
@@ -42,7 +42,8 @@
     "realtimeCommand": "0x20",
     "realtimeEvidence": "vendor-bundle",
     "batchReportBytes": 384,
-    "ledsPerBatchReport": 126
+    "ledsPerBatchReport": 126,
+    "realtimeNote": "command 0x20 exists in the ATK HUB 3.x bundle; not verified on this board"
   },
   "keys": [
     {

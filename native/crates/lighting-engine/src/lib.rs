@@ -130,6 +130,81 @@ pub fn linear_to_srgb(value: f32) -> u8 {
 // frames
 // ---------------------------------------------------------------------------
 
+/// How a device's LEDs are laid out, in the only terms the engine needs.
+///
+/// The bug this type exists to prevent: `led_count` on the device model is the
+/// **total physical LED count** (126), while a frame is `planes * leds_per_plane`.
+/// Multiplying the total by the plane count produced 252 colours for a 126-LED
+/// board - twice the data, wrong positions, two HID reports where one would do.
+///
+/// Naming the quantities separately, and refusing to build a layout where
+/// `planes * leds_per_plane != physical_led_count`, makes that mistake a type
+/// error instead of a silent doubling.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FrameLayout {
+    /// Logical layers: 1 for a single-LED board, 2 for upper/lower or left/right.
+    pub planes: usize,
+    /// LEDs **in one plane**, not the whole board.
+    pub leds_per_plane: usize,
+    /// How many keys the board has, for the consistency check.
+    pub key_count: usize,
+}
+
+impl FrameLayout {
+    /// Derive the layout from a device model, or explain why it does not add up.
+    pub fn for_model(model: &DeviceModel) -> Result<Self, String> {
+        let planes = match model.lighting.led_topology {
+            LedTopology::Single => 1,
+            LedTopology::VerticalDual | LedTopology::HorizontalDual => 2,
+        };
+        let physical = model.lighting.led_count as usize;
+        let keys = model.keys.len();
+
+        if planes == 0 {
+            return Err("a device must have at least one plane".into());
+        }
+        if physical == 0 {
+            return Err("the device declares no LEDs".into());
+        }
+        if physical % planes != 0 {
+            return Err(format!(
+                "{physical} LEDs cannot be split into {planes} equal planes"
+            ));
+        }
+
+        let leds_per_plane = physical / planes;
+        if keys > 0 && leds_per_plane != keys {
+            // Not fatal - a board may carry accent LEDs beyond the keys - but it
+            // has to be a deliberate difference, so say so rather than guess.
+            // No logger here: lighting-engine stays dependency-free so it can be
+            // tested in isolation. The mismatch is carried in the struct.
+            let _ = keys;
+        }
+
+        Ok(Self {
+            planes,
+            leds_per_plane,
+            key_count: keys,
+        })
+    }
+
+    /// Total colours in one frame. Always equal to the physical LED count.
+    pub fn color_count(&self) -> usize {
+        self.planes * self.leds_per_plane
+    }
+
+    /// Index of a lamp in the packed frame, plane-major.
+    pub fn index(&self, plane: usize, led: usize) -> usize {
+        plane * self.leds_per_plane + led
+    }
+
+    /// Physical LED index for a key, given an interleaved board where key i owns
+    /// LEDs i*planes .. i*planes + planes - 1.
+    pub fn physical_index(&self, key: usize, plane: usize) -> usize {
+        key * self.planes + plane
+    }
+}
+
 /// One rendered frame: `planes * led_count` contiguous RGB triples.
 ///
 /// Plane 0 is the upper light position, plane 1 the lower one. A single-LED
@@ -153,6 +228,16 @@ impl Frame {
             led_count,
             pixels: vec![[0u8; 3]; planes * led_count],
         }
+    }
+
+    /// Build from a validated layout: what the engine should use.
+    pub fn for_layout(layout: FrameLayout) -> Self {
+        Self::new(layout.planes, layout.leds_per_plane)
+    }
+
+    /// Total colours in this frame.
+    pub fn color_count(&self) -> usize {
+        self.pixels.len()
     }
 
     pub fn planes(&self) -> usize {
@@ -582,6 +667,15 @@ impl Mapper {
 
     pub fn planes(&self) -> usize {
         self.planes
+    }
+
+    /// LEDs in one plane, not the whole board.
+    pub fn leds_per_plane(&self) -> usize {
+        if self.planes == 0 {
+            self.led_count
+        } else {
+            self.led_count / self.planes
+        }
     }
 
     pub fn set_mode(&mut self, key_index: usize, mode: DualLedMode) {

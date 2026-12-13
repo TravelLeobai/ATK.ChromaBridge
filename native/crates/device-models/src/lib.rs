@@ -555,10 +555,30 @@ mod tests {
         let model = DeviceModel::from_json(BUILTIN_FUZZY63_V2).unwrap();
         assert_eq!(model.keys.len(), 63);
         assert_eq!(model.lighting.led_count, 126);
-        assert_eq!(model.lighting.realtime, RealtimeLighting::Unsupported);
-        // An unknown product id must be stated as such rather than invented.
+        // Documented in the vendor driver, never exercised on this board.
+        assert_eq!(model.lighting.realtime, RealtimeLighting::Unverified);
+        // A product id taken from the vendor's device table is evidence, but not
+        // the same evidence as reading it off the connected board.
         match &model.transport {
-            Transport::AtkViaRawHid { product_ids, .. } => assert!(product_ids.is_empty()),
+            Transport::AtkViaRawHid {
+                product_ids,
+                vendor_id,
+                ..
+            } => {
+                assert_eq!(*vendor_id, 0x373B, "ATK's vendor id");
+                assert_eq!(
+                    product_ids,
+                    &vec![0x12A6],
+                    "the vendor table names this PID"
+                );
+                // The PID is from the vendor's device table, not from a board on
+                // this desk: the model says so in its evidence field.
+                assert_ne!(
+                    model.identity.product_id_evidence,
+                    Evidence::Measured,
+                    "nothing has been measured on hardware yet"
+                );
+            }
             _ => panic!("FUZZY63 V2 must use the ATK raw-HID transport"),
         }
         assert!(!model.pending_verification.is_empty());

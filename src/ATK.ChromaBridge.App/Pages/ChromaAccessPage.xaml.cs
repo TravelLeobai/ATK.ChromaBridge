@@ -25,6 +25,17 @@ public sealed partial class ChromaAccessPage : Page
     /// </remarks>
     private bool _syncing;
 
+    /// <summary>The topology the page last wrote into the radio buttons.</summary>
+    /// <remarks>
+    /// <c>RadioButtons</c> raises SelectionChanged after the layout pass, so the
+    /// <see cref="_syncing"/> flag is already back to false by the time a
+    /// programmatic selection arrives. Comparing against this tag is what keeps
+    /// "the page loaded and showed what the host says" from looking like "the
+    /// user asked to change the device identity", which would pop the warning
+    /// dialog on every visit.
+    /// </remarks>
+    private string _syncedTag = string.Empty;
+
     public ChromaAccessPage()
     {
         InitializeComponent();
@@ -100,6 +111,8 @@ public sealed partial class ChromaAccessPage : Page
             }
         }
 
+        _syncedTag = match?.Tag as string ?? string.Empty;
+
         // null clears the selection: the host has not said which topology is in
         // force, and pre-selecting one would be a lie about the device.
         TopologyChoice.SelectedItem = match;
@@ -155,6 +168,13 @@ public sealed partial class ChromaAccessPage : Page
 
         if (TopologyChoice.SelectedItem is not RadioButton { Tag: string tag } chosen)
         {
+            return;
+        }
+
+        if (string.Equals(tag, _syncedTag, StringComparison.OrdinalIgnoreCase))
+        {
+            // This is the page showing what the host already reports, not a
+            // choice. Nothing to confirm and nothing to write.
             return;
         }
 

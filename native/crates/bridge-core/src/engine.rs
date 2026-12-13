@@ -28,8 +28,8 @@ use atk_protocol as proto;
 use atk_protocol::{LightConfig, Rgb, SafetyPolicy};
 use device_models::{DeviceModel, RealtimeLighting};
 use lighting_engine::{
-    ColorProcessor, DiffEncoder, DualLedMode, Frame, LatestSlot, Mapper, Rgb8, Scheduler,
-    SchedulerStats,
+    ColorProcessor, DiffEncoder, DualLedMode, Frame, FrameLayout, LatestSlot, Mapper, Rgb8,
+    Scheduler, SchedulerStats,
 };
 use serde::{Deserialize, Serialize};
 use std::time::{Duration, Instant};
@@ -133,6 +133,8 @@ pub struct Bridge {
     mapper: Mapper,
     scheduler: Scheduler,
     diff: DiffEncoder,
+    /// The validated LED layout this bridge was built for.
+    layout: FrameLayout,
     /// What this device is allowed to be sent. Replaces the old assumption that
     /// every connected board accepts per-LED writes.
     gate: WriteGate,
@@ -152,8 +154,19 @@ pub struct Bridge {
 
 impl Bridge {
     pub fn new(model: DeviceModel, settings: Settings) -> Self {
-        let planes = Mapper::new(&model).planes();
-        let led_count = model.lighting.led_count as usize;
+        // One validated layout, used by every buffer below. `led_count` on the
+        // model is the total physical count; a frame holds `planes *
+        // leds_per_plane`, which must equal it.
+        let layout = FrameLayout::for_model(&model).unwrap_or_else(|problem| {
+            tracing::error!(%problem, "the device model's LED layout does not add up");
+            FrameLayout {
+                planes: 1,
+                leds_per_plane: model.lighting.led_count as usize,
+                key_count: model.keys.len(),
+            }
+        });
+        let planes = layout.planes;
+        let led_count = layout.leds_per_plane;
         let source = make_source(&settings);
         let mapper = Mapper::new(&model);
         let scheduler = Scheduler::new(
@@ -167,8 +180,9 @@ impl Bridge {
         Self {
             preview: LatestSlot::new(planes, led_count),
             diff: DiffEncoder::new(planes * led_count),
+            layout,
             gate: WriteGate::default(),
-            frame: Frame::new(planes, led_count),
+            frame: Frame::for_layout(layout),
             model,
             settings,
             session: None,
@@ -339,10 +353,11 @@ impl Bridge {
         // addresses its LEDs as upper/lower interleaved: key i owns LED 2i and
         // 2i+1. Sending the planes back to back would put every lower colour on
         // the wrong key, so they are interleaved here, once, at the boundary.
-        let planes = self.frame.planes().max(1);
-        let leds = self.frame.led_count();
+        let layout = self.layout;
+        let planes = layout.planes.max(1);
+        let leds = layout.leds_per_plane;
         let pixels = self.frame.pixels();
-        let mut colors: Vec<[u8; 3]> = Vec::with_capacity(planes * leds);
+        let mut colors: Vec<[u8; 3]> = Vec::with_capacity(layout.color_count());
         for led in 0..leds {
             for plane in 0..planes {
                 if let Some(pixel) = pixels.get(plane * leds + led) {
@@ -356,6 +371,19 @@ impl Bridge {
             .as_ref()
             .map(|session| session.output_report_len() as usize)
             .unwrap_or(proto::rgb_stream::VENDOR_REPORT_BYTES);
+
+        if colors.len() != layout.color_count() {
+            // Refuse rather than truncate: a frame of the wrong size means the
+            // topology changed under us, and writing it would put colours on the
+            // wrong LEDs.
+            self.metrics.write_errors += 1;
+            self.last_error = Some(format!(
+                "frame holds {} colours, the layout says {}",
+                colors.len(),
+                layout.color_count()
+            ));
+            return TickOutcome::Sent { leds: 0 };
+        }
 
         let frame = proto::rgb_stream::ColorFrame::stream(colors.clone());
         let parts = frame.split(report_bytes);
@@ -866,6 +894,48 @@ mod tests {
             now += Duration::from_millis(20);
             bridge.tick(now);
         }
+    }
+
+    #[test]
+    fn a_frame_never_holds_more_colours_than_the_board_has_leds() {
+        // The defect this locks down: the model's `led_count` is the *total*
+        // physical count, so multiplying it by the plane count produced 252
+        // colours for a 126-LED board - two reports per frame, wrong positions.
+        let bridge = simulated_bridge();
+        let model = bridge.model();
+
+        assert_eq!(
+            model.lighting.led_count, 126,
+            "the board has 126 physical LEDs"
+        );
+        assert_eq!(model.keys.len(), 63, "63 keys, two LEDs each");
+        assert_eq!(bridge.layout.planes, 2);
+        assert_eq!(bridge.layout.leds_per_plane, 63);
+        assert_eq!(
+            bridge.layout.color_count(),
+            model.lighting.led_count as usize,
+            "a frame must hold exactly the physical LED count"
+        );
+        assert_eq!(bridge.frame.color_count(), 126);
+    }
+
+    #[test]
+    fn one_changed_frame_produces_exactly_one_batch_report() {
+        let mut bridge = simulated_bridge();
+        let before = bridge.status().metrics.reports_sent;
+        let before_leds = bridge.status().metrics.leds_written;
+
+        driven(&mut bridge, 5);
+
+        let metrics = &bridge.status().metrics;
+        let reports = metrics.reports_sent - before;
+        let leds = metrics.leds_written - before_leds;
+        assert!(reports > 0, "frames were sent");
+        assert_eq!(
+            leds / reports,
+            126,
+            "every report must carry exactly the 126 physical LEDs"
+        );
     }
 
     #[test]

@@ -165,7 +165,8 @@
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"
                                Text="每项都标出证据来源：自动检测是桥接自己读到的，用户确认是人说的。没有来源的结论不列在这里。" />
 
-                    <ListView x:Name="CheckList" SelectionMode="None" MaxHeight="360">
+                    <ListView x:Name="CheckList" SelectionMode="None" MaxHeight="360"
+                              ItemsSource="{x:Bind Service.NativeChecks}">
                         <ListView.ItemTemplate>
                             <DataTemplate x:DataType="app:NativeCheckRow">
                                 <Grid ColumnSpacing="12" Padding="0,8">
