@@ -18,13 +18,15 @@
 //!    written, and only up to the budget. The rest stay dirty for next time.
 
 use crate::config::{Settings, SourceKind};
+use crate::output::{OutputStrategy, WriteGate};
 use crate::sources::{
     OffSource, ScreenSource, Source, SourceError, SourceOutput, SourceStatus, StaticSource,
     TestPatternSource,
 };
 use atk_hid::{AtkSession, AtkStatus, SessionInfo};
+use atk_protocol as proto;
 use atk_protocol::{LightConfig, Rgb, SafetyPolicy};
-use device_models::DeviceModel;
+use device_models::{DeviceModel, RealtimeLighting};
 use lighting_engine::{
     ColorProcessor, DiffEncoder, DualLedMode, Frame, LatestSlot, Mapper, Rgb8, Scheduler,
     SchedulerStats,
@@ -56,6 +58,11 @@ pub struct Metrics {
     pub fps: f32,
     /// Frames the scheduler wanted but could not send within budget.
     pub dropped_frames: u64,
+    /// Batch colour reports actually handed to the transport.
+    ///
+    /// Counted separately from : one report can carry a hundred
+    /// LEDs, so conflating the two hides how much work the transport is doing.
+    pub reports_sent: u64,
 }
 
 /// Everything the UI needs in one object.
@@ -126,6 +133,9 @@ pub struct Bridge {
     mapper: Mapper,
     scheduler: Scheduler,
     diff: DiffEncoder,
+    /// What this device is allowed to be sent. Replaces the old assumption that
+    /// every connected board accepts per-LED writes.
+    gate: WriteGate,
     frame: Frame,
     preview: LatestSlot,
     seq: u64,
@@ -157,6 +167,7 @@ impl Bridge {
         Self {
             preview: LatestSlot::new(planes, led_count),
             diff: DiffEncoder::new(planes * led_count),
+            gate: WriteGate::default(),
             frame: Frame::new(planes, led_count),
             model,
             settings,
@@ -174,6 +185,16 @@ impl Bridge {
             connected: false,
             released: false,
         }
+    }
+
+    /// The last raw report written to the device, for tests and diagnostics.
+    pub fn last_report(&self) -> Option<Vec<u8>> {
+        self.session.as_ref().and_then(|s| s.last_written_report())
+    }
+
+    /// The gate currently deciding the output strategy.
+    pub fn write_gate(&self) -> &WriteGate {
+        &self.gate
     }
 
     pub fn model(&self) -> &DeviceModel {
@@ -194,6 +215,35 @@ impl Bridge {
         // later; requiring it here would report a freshly opened board as
         // disconnected for the first frame.
         self.connected = session.is_some();
+
+        // The gate follows the transport, not the model's hopes. A simulated
+        // board streams frames because there is nothing to break; a real board
+        // only streams once its descriptor, endpoint size and volatility have
+        // each been established, and none of that is true yet for a board that
+        // has never been connected.
+        self.gate = match session.as_ref() {
+            None => WriteGate::default(),
+            Some(session) if session.info().simulated => WriteGate::simulated(),
+            Some(session) => WriteGate {
+                // A product id list in the model is not proof the connected board
+                // matched it; only a read-back would be, and that needs the board.
+                identity_confirmed: self.model.identity.product_id_evidence == device_models::Evidence::Measured,
+                firmware_compatible: session.info().firmware.is_some(),
+                firmware_read: session.info().firmware.is_some(),
+                protocol_discovered: self.model.lighting.realtime == RealtimeLighting::Supported,
+                // These three cannot be true until someone has actually written
+                // to the board and read it back.
+                descriptor_confirmed: false,
+                endpoint_fits_frame: session.output_report_len() as usize
+                    >= proto::rgb_stream::VENDOR_REPORT_BYTES,
+                volatile_write_verified: false,
+                realtime_verified: false,
+                user_authorised: self.settings.lighting.enabled,
+                bootloader: false,
+                descriptor_read: false,
+            },
+        };
+
         self.session = session;
         if self.session.is_some() {
             // Everything must be re-sent to a fresh handle.
@@ -277,6 +327,72 @@ impl Bridge {
 
     pub fn source_status(&self) -> SourceStatus {
         self.source.status()
+    }
+
+    /// Encode and send the whole board as one batch colour report.
+    ///
+    /// Every LED in the frame comes from the same instant, so a wave or a
+    /// gradient cannot shear across the board the way per-LED diffs do.
+    fn send_full_frame(&mut self, write_started: Instant) -> TickOutcome {
+        // The frame is plane-major (all upper, then all lower) but the board
+        // addresses its LEDs as upper/lower interleaved: key i owns LED 2i and
+        // 2i+1. Sending the planes back to back would put every lower colour on
+        // the wrong key, so they are interleaved here, once, at the boundary.
+        let planes = self.frame.planes().max(1);
+        let leds = self.frame.led_count();
+        let pixels = self.frame.pixels();
+        let mut colors: Vec<[u8; 3]> = Vec::with_capacity(planes * leds);
+        for led in 0..leds {
+            for plane in 0..planes {
+                if let Some(pixel) = pixels.get(plane * leds + led) {
+                    colors.push(*pixel);
+                }
+            }
+        }
+
+        let report_bytes = self
+            .session
+            .as_ref()
+            .map(|session| session.output_report_len() as usize)
+            .unwrap_or(proto::rgb_stream::VENDOR_REPORT_BYTES);
+
+        let frame = proto::rgb_stream::ColorFrame::stream(colors.clone());
+        let parts = frame.split(report_bytes);
+
+        let session = self.session.as_mut().expect("checked before the call");
+        let mut sent = 0usize;
+        let mut reports = 0u64;
+        for part in &parts {
+            match part.encode(report_bytes) {
+                Ok(bytes) => match session.write_color_report(&bytes[..]) {
+                    Ok(()) => {
+                        sent += part.colors.len();
+                        reports += 1;
+                    }
+                    Err(error) => {
+                        self.metrics.write_errors += 1;
+                        self.last_error = Some(format!("batch colour write failed: {error}"));
+                        break;
+                    }
+                },
+                Err(error) => {
+                    self.metrics.write_errors += 1;
+                    self.last_error = Some(format!("batch colour encode failed: {error}"));
+                    break;
+                }
+            }
+        }
+
+        self.metrics.write_ms = write_started.elapsed().as_secs_f32() * 1e3;
+        self.metrics.leds_written += sent as u64;
+        self.metrics.leds_skipped += colors.len().saturating_sub(sent) as u64;
+        self.metrics.reports_sent += reports;
+        if sent > 0 {
+            self.metrics.frames_with_writes += 1;
+            // Nothing is dirty any more: the whole board was written.
+            self.diff.invalidate();
+        }
+        TickOutcome::Sent { leds: sent }
     }
 
     pub fn status(&self) -> BridgeStatus {
@@ -367,6 +483,14 @@ impl Bridge {
         }
 
         let write_started = Instant::now();
+
+        // Whole frames when the gate allows it; per-LED diffs otherwise. The
+        // gate is re-read every frame because a device can lose a capability
+        // (firmware reflash, endpoint renegotiation) while it is connected.
+        if self.gate.strategy() == OutputStrategy::FullFrameStream {
+            return self.send_full_frame(write_started);
+        }
+
         let budget = self.settings.lighting.write_budget.max(1);
         let dirty: Vec<u16> = if self.settings.lighting.full_frame {
             (0..self.frame.pixels().len() as u16).collect()
@@ -744,6 +868,43 @@ mod tests {
     }
 
     #[test]
+    fn a_simulated_board_receives_real_batch_colour_reports() {
+        // The point of this test is that the 0x20 report is actually built and
+        // handed to the transport. A counter that says "wrote 126 LEDs" proves
+        // nothing about what crossed the wire.
+        let mut bridge = simulated_bridge();
+        assert_eq!(
+            bridge.write_gate().strategy(),
+            OutputStrategy::FullFrameStream,
+            "a simulated board must take the batch path"
+        );
+
+        driven(&mut bridge, 12);
+
+        let report = bridge.last_report().expect("a report reached the transport");
+        assert_eq!(report[0], 0x20, "command byte");
+        assert_eq!(report[1], 1, "streaming mode");
+        assert_eq!(report[4], 126, "one report carries the whole board");
+        assert_eq!(report.len(), proto::rgb_stream::VENDOR_REPORT_BYTES);
+
+        let metrics = &bridge.status().metrics;
+        assert!(metrics.reports_sent > 0, "reports are counted");
+        assert!(
+            metrics.leds_written >= 126,
+            "at least one full board was written, got {}",
+            metrics.leds_written
+        );
+    }
+
+    #[test]
+    fn a_real_device_without_verified_evidence_does_not_stream() {
+        // Everything the gate needs is false until someone has actually written
+        // to a board and confirmed the result.
+        let gate = WriteGate::default();
+        assert_eq!(gate.strategy(), OutputStrategy::LegacyDiff);
+    }
+
+    #[test]
     fn a_simulated_bridge_produces_frames_and_writes_leds() {
         let mut bridge = simulated_bridge();
         driven(&mut bridge, 30);
@@ -768,7 +929,17 @@ mod tests {
     #[test]
     fn the_budget_bounds_a_frame_and_the_rest_rides_the_next() {
         let mut bridge = simulated_bridge();
+        // The write budget is a per-LED concept from the legacy protocol. A board
+        // on the batch path writes a whole frame at once and has no use for it,
+        // so this test pins the bridge to the diff strategy explicitly instead of
+        // relying on the simulated device's default.
+        bridge.gate = WriteGate::default();
+        bridge.gate.user_authorised = true;
+        bridge.gate.identity_confirmed = true;
+        bridge.gate.firmware_compatible = true;
+        bridge.gate.protocol_discovered = true;
         bridge.settings.lighting.write_budget = 8;
+        assert_eq!(bridge.gate.strategy(), OutputStrategy::LegacyDiff);
         let mut now = Instant::now();
         now += Duration::from_millis(20);
         let outcome = bridge.tick(now);

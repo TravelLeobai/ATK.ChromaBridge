@@ -14,6 +14,98 @@
 
             <InfoBar x:Name="ErrorBar" IsOpen="False" Severity="Error" IsClosable="True" />
 
+            <!-- Shown only when the host is not reachable. Every card below it
+                 then reads "unknown (not reported)" rather than a stale value. -->
+            <InfoBar Severity="Warning" IsClosable="False"
+                     IsOpen="{x:Bind Service.HostNoticeOpen, Mode=OneWay}"
+                     Title="后台未连接 / Bridge host not connected"
+                     Message="{x:Bind Service.HostNotice, Mode=OneWay}" />
+
+            <!-- Independent facts, never merged into one score. Each card is
+                 unknown until the host says otherwise. -->
+            <TextBlock Text="桥接状态 / Bridge status" Style="{StaticResource SectionHeaderStyle}" />
+
+            <Grid ColumnSpacing="12" RowSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <controls:StatusCard Grid.Row="0" Grid.Column="0"
+                                     Title="Razer Chroma 服务 / Razer service"
+                                     Value="{x:Bind Service.RazerServiceValue, Mode=OneWay}"
+                                     Detail="{x:Bind Service.RazerServiceDetail, Mode=OneWay}"
+                                     Tone="{x:Bind Service.RazerServiceTone, Mode=OneWay}" />
+
+                <controls:StatusCard Grid.Row="0" Grid.Column="1"
+                                     Title="Windows LampArray 设备 / on this machine"
+                                     Value="{x:Bind Service.LampArrayValue, Mode=OneWay}"
+                                     Detail="{x:Bind Service.LampArrayDetail, Mode=OneWay}"
+                                     Tone="{x:Bind Service.LampArrayTone, Mode=OneWay}" />
+
+                <controls:StatusCard Grid.Row="1" Grid.Column="0"
+                                     Title="虚拟驱动 / Virtual HID driver"
+                                     Value="{x:Bind Service.DriverValue, Mode=OneWay}"
+                                     Detail="{x:Bind Service.DriverDetail, Mode=OneWay}"
+                                     Tone="{x:Bind Service.DriverTone, Mode=OneWay}" />
+
+                <controls:StatusCard Grid.Row="1" Grid.Column="1"
+                                     Title="Chroma Studio 接入 / Studio link"
+                                     Value="{x:Bind Service.StudioValue, Mode=OneWay}"
+                                     Detail="{x:Bind Service.StudioDetail, Mode=OneWay}"
+                                     Tone="{x:Bind Service.StudioTone, Mode=OneWay}" />
+
+                <controls:StatusCard Grid.Row="2" Grid.Column="0"
+                                     Title="设备 / Device"
+                                     Value="{x:Bind Service.DeviceRealityValue, Mode=OneWay}"
+                                     Detail="{x:Bind Service.DeviceRealityDetail, Mode=OneWay}"
+                                     Tone="{x:Bind Service.DeviceRealityTone, Mode=OneWay}" />
+
+                <controls:StatusCard Grid.Row="2" Grid.Column="1"
+                                     Title="灯光来源与控制权 / Lighting source and control"
+                                     Value="{x:Bind Service.ControlValue, Mode=OneWay}"
+                                     Detail="{x:Bind Service.ControlDetail, Mode=OneWay}"
+                                     Tone="{x:Bind Service.ControlTone, Mode=OneWay}" />
+            </Grid>
+
+            <!-- Rates. Measured from host counters; a dash until two samples
+                 exist, because one sample cannot express a rate. -->
+            <Border Style="{StaticResource CardBorderStyle}">
+                <StackPanel Spacing="8">
+                    <TextBlock Text="速率 / Rates" Style="{StaticResource SectionHeaderStyle}" />
+                    <Grid ColumnSpacing="24">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0" Spacing="2">
+                            <TextBlock Text="输入帧率 / Input rate" Style="{StaticResource MetricLabelStyle}" />
+                            <TextBlock Text="{x:Bind Service.InputFps, Mode=OneWay}" Style="{StaticResource MetricValueStyle}" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="1" Spacing="2">
+                            <TextBlock Text="输出帧率 / Output rate" Style="{StaticResource MetricLabelStyle}" />
+                            <TextBlock Text="{x:Bind Service.OutputFps, Mode=OneWay}" Style="{StaticResource MetricValueStyle}" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="2" Spacing="2">
+                            <TextBlock Text="软件桥接延迟 / Software latency" Style="{StaticResource MetricLabelStyle}" />
+                            <TextBlock Text="{x:Bind Service.BridgeLatency, Mode=OneWay}" Style="{StaticResource MetricValueStyle}" />
+                        </StackPanel>
+                    </Grid>
+                    <TextBlock Text="{x:Bind Service.RatesNote, Mode=OneWay}"
+                               Style="{StaticResource CaptionTextBlockStyle}"
+                               Foreground="{ThemeResource TextFillColorTertiaryBrush}" TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+
             <!-- live preview -->
             <Border Style="{StaticResource CardBorderStyle}">
                 <StackPanel Spacing="12">
@@ -38,70 +130,6 @@
                     <controls:KeyboardPreview x:Name="Preview" Height="320" />
                 </StackPanel>
             </Border>
-
-            <!-- metrics -->
-            <Grid ColumnSpacing="12" RowSpacing="12">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
-
-                <Border Grid.Row="0" Grid.Column="0" Style="{StaticResource CardBorderStyle}">
-                    <StackPanel>
-                        <TextBlock Text="Software frame rate" Style="{StaticResource MetricLabelStyle}" />
-                        <TextBlock Text="{x:Bind Service.Fps, Mode=OneWay}" Style="{StaticResource MetricValueStyle}" />
-                    </StackPanel>
-                </Border>
-
-                <Border Grid.Row="0" Grid.Column="1" Style="{StaticResource CardBorderStyle}">
-                    <StackPanel>
-                        <TextBlock Text="Frames written to the device" Style="{StaticResource MetricLabelStyle}" />
-                        <TextBlock Text="{x:Bind Service.HidFps, Mode=OneWay}" Style="{StaticResource MetricValueStyle}" />
-                    </StackPanel>
-                </Border>
-
-                <Border Grid.Row="0" Grid.Column="2" Style="{StaticResource CardBorderStyle}">
-                    <StackPanel>
-                        <TextBlock Text="Bridge latency P95" Style="{StaticResource MetricLabelStyle}" />
-                        <TextBlock Text="{x:Bind Service.LatencyP95, Mode=OneWay}" Style="{StaticResource MetricValueStyle}" />
-                    </StackPanel>
-                </Border>
-
-                <Border Grid.Row="0" Grid.Column="3" Style="{StaticResource CardBorderStyle}">
-                    <StackPanel>
-                        <TextBlock Text="Frames over budget" Style="{StaticResource MetricLabelStyle}" />
-                        <TextBlock Text="{x:Bind Service.DroppedFrames, Mode=OneWay}" Style="{StaticResource MetricValueStyle}" />
-                    </StackPanel>
-                </Border>
-
-                <Border Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2" Style="{StaticResource CardBorderStyle}">
-                    <StackPanel Spacing="6">
-                        <TextBlock Text="Device" Style="{StaticResource MetricLabelStyle}" />
-                        <TextBlock Text="{x:Bind Service.DeviceName, Mode=OneWay}" Style="{StaticResource SubtitleTextBlockStyle}" />
-                        <TextBlock Text="{x:Bind Service.DeviceModel, Mode=OneWay}"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        <TextBlock Text="{x:Bind Service.AtkSummary, Mode=OneWay}"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
-                    </StackPanel>
-                </Border>
-
-                <Border Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="2" Style="{StaticResource CardBorderStyle}">
-                    <StackPanel Spacing="6">
-                        <TextBlock Text="Lighting source" Style="{StaticResource MetricLabelStyle}" />
-                        <TextBlock Text="{x:Bind Service.SourceName, Mode=OneWay}" Style="{StaticResource SubtitleTextBlockStyle}" />
-                        <TextBlock Text="{x:Bind Service.SourceDetail, Mode=OneWay}"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
-                        <TextBlock Text="{x:Bind Service.SourceAvailability, Mode=OneWay}"
-                                   Foreground="{ThemeResource TextFillColorTertiaryBrush}" TextWrapping="Wrap" />
-                    </StackPanel>
-                </Border>
-            </Grid>
 
             <Grid ColumnSpacing="12">
                 <Grid.ColumnDefinitions>
@@ -134,13 +162,13 @@
 
                 <Border Grid.Column="1" Style="{StaticResource CardBorderStyle}">
                     <StackPanel Spacing="6">
-                        <TextBlock Text="Chroma and resource use" Style="{StaticResource MetricLabelStyle}" />
-                        <TextBlock Text="{x:Bind Service.ChromaSummary, Mode=OneWay}" TextWrapping="Wrap" />
-                        <TextBlock Text="{x:Bind Service.MemoryMb, Mode=OneWay}" />
+                        <TextBlock Text="Session and resources" Style="{StaticResource MetricLabelStyle}" />
+                        <TextBlock Text="{x:Bind Service.AtkSummary, Mode=OneWay}" TextWrapping="Wrap" />
                         <TextBlock Text="{x:Bind Service.SessionTraffic, Mode=OneWay}"
                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
                         <TextBlock Text="{x:Bind Service.EffectiveRate, Mode=OneWay}"
                                    Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                        <TextBlock Text="{x:Bind Service.MemoryMb, Mode=OneWay}" />
                     </StackPanel>
                 </Border>
             </Grid>

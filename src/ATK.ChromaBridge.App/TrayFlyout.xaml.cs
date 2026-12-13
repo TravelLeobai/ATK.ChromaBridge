@@ -58,10 +58,15 @@ public sealed partial class TrayFlyout : Window
         }
 
         Activated += OnActivated;
-        Closed += (_, _) => _timer.Stop();
 
         _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(700) };
         _timer.Tick += async (_, _) => await RefreshAsync();
+
+        // Subscribed only after the field exists: a handler registered before
+        // the timer is constructed would fire into a null field if the window
+        // closed during construction. The compiler caught the ordering; the fix
+        // is the ordering, not the warning.
+        Closed += (_, _) => _timer.Stop();
 
         _ = FirstRefreshAsync();
     }

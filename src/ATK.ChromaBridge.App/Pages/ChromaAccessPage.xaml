@@ -1,0 +1,191 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="ATK.ChromaBridge.App.Pages.ChromaAccessPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:app="using:ATK.ChromaBridge.App">
+
+    <ScrollViewer Padding="24">
+        <StackPanel Spacing="16" MaxWidth="1100">
+
+            <TextBlock Text="Chroma 接入 / Chroma access" Style="{StaticResource TitleTextBlockStyle}" />
+            <TextBlock TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                       Text="这一页只报告事实：虚拟设备、驱动、拓扑、以及原生接入的验证结果。后台没有上报的项显示「未知（后台未上报）」，不用默认值填充。" />
+
+            <InfoBar x:Name="HostBar" Severity="Warning" IsClosable="False"
+                     Title="后台未连接 / Bridge host not connected"
+                     Message="没有后台进程时，这一页所有开关都被禁用，所有状态为未知。" />
+
+            <InfoBar x:Name="AccessBar" Severity="Informational" IsClosable="True"
+                     Title="后台上报情况 / What the host reported" />
+
+            <InfoBar x:Name="StatusBar" IsOpen="False" IsClosable="True" />
+
+            <!-- virtual device -->
+            <Border Style="{StaticResource CardBorderStyle}">
+                <StackPanel Spacing="10">
+                    <TextBlock Text="虚拟设备 / Virtual LampArray" Style="{StaticResource SectionHeaderStyle}" />
+
+                    <ToggleSwitch x:Name="VirtualSwitch"
+                                  Header="对外通告虚拟 LampArray 设备 / Advertise a virtual LampArray"
+                                  OnContent="已启用 / On" OffContent="已停用 / Off"
+                                  IsEnabled="{x:Bind Service.VirtualToggleEnabled, Mode=OneWay}"
+                                  Toggled="Virtual_Toggled" />
+
+                    <TextBlock Text="{x:Bind Service.VirtualBlockedReason, Mode=OneWay}"
+                               Foreground="{ThemeResource SystemFillColorCautionBrush}"
+                               Style="{StaticResource CaptionTextBlockStyle}"
+                               TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+
+                    <TextBlock Text="{x:Bind Service.VirtualDeviceDetail, Mode=OneWay}"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               Style="{StaticResource CaptionTextBlockStyle}"
+                               TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+
+                    <TextBlock Style="{StaticResource CaptionTextBlockStyle}"
+                               Foreground="{ThemeResource TextFillColorTertiaryBrush}" TextWrapping="Wrap">
+                        <Run Text="当前拓扑 / current topology: " />
+                        <Run Text="{x:Bind Service.TopologyValue, Mode=OneWay}" />
+                    </TextBlock>
+                </StackPanel>
+            </Border>
+
+            <!-- driver -->
+            <Border Style="{StaticResource CardBorderStyle}">
+                <StackPanel Spacing="10">
+                    <Grid>
+                        <TextBlock Text="驱动 / Virtual HID driver" Style="{StaticResource SectionHeaderStyle}" />
+                        <Button HorizontalAlignment="Right" Click="Refresh_Click">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <FontIcon Glyph="&#xE72C;" FontSize="14" />
+                                <TextBlock Text="刷新 / Refresh" />
+                            </StackPanel>
+                        </Button>
+                    </Grid>
+
+                    <Grid ColumnSpacing="24" RowSpacing="6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="140" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <TextBlock Grid.Row="0" Text="状态 / State"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock Grid.Row="0" Grid.Column="1" Text="{x:Bind Service.DriverValue, Mode=OneWay}"
+                                   TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+
+                        <TextBlock Grid.Row="1" Text="签名 / Signature"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock Grid.Row="1" Grid.Column="1" Text="{x:Bind Service.DriverSignatureValue, Mode=OneWay}"
+                                   TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+
+                        <TextBlock Grid.Row="2" Text="版本 / Version"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock Grid.Row="2" Grid.Column="1" Text="{x:Bind Service.DriverVersionValue, Mode=OneWay}"
+                                   TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+
+                        <TextBlock Grid.Row="3" Text="路径 / Path"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock Grid.Row="3" Grid.Column="1" Text="{x:Bind Service.DriverPathValue, Mode=OneWay}"
+                                   TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                    </Grid>
+
+                    <TextBlock Text="{x:Bind Service.DriverDetail, Mode=OneWay}"
+                               Style="{StaticResource CaptionTextBlockStyle}"
+                               Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                               TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                </StackPanel>
+            </Border>
+
+            <!-- topology -->
+            <Border Style="{StaticResource CardBorderStyle}">
+                <StackPanel Spacing="10">
+                    <TextBlock Text="拓扑 / Topology" Style="{StaticResource SectionHeaderStyle}" />
+
+                    <RadioButtons x:Name="TopologyChoice" SelectionChanged="Topology_Changed">
+                        <RadioButton Content="63 键标准 / 63-key standard" Tag="keyboard63" />
+                        <RadioButton Content="126 LED 实验 / 126-LED dual (experimental)" Tag="dual-led-126" />
+                    </RadioButtons>
+
+                    <TextBlock Style="{StaticResource CaptionTextBlockStyle}"
+                               Foreground="{ThemeResource SystemFillColorCautionBrush}" TextWrapping="Wrap"
+                               Text="切换拓扑会改变广播的 HID 报告描述符，Chroma Studio 会把这当成一个新设备重新识别，已配好的效果需要重新指认。切换前会再弹一次确认。" />
+                </StackPanel>
+            </Border>
+
+            <!-- actions -->
+            <Border Style="{StaticResource CardBorderStyle}">
+                <StackPanel Spacing="10">
+                    <TextBlock Text="操作 / Actions" Style="{StaticResource SectionHeaderStyle}" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button Click="Reconnect_Click">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <FontIcon Glyph="&#xE72C;" FontSize="14" />
+                                <TextBlock Text="重新连接 / Reconnect" />
+                            </StackPanel>
+                        </Button>
+                        <Button Click="OpenDynamicLighting_Click">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <FontIcon Glyph="&#xE770;" FontSize="14" />
+                                <TextBlock Text="Windows 动态照明设置 / Dynamic Lighting" />
+                            </StackPanel>
+                        </Button>
+                        <Button Click="OpenChromaApp_Click">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <FontIcon Glyph="&#xE71D;" FontSize="14" />
+                                <TextBlock Text="打开 Chroma 应用 / Open Razer app" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                    <TextBlock x:Name="ActionNote" Style="{StaticResource CaptionTextBlockStyle}"
+                               Foreground="{ThemeResource TextFillColorTertiaryBrush}" TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+
+            <!-- verification -->
+            <Border Style="{StaticResource CardBorderStyle}">
+                <StackPanel Spacing="10">
+                    <TextBlock Text="原生接入验证 / Native link verification" Style="{StaticResource SectionHeaderStyle}" />
+                    <TextBlock Style="{StaticResource CaptionTextBlockStyle}"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"
+                               Text="每项都标出证据来源：自动检测是桥接自己读到的，用户确认是人说的。没有来源的结论不列在这里。" />
+
+                    <ListView x:Name="CheckList" SelectionMode="None" MaxHeight="360">
+                        <ListView.ItemTemplate>
+                            <DataTemplate x:DataType="app:NativeCheckRow">
+                                <Grid ColumnSpacing="12" Padding="0,8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="{x:Bind Label}" TextWrapping="Wrap" />
+                                        <TextBlock Text="{x:Bind Detail}" TextWrapping="Wrap"
+                                                   Style="{StaticResource CaptionTextBlockStyle}"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Spacing="2" HorizontalAlignment="Right">
+                                        <TextBlock Text="{x:Bind StateText}" HorizontalAlignment="Right" />
+                                        <TextBlock Text="{x:Bind Evidence}" HorizontalAlignment="Right"
+                                                   Style="{StaticResource CaptionTextBlockStyle}"
+                                                   Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                                    </StackPanel>
+                                </Grid>
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
+                </StackPanel>
+            </Border>
+
+            <TextBlock Style="{StaticResource CaptionTextBlockStyle}"
+                       Foreground="{ThemeResource TextFillColorTertiaryBrush}" TextWrapping="Wrap"
+                       Text="说明：本页不写入设备固件，也不代表雷蛇已授权。原生接入（Chroma Studio 识别到这台虚拟设备）只有实际看到才算确认。" />
+        </StackPanel>
+    </ScrollViewer>
+</Page>

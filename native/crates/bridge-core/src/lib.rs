@@ -6,6 +6,7 @@
 pub mod config;
 pub mod engine;
 pub mod ipc;
+pub mod output;
 pub mod sources;
 
 pub use config::{

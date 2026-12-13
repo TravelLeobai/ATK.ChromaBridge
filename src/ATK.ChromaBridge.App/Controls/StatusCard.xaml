@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="ATK.ChromaBridge.App.Controls.StatusCard"
+    x:Name="CardRoot"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- Plain {Binding} against the control's own dependency properties, not
+         x:Bind: a UserControl raises no PropertyChanged for a DP, so a
+         one-way x:Bind would freeze on the first value. DP changes notify a
+         classic binding, which is what a live status card needs. -->
+    <Border Style="{StaticResource CardBorderStyle}">
+        <StackPanel Spacing="6">
+            <TextBlock Text="{Binding Title, ElementName=CardRoot}"
+                       Style="{StaticResource MetricLabelStyle}" TextWrapping="Wrap" />
+
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <FontIcon x:Name="ToneIcon" Glyph="&#xE9CE;" FontSize="15" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding Value, ElementName=CardRoot}"
+                           Style="{StaticResource SubtitleTextBlockStyle}" TextWrapping="Wrap" />
+            </StackPanel>
+
+            <TextBlock Text="{Binding Detail, ElementName=CardRoot}"
+                       Style="{StaticResource CaptionTextBlockStyle}"
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                       TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+        </StackPanel>
+    </Border>
+</UserControl>

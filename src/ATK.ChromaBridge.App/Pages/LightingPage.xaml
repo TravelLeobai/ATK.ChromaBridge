@@ -120,6 +120,10 @@
                 <Button Content="Reload from host" Click="Reload_Click" />
                 <ToggleSwitch x:Name="EnableSwitch" Header="Lighting enabled" OnContent="On" OffContent="Off" Toggled="Enable_Toggled" />
             </StackPanel>
+
+            <TextBlock x:Name="DirtyText" Visibility="Collapsed"
+                       Style="{StaticResource CaptionTextBlockStyle}"
+                       Foreground="{ThemeResource SystemFillColorCautionBrush}" TextWrapping="Wrap" />
         </StackPanel>
     </ScrollViewer>
 </Page>

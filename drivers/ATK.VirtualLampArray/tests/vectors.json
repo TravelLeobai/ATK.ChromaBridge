@@ -1,0 +1,629 @@
+{
+  "schema": 1,
+  "source": "native/crates/lamparray/src/{protocol,descriptor}.rs",
+  "lamp_counts": [
+    63,
+    126
+  ],
+  "multi_update_slots": 32,
+  "lamp_entry_bytes": 6,
+  "multi_update_report_bytes": 195,
+  "report_ids": {
+    "ATTRIBUTES": 1,
+    "ATTRIBUTES_REQUEST": 2,
+    "ATTRIBUTES_RESPONSE": 3,
+    "MULTI_UPDATE": 4,
+    "RANGE_UPDATE": 5,
+    "CONTROL": 6
+  },
+  "report_lengths": {
+    "attributes": 20,
+    "attributes_request": 3,
+    "attributes_response": 23,
+    "multi_update_full": 195,
+    "range_update": 10,
+    "control": 2
+  },
+  "descriptor": {
+    "pad_hex": "05590901a10185010902a10209031426ffff75109501b102090427ffffffff75209501b102090527ffffffff75209501b102090627ffffffff75209501b102090725ff75089501b102090827ffffffff75209501b10275089501b102c085020920a10209211426ffff75109501b102c085030922a10209211426ffff75109501b1020923170000008027ffffff7f75209501b1020924170000008027ffffff7f75209501b1020925170000008027ffffff7f75209501b10209261426ffff75109501b102092727ffffffff75209501b102092d26ffff75109501b102c085040950a1020955142501750195019102750795019103750895019103092126ffff751095209102095125ff750895209102095225ff750895209102095325ff750895209102095425ff750895209102c085050960a1020955142501750195019102750795019103096126ffff751095019102096226ffff751095019102095125ff750895019102095225ff750895019102095325ff750895019102095425ff750895019102c085060970a1020971142501750895019102c0c0",
+    "pad_len": 407,
+    "pad_sha256": "14e8541df83dafaf99bca0af6e5ccea687d2ff7cc47ac8fda1406d577b3b9bad",
+    "nopad_hex": "05590901a10185010902a10209031426ffff75109501b102090427ffffffff75209501b102090527ffffffff75209501b102090627ffffffff75209501b102090725ff75089501b102090827ffffffff75209501b102c085020920a10209211426ffff75109501b102c085030922a10209211426ffff75109501b1020923170000008027ffffff7f75209501b1020924170000008027ffffff7f75209501b1020925170000008027ffffff7f75209501b10209261426ffff75109501b102092727ffffffff75209501b102092d26ffff75109501b102c085040950a1020955142501750195019102750795019103750895019103092126ffff751095209102095125ff750895209102095225ff750895209102095325ff750895209102095425ff750895209102c085050960a1020955142501750195019102750795019103096126ffff751095019102096226ffff751095019102095125ff750895019102095225ff750895019102095325ff750895019102095425ff750895019102c085060970a1020971142501750895019102c0c0",
+    "nopad_len": 401,
+    "nopad_sha256": "2acdad54ba0335fa86eb9be14133ccdcbaa261e3bbd4d3877928eb474e1d08d0",
+    "multi_update_bits": 1552
+  },
+  "cases": [
+    {
+      "name": "multi_two_lamps_complete",
+      "lamp_count": 63,
+      "layout": "interleaved",
+      "report_hex": "0401020000ff0000ff05000080ffc8",
+      "report_len": 15,
+      "expect": {
+        "ok": true,
+        "kind": "multi",
+        "complete": true,
+        "lamps": [
+          [
+            0,
+            255,
+            0,
+            0,
+            255
+          ],
+          [
+            5,
+            0,
+            128,
+            255,
+            200
+          ]
+        ]
+      },
+      "note": "protocol.rs a_multi_update_round_trips"
+    },
+    {
+      "name": "multi_complete_flag_clear",
+      "lamp_count": 63,
+      "layout": "interleaved",
+      "report_hex": "0400010100010203ff",
+      "report_len": 9,
+      "expect": {
+        "ok": true,
+        "kind": "multi",
+        "complete": false,
+        "lamps": [
+          [
+            1,
+            1,
+            2,
+            3,
+            255
+          ]
+        ]
+      },
+      "note": "bit 0 of LampUpdateFlags only"
+    },
+    {
+      "name": "multi_full_32_slots",
+      "lamp_count": 63,
+      "layout": "interleaved",
+      "report_hex": "040120000000ff07ff010001fe07ff020002fd07ff030003fc07ff040004fb07ff050005fa07ff060006f907ff070007f807ff080008f707ff090009f607ff0a000af507ff0b000bf407ff0c000cf307ff0d000df207ff0e000ef107ff0f000ff007ff100010ef07ff110011ee07ff120012ed07ff130013ec07ff140014eb07ff150015ea07ff160016e907ff170017e807ff180018e707ff190019e607ff1a001ae507ff1b001be407ff1c001ce307ff1d001de207ff1e001ee107ff1f001fe007ff",
+      "report_len": 195,
+      "expect": {
+        "ok": true,
+        "kind": "multi",
+        "complete": true,
+        "lamps": [
+          [
+            0,
+            0,
+            255,
+            7,
+            255
+          ],
+          [
+            1,
+            1,
+            254,
+            7,
+            255
+          ],
+          [
+            2,
+            2,
+            253,
+            7,
+            255
+          ],
+          [
+            3,
+            3,
+            252,
+            7,
+            255
+          ],
+          [
+            4,
+            4,
+            251,
+            7,
+            255
+          ],
+          [
+            5,
+            5,
+            250,
+            7,
+            255
+          ],
+          [
+            6,
+            6,
+            249,
+            7,
+            255
+          ],
+          [
+            7,
+            7,
+            248,
+            7,
+            255
+          ],
+          [
+            8,
+            8,
+            247,
+            7,
+            255
+          ],
+          [
+            9,
+            9,
+            246,
+            7,
+            255
+          ],
+          [
+            10,
+            10,
+            245,
+            7,
+            255
+          ],
+          [
+            11,
+            11,
+            244,
+            7,
+            255
+          ],
+          [
+            12,
+            12,
+            243,
+            7,
+            255
+          ],
+          [
+            13,
+            13,
+            242,
+            7,
+            255
+          ],
+          [
+            14,
+            14,
+            241,
+            7,
+            255
+          ],
+          [
+            15,
+            15,
+            240,
+            7,
+            255
+          ],
+          [
+            16,
+            16,
+            239,
+            7,
+            255
+          ],
+          [
+            17,
+            17,
+            238,
+            7,
+            255
+          ],
+          [
+            18,
+            18,
+            237,
+            7,
+            255
+          ],
+          [
+            19,
+            19,
+            236,
+            7,
+            255
+          ],
+          [
+            20,
+            20,
+            235,
+            7,
+            255
+          ],
+          [
+            21,
+            21,
+            234,
+            7,
+            255
+          ],
+          [
+            22,
+            22,
+            233,
+            7,
+            255
+          ],
+          [
+            23,
+            23,
+            232,
+            7,
+            255
+          ],
+          [
+            24,
+            24,
+            231,
+            7,
+            255
+          ],
+          [
+            25,
+            25,
+            230,
+            7,
+            255
+          ],
+          [
+            26,
+            26,
+            229,
+            7,
+            255
+          ],
+          [
+            27,
+            27,
+            228,
+            7,
+            255
+          ],
+          [
+            28,
+            28,
+            227,
+            7,
+            255
+          ],
+          [
+            29,
+            29,
+            226,
+            7,
+            255
+          ],
+          [
+            30,
+            30,
+            225,
+            7,
+            255
+          ],
+          [
+            31,
+            31,
+            224,
+            7,
+            255
+          ]
+        ]
+      },
+      "note": "the widest report the encoder can build (195 bytes)"
+    },
+    {
+      "name": "multi_zero_lamps_complete",
+      "lamp_count": 63,
+      "layout": "interleaved",
+      "report_hex": "040100",
+      "report_len": 3,
+      "expect": {
+        "ok": true,
+        "kind": "multi",
+        "complete": true,
+        "lamps": []
+      },
+      "note": "a host re-applying the frame; legal, changes nothing"
+    },
+    {
+      "name": "multi_truncated_tail",
+      "lamp_count": 63,
+      "layout": "interleaved",
+      "report_hex": "0401020000010203ff010004",
+      "report_len": 12,
+      "expect": {
+        "ok": false,
+        "error": "Truncated",
+        "needed": 15,
+        "got": 12
+      },
+      "note": "declares 2 lamps, carries 1.5 -- needed 15, got 12"
+    },
+    {
+      "name": "multi_count_above_slots",
+      "lamp_count": 63,
+      "layout": "interleaved",
+      "report_hex": "040121000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "report_len": 201,
+      "expect": {
+        "ok": false,
+        "error": "TooManyLamps",
+        "count": 33,
+        "slots": 32
+      },
+      "note": "count byte itself is out of contract"
+    },
+    {
+      "name": "multi_lamp_id_out_of_range",
+      "lamp_count": 63,
+      "layout": "interleaved",
+      "report_hex": "040101c800010203ff",
+      "report_len": 9,
+      "expect": {
+        "ok": false,
+        "error": "LampOutOfRange",
+        "lamp": 200,
+        "count": 63
+      },
+      "note": "200 on a 63-lamp device"
+    },
+    {
+      "name": "multi_lamp_id_at_count_boundary",
+      "lamp_count": 63,
+      "layout": "interleaved",
+      "report_hex": "0401013f00010203ff",
+      "report_len": 9,
+      "expect": {
+        "ok": false,
+        "error": "LampOutOfRange",
+        "lamp": 63,
+        "count": 63
+      },
+      "note": "id == lamp_count is out of range, not the last lamp"
+    },
+    {
+      "name": "multi_two_byte_header_only",
+      "lamp_count": 63,
+      "layout": "interleaved",
+      "report_hex": "0400",
+      "report_len": 2,
+      "expect": {
+        "ok": false,
+        "error": "Truncated",
+        "needed": 3,
+        "got": 2
+      },
+      "note": "shorter than the flags+count header"
+    },
+    {
+      "name": "range_three_lamps",
+      "lamp_count": 63,
+      "layout": "interleaved",
+      "report_hex": "0501020004000a141e",
+      "report_len": 9,
+      "expect": {
+        "ok": true,
+        "kind": "range",
+        "complete": true,
+        "lamps": [
+          [
+            2,
+            10,
+            20,
+            30,
+            255
+          ],
+          [
+            3,
+            10,
+            20,
+            30,
+            255
+          ],
+          [
+            4,
+            10,
+            20,
+            30,
+            255
+          ]
+        ]
+      },
+      "note": "protocol.rs a_range_update_expands_to_every_lamp_in_the_range"
+    },
+    {
+      "name": "range_with_intensity_byte",
+      "lamp_count": 63,
+      "layout": "interleaved",
+      "report_hex": "0501020004000a141e7f",
+      "report_len": 10,
+      "expect": {
+        "ok": true,
+        "kind": "range",
+        "complete": true,
+        "lamps": [
+          [
+            2,
+            10,
+            20,
+            30,
+            127
+          ],
+          [
+            3,
+            10,
+            20,
+            30,
+            127
+          ],
+          [
+            4,
+            10,
+            20,
+            30,
+            127
+          ]
+        ]
+      },
+      "note": "the byte the descriptor declares as IntensityUpdateChannel"
+    },
+    {
+      "name": "range_inverted",
+      "lamp_count": 63,
+      "layout": "interleaved",
+      "report_hex": "050005000200010203",
+      "report_len": 9,
+      "expect": {
+        "ok": false,
+        "error": "BadRange",
+        "start": 5,
+        "end": 2,
+        "count": 63
+      },
+      "note": "5..=2 is backwards"
+    },
+    {
+      "name": "range_end_at_count",
+      "lamp_count": 63,
+      "layout": "interleaved",
+      "report_hex": "05013c003f00010203",
+      "report_len": 9,
+      "expect": {
+        "ok": false,
+        "error": "BadRange",
+        "start": 60,
+        "end": 63,
+        "count": 63
+      },
+      "note": "end == lamp_count is one past the last lamp"
+    },
+    {
+      "name": "range_truncated",
+      "lamp_count": 63,
+      "layout": "interleaved",
+      "report_hex": "05010000020001",
+      "report_len": 7,
+      "expect": {
+        "ok": false,
+        "error": "Truncated",
+        "needed": 9,
+        "got": 7
+      },
+      "note": "no room for the blue channel"
+    },
+    {
+      "name": "unknown_report_id",
+      "lamp_count": 63,
+      "layout": "interleaved",
+      "report_hex": "990000",
+      "report_len": 3,
+      "expect": {
+        "ok": false,
+        "error": "UnknownReport",
+        "register": 153
+      },
+      "note": "neither multi nor range"
+    },
+    {
+      "name": "empty_report",
+      "lamp_count": 63,
+      "layout": "interleaved",
+      "report_hex": "",
+      "report_len": 0,
+      "expect": {
+        "ok": false,
+        "error": "Empty"
+      },
+      "note": "must be an error, not a read of report[0]"
+    },
+    {
+      "name": "multi_grouped_layout",
+      "lamp_count": 63,
+      "layout": "grouped",
+      "report_hex": "04010200000100ff0000ff0000ff80",
+      "report_len": 15,
+      "expect": {
+        "ok": true,
+        "kind": "multi",
+        "complete": true,
+        "lamps": [
+          [
+            0,
+            255,
+            0,
+            0,
+            255
+          ],
+          [
+            1,
+            0,
+            255,
+            0,
+            128
+          ]
+        ]
+      },
+      "note": "the same lamps written in the descriptor's parallel-array order"
+    },
+    {
+      "name": "control_autonomous_on",
+      "kind": "control",
+      "report_hex": "0601",
+      "report_len": 2,
+      "expect": {
+        "ok": true,
+        "autonomous": true
+      },
+      "note": "report id 6, one byte of state"
+    },
+    {
+      "name": "control_autonomous_off",
+      "kind": "control",
+      "report_hex": "0600",
+      "report_len": 2,
+      "expect": {
+        "ok": true,
+        "autonomous": false
+      },
+      "note": "flags byte 0"
+    },
+    {
+      "name": "control_truncated",
+      "kind": "control",
+      "report_hex": "06",
+      "report_len": 1,
+      "expect": {
+        "ok": false,
+        "error": "Truncated",
+        "needed": 2,
+        "got": 1
+      },
+      "note": "report id alone is not a control report"
+    },
+    {
+      "name": "control_wrong_id",
+      "kind": "control",
+      "report_hex": "0701",
+      "report_len": 2,
+      "expect": {
+        "ok": false,
+        "error": "UnknownReport",
+        "register": 7
+      },
+      "note": "0x07 is not one of the six report ids, so a control decode must reject it"
+    }
+  ]
+}

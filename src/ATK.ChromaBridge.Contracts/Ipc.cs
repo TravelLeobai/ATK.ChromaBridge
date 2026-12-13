@@ -43,6 +43,29 @@ public static class Ipc
         public const string Ok = "ok";
         public const string Error = "error";
         public const string Devices = "devices";
+
+        /// <summary>Chroma / LampArray / virtual-driver facts. Read-only.</summary>
+        public const string ChromaAccess = "chroma-access";
+
+        /// <summary>Advertise or withdraw the virtual LampArray device.</summary>
+        public const string SetVirtualDevice = "set-virtual-device";
+
+        /// <summary>Choose which LampArray shape is advertised.</summary>
+        public const string SetTopology = "set-topology";
+    }
+
+    /// <summary>
+    /// The two LampArray shapes, named exactly as the host's
+    /// <c>TopologyKind</c> serialises them (<c>Keyboard63</c> → "keyboard63").
+    /// </summary>
+    /// <remarks>
+    /// The UI normalises on the way in — dashes and case are ignored — so a
+    /// host that spells these "keyboard-63" still round-trips.
+    /// </remarks>
+    public static class Topologies
+    {
+        public const string Keyboard63 = "keyboard63";
+        public const string DualLed126 = "dual-led126";
     }
 }
 
@@ -67,6 +90,7 @@ public sealed record HelloCommand([property: JsonPropertyName("op")] string Op)
     public static readonly HelloCommand Diagnostics = new(Ipc.Ops.Diagnostics);
     public static readonly HelloCommand LogPath = new(Ipc.Ops.LogPath);
     public static readonly HelloCommand Shutdown = new(Ipc.Ops.Shutdown);
+    public static readonly HelloCommand ChromaAccess = new(Ipc.Ops.ChromaAccess);
 }
 
 public sealed record ApplySettingsRequest(
@@ -326,4 +350,120 @@ public sealed record DeviceEntry(
             ? $"{Name} — simulated, no USB traffic"
             : $"{Name} — {VendorId:x4}:{ProductId:x4} {ProductString ?? "?"}" +
               (MatchedByHint ? " (matched by product string)" : string.Empty);
+}
+
+// ---------------------------------------------------------------------------
+// Chroma access
+// ---------------------------------------------------------------------------
+//
+// A separate request rather than more fields on `BridgeStatus`, for two
+// reasons. The host answers `status` every 600 ms and every field there is on
+// the lighting path; these facts come from services, the registry, device
+// enumeration and a signature check, which cost far more than a frame and
+// cannot change at frame rate. And a host that predates this op can still
+// answer `status` and fail this one, which lets the UI say "unknown — the host
+// did not report it" instead of inventing a value.
+//
+// Every field is nullable on purpose: a host under construction may send
+// nothing, an error, a partial object, or a complete one. The UI maps null to
+// "not reported". It never maps null to false, because "no LampArray found"
+// and "nobody looked" are different statements and the difference is the whole
+// point of the page that shows them.
+//
+// Request:  { "op": "chroma-access" }
+// Response: { "op": "chroma-access", "supported": true, "access": { ... } }
+//           { "op": "error", "message": "..." }   ← an older host
+
+/// <summary>Razer's Chroma stack: installed is not the same fact as running.</summary>
+public sealed record ChromaServiceStatus(
+    [property: JsonPropertyName("running")] bool? Running,
+    [property: JsonPropertyName("state")] string? State,
+    [property: JsonPropertyName("sdk_installed")] bool? SdkInstalled,
+    [property: JsonPropertyName("service_name")] string? ServiceName,
+    [property: JsonPropertyName("sdk_path")] string? SdkPath,
+    [property: JsonPropertyName("detail")] string? Detail);
+
+/// <summary>LampArray devices Windows already knows about on this machine.</summary>
+public sealed record LampArrayStatus(
+    [property: JsonPropertyName("present")] bool? Present,
+    [property: JsonPropertyName("count")] int? Count,
+    [property: JsonPropertyName("devices")] IReadOnlyList<string>? Devices,
+    [property: JsonPropertyName("detail")] string? Detail);
+
+/// <summary>The LampArray this bridge would advertise, and whether it may.</summary>
+public sealed record VirtualLampArrayStatus(
+    [property: JsonPropertyName("enabled")] bool? Enabled,
+    [property: JsonPropertyName("topology")] string? Topology,
+    [property: JsonPropertyName("advertised")] bool? Advertised,
+    [property: JsonPropertyName("ready")] bool? Ready,
+    [property: JsonPropertyName("blocked_reason")] string? BlockedReason,
+    [property: JsonPropertyName("detail")] string? Detail);
+
+/// <summary>
+/// The virtual HID driver: not installed, installed, or installed and loaded.
+/// </summary>
+public sealed record VirtualDriverStatus(
+    [property: JsonPropertyName("state")] string? State,
+    [property: JsonPropertyName("installed")] bool? Installed,
+    [property: JsonPropertyName("loaded")] bool? Loaded,
+    [property: JsonPropertyName("signed")] bool? Signed,
+    [property: JsonPropertyName("signature")] string? Signature,
+    [property: JsonPropertyName("version")] string? Version,
+    [property: JsonPropertyName("path")] string? Path,
+    [property: JsonPropertyName("detail")] string? Detail);
+
+/// <summary>
+/// Whether Chroma Studio has actually enumerated this bridge.
+/// </summary>
+/// <remarks>
+/// Three states, and the default is the first: "unverified" means nobody has
+/// looked, "pending" means the bridge is advertised and a human is about to
+/// check, "confirmed" means a human saw it appear. Nothing flips this to
+/// confirmed on its own.
+/// </remarks>
+public sealed record StudioLinkStatus(
+    [property: JsonPropertyName("state")] string? State,
+    [property: JsonPropertyName("evidence")] string? Evidence,
+    [property: JsonPropertyName("detail")] string? Detail,
+    [property: JsonPropertyName("last_checked_unix_ms")] ulong? LastCheckedUnixMs);
+
+/// <summary>One line of the native-link verification list.</summary>
+/// <remarks>
+/// <see cref="Evidence"/> is "auto" or "user": who is making the claim. A check
+/// the bridge can perform itself is auto; anything a human asserted is user and
+/// carries that label in the UI.
+/// </remarks>
+public sealed record VerificationItem(
+    [property: JsonPropertyName("id")] string? Id,
+    [property: JsonPropertyName("label")] string? Label,
+    [property: JsonPropertyName("state")] string? State,
+    [property: JsonPropertyName("evidence")] string? Evidence,
+    [property: JsonPropertyName("detail")] string? Detail);
+
+public sealed record ChromaAccessStatus(
+    [property: JsonPropertyName("razer_service")] ChromaServiceStatus? RazerService,
+    [property: JsonPropertyName("lamparray")] LampArrayStatus? LampArray,
+    [property: JsonPropertyName("virtual_device")] VirtualLampArrayStatus? VirtualDevice,
+    [property: JsonPropertyName("driver")] VirtualDriverStatus? Driver,
+    [property: JsonPropertyName("studio")] StudioLinkStatus? Studio,
+    [property: JsonPropertyName("verification")] IReadOnlyList<VerificationItem>? Verification,
+    [property: JsonPropertyName("topologies")] IReadOnlyList<string>? Topologies);
+
+public sealed record ChromaAccessResponse(
+    [property: JsonPropertyName("supported")] bool? Supported,
+    [property: JsonPropertyName("unavailable")] string? Unavailable,
+    [property: JsonPropertyName("access")] ChromaAccessStatus? Access);
+
+public sealed record SetVirtualDeviceRequest(
+    [property: JsonPropertyName("op")] string Op,
+    [property: JsonPropertyName("enabled")] bool Enabled)
+{
+    public SetVirtualDeviceRequest(bool enabled) : this(Ipc.Ops.SetVirtualDevice, enabled) { }
+}
+
+public sealed record SetTopologyRequest(
+    [property: JsonPropertyName("op")] string Op,
+    [property: JsonPropertyName("topology")] string Topology)
+{
+    public SetTopologyRequest(string topology) : this(Ipc.Ops.SetTopology, topology) { }
 }

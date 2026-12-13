@@ -198,6 +198,54 @@ public sealed class BridgeClient : IAsyncDisposable
             : null;
     }
 
+    /// <summary>
+    /// Chroma / LampArray / driver facts, or <c>null</c> when this host does not
+    /// report them.
+    /// </summary>
+    /// <remarks>
+    /// A host that predates the op answers with an error, and one that has the op
+    /// but cannot answer may omit fields; both end up as <c>null</c> here rather
+    /// than as a made-up value, and the UI renders "unknown — not reported".
+    /// </remarks>
+    public async Task<ChromaAccessResponse?> ChromaAccessAsync(CancellationToken token = default)
+    {
+        var response = await SendAsync<JsonElement?>(
+            HelloCommand.ChromaAccess,
+            JsonOptions.Envelope,
+            token).ConfigureAwait(false);
+
+        if (response is not { } element)
+        {
+            return null;
+        }
+
+        if (element.TryGetProperty("op", out var op) &&
+            string.Equals(op.GetString(), Ipc.Ops.Error, StringComparison.Ordinal))
+        {
+            LastError = element.TryGetProperty("message", out var message)
+                ? message.GetString()
+                : "the host refused the Chroma access request";
+            return null;
+        }
+
+        var parsed = JsonSerializer.Deserialize<ChromaAccessResponse>(
+            element.GetRawText(),
+            JsonOptions.Status);
+
+        if (parsed is null)
+        {
+            LastError = "the host sent a Chroma access reply this app cannot read";
+        }
+
+        return parsed;
+    }
+
+    public Task<string?> SetVirtualDeviceAsync(bool enabled, CancellationToken token = default) =>
+        SendCommandAsync<SetVirtualDeviceRequest>(new SetVirtualDeviceRequest(enabled), token);
+
+    public Task<string?> SetTopologyAsync(string topology, CancellationToken token = default) =>
+        SendCommandAsync<SetTopologyRequest>(new SetTopologyRequest(topology), token);
+
     public async Task ShutdownAsync(CancellationToken token = default)
     {
         try
@@ -211,7 +259,18 @@ public sealed class BridgeClient : IAsyncDisposable
         Disconnect();
     }
 
+    /// <summary>
+    /// Send a command object and report the host's error text, if any.
+    /// </summary>
+    /// <remarks>
+    /// <c>where T : class</c> is load-bearing, not decoration: it is what makes
+    /// "the request" a non-null reference type, so serialising it cannot be a
+    /// null dereference and the compiler no longer has to guess. Without the
+    /// constraint an unconstrained <c>T</c> admits a nullable value type and
+    /// every call site inherits that doubt.
+    /// </remarks>
     private async Task<string?> SendCommandAsync<T>(T request, CancellationToken token)
+        where T : class
     {
         var response = await SendAsync<JsonElement?>(request, JsonOptions.Envelope, token).ConfigureAwait(false);
         if (response is not { } element)
@@ -269,7 +328,10 @@ public sealed class BridgeClient : IAsyncDisposable
             if (typeof(T) == typeof(JsonElement?))
             {
                 using var document = JsonDocument.Parse(payload);
-                return (T)(object?)document.RootElement.Clone();
+                // Clone() returns a JsonElement — a struct that is never null —
+                // so boxing it as `object` (not `object?`) states the fact the
+                // caller relies on: a parsed envelope is always a value.
+                return (T)(object)document.RootElement.Clone();
             }
 
             return JsonSerializer.Deserialize<T>(payload, options);

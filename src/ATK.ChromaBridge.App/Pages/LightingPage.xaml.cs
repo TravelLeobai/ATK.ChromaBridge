@@ -51,6 +51,25 @@ public sealed partial class LightingPage : Page
         {
             _loading = false;
         }
+
+        // Loading pushed values into the controls, which raises their change
+        // events. Nothing the user did, so nothing is unsaved.
+        SetDirty(false);
+    }
+
+    /// <summary>
+    /// Show whether the panel is ahead of the host.
+    /// </summary>
+    /// <remarks>
+    /// The page writes nothing until Apply, so a changed slider that nobody
+    /// applied is a real state the user has to be able to see.
+    /// </remarks>
+    private void SetDirty(bool dirty)
+    {
+        DirtyText.Text = dirty
+            ? "有未应用的改动 / Unsaved changes — 点 Apply 才会写入后台"
+            : string.Empty;
+        DirtyText.Visibility = dirty ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void UpdateReadouts()
@@ -81,17 +100,63 @@ public sealed partial class LightingPage : Page
             : string.Empty;
     }
 
-    private void Source_Changed(object sender, SelectionChangedEventArgs e) => UpdateReadouts();
+    // Every handler below starts with the same guard: while ReloadAsync is
+    // pushing host values into the controls, the change events it causes are
+    // not user edits. Without the guard the panel would announce "unsaved
+    // changes" the moment it opened.
+    private void Source_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading)
+        {
+            return;
+        }
+        UpdateReadouts();
+        SetDirty(true);
+    }
 
-    private void Fps_Changed(object sender, SelectionChangedEventArgs e) { }
+    private void Fps_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_loading)
+        {
+            SetDirty(true);
+        }
+    }
 
-    private void DualLed_Changed(object sender, SelectionChangedEventArgs e) { }
+    private void DualLed_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_loading)
+        {
+            SetDirty(true);
+        }
+    }
 
-    private void Budget_Changed(object sender, RangeBaseValueChangedEventArgs e) => UpdateReadouts();
+    private void Budget_Changed(object sender, RangeBaseValueChangedEventArgs e)
+    {
+        if (_loading)
+        {
+            return;
+        }
+        UpdateReadouts();
+        SetDirty(true);
+    }
 
-    private void Colour_Changed(object sender, RangeBaseValueChangedEventArgs e) => UpdateReadouts();
+    private void Colour_Changed(object sender, RangeBaseValueChangedEventArgs e)
+    {
+        if (_loading)
+        {
+            return;
+        }
+        UpdateReadouts();
+        SetDirty(true);
+    }
 
-    private void Enable_Toggled(object sender, RoutedEventArgs e) { }
+    private void Enable_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (!_loading)
+        {
+            SetDirty(true);
+        }
+    }
 
     private async void Apply_Click(object sender, RoutedEventArgs e)
     {
@@ -114,6 +179,7 @@ public sealed partial class LightingPage : Page
         string? error = await Service.ApplySettingsAsync(SettingsDocument.ToJson(_document));
         if (error is null)
         {
+            SetDirty(false);
             Show("设置已应用。", InfoBarSeverity.Success);
         }
         else

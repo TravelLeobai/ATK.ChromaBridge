@@ -38,6 +38,11 @@ pub struct MockConfig {
     pub protocol_version: u16,
     /// LED colours the simulated board currently holds.
     pub led_count: usize,
+    /// Output report size the simulated endpoint declares.
+    ///
+    /// The batch colour path refuses to send a 384-byte frame to a 32-byte
+    /// endpoint, so a test can exercise both sides of that check.
+    pub output_report_len: u16,
 }
 
 impl Default for MockConfig {
@@ -53,6 +58,9 @@ impl Default for MockConfig {
             firmware: (2, 0x10),
             protocol_version: 9,
             led_count: 126,
+            // The vendor driver sends 384-byte colour reports; the simulator
+            // declares the same so the streaming path is reachable by default.
+            output_report_len: 384,
         }
     }
 }
@@ -96,6 +104,10 @@ pub struct MockTransport {
     state: Arc<Mutex<MockState>>,
     written: AtomicU64,
     read: AtomicU64,
+    /// The last raw output reports, so a test can assert the exact bytes that
+    /// reached the "device" rather than trusting a colour array that was never
+    /// encoded.
+    last_reports: Arc<Mutex<std::collections::VecDeque<Vec<u8>>>>,
     /// Injected faults, so tests and the UI can drive them on purpose.
     forced_disconnects: AtomicU64,
 }
@@ -113,6 +125,7 @@ impl MockTransport {
             brightness: 6,
             colorful: false,
         };
+        let last_reports = Arc::new(Mutex::new(std::collections::VecDeque::with_capacity(8)));
         let state = MockState {
             leds: vec![[0u8, 0, 0]; config.led_count],
             light_config,
@@ -149,6 +162,7 @@ impl MockTransport {
             state: Arc::new(Mutex::new(state)),
             written: AtomicU64::new(0),
             read: AtomicU64::new(0),
+            last_reports,
             forced_disconnects: AtomicU64::new(0),
         }
     }
@@ -347,7 +361,72 @@ impl MockTransport {
     }
 }
 
+impl MockTransport {
+    /// The raw output reports the simulator received, newest last.
+    pub fn recorded_reports(&self) -> Vec<Vec<u8>> {
+        self.last_reports.lock().iter().cloned().collect()
+    }
+
+    fn record(&self, frame: &[u8]) {
+        let mut reports = self.last_reports.lock();
+        if reports.len() == 8 {
+            reports.pop_front();
+        }
+        reports.push_back(frame.to_vec());
+    }
+}
+
 impl Transport for MockTransport {
+    fn output_report_len(&self) -> u16 {
+        self.config.output_report_len
+    }
+
+    fn last_written_report(&self) -> Option<Vec<u8>> {
+        self.last_reports.lock().back().cloned()
+    }
+
+    fn write_report(&mut self, frame: &[u8]) -> Result<(), TransportError> {
+        if frame.len() > self.config.output_report_len as usize {
+            return Err(TransportError::Protocol(format!(
+                "{} bytes do not fit a {}-byte output report",
+                frame.len(),
+                self.config.output_report_len
+            )));
+        }
+        let mut state = self.state.lock();
+        if !state.connected {
+            return Err(TransportError::Disconnected(
+                "the simulated board was unplugged".into(),
+            ));
+        }
+        if self.bandlimited(&mut state) {
+            drop(state);
+            return Err(TransportError::Timeout {
+                command: 0x20,
+                timeout_ms: 0,
+            });
+        }
+        self.written.fetch_add(1, Ordering::Relaxed);
+        drop(state);
+
+        // A batch colour report carries colours inline; apply them so the
+        // simulated board reflects what was sent.
+        if frame.first() == Some(&0x20) && frame.len() >= 5 {
+            let count = frame[4] as usize;
+            let mut state = self.state.lock();
+            for index in 0..count {
+                let base = 5 + index * 3;
+                if base + 2 >= frame.len() || index >= state.leds.len() {
+                    break;
+                }
+                state.leds[index] = [frame[base], frame[base + 1], frame[base + 2]];
+            }
+        }
+
+        self.record(frame);
+        Ok(())
+    }
+
     fn exchange(
         &mut self,
         frame: &[u8],

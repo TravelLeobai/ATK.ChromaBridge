@@ -409,6 +409,33 @@ impl AtkSession {
     // -----------------------------------------------------------------------
 
     /// Write one LED. This is the only per-LED primitive the protocol has.
+    /// The last raw output report, when the transport keeps one.
+    pub fn last_written_report(&self) -> Option<Vec<u8>> {
+        self.transport.last_written_report()
+    }
+
+    /// Endpoint output report size, as the transport sees it.
+    pub fn output_report_len(&self) -> u16 {
+        self.transport.output_report_len()
+    }
+
+    /// Send one batch colour report () with no reply expected.
+    ///
+    /// Rejects a frame the endpoint cannot carry *before* the write, so a bad
+    /// configuration shows up as a clear error instead of a HID write failure on
+    /// every frame.
+    pub fn write_color_report(&mut self, report: &[u8]) -> Result<(), TransportError> {
+        let limit = self.transport.output_report_len() as usize;
+        if report.len() > limit {
+            return Err(TransportError::Protocol(format!(
+                "a {}-byte colour report does not fit the {}-byte endpoint",
+                report.len(),
+                limit
+            )));
+        }
+        self.transport.write_report(report)
+    }
+
     pub fn write_led(&mut self, key: u8, color: proto::Rgb) -> Result<(), TransportError> {
         self.write(&proto::build_set_key_light(key, color).map_err(protocol_error)?)
     }

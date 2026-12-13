@@ -35,6 +35,33 @@ pub trait Transport: Send {
     fn reports_read(&self) -> u64 {
         0
     }
+
+    /// How many bytes one output report may carry.
+    ///
+    /// The batch colour path needs this: a 384-byte frame is one report only if
+    /// the endpoint declares at least that. Sending it to a 32-byte endpoint is
+    /// rejected by the HID stack, so the size has to be knowable before the
+    /// write, not discovered from the failure.
+    fn output_report_len(&self) -> u16 {
+        ATK_FRAME_LENGTH as u16
+    }
+
+    /// The last raw output report this transport wrote, for diagnostics and
+    /// tests.  when the transport does not keep them.
+    fn last_written_report(&self) -> Option<Vec<u8>> {
+        None
+    }
+
+    /// Write one output report that expects no protocol reply.
+    ///
+    /// Separate from [] because the batch colour command is
+    /// write-only: waiting for a reply would halve the achievable frame rate for
+    /// no information.
+    fn write_report(&mut self, _frame: &[u8]) -> Result<(), TransportError> {
+        Err(TransportError::Protocol(
+            "this transport cannot write a raw output report".into(),
+        ))
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -83,6 +110,17 @@ mod real {
     }
 
     impl Transport for RealTransport {
+        fn output_report_len(&self) -> u16 {
+            self.device.output_report_len()
+        }
+
+        fn write_report(&mut self, frame: &[u8]) -> Result<(), TransportError> {
+            // A colour report is fire-and-forget; a generous timeout only covers
+            // the kernel queueing it, not the device acknowledging it.
+            self.device
+                .write_report(frame, Duration::from_millis(250))
+        }
+
         fn exchange(
             &mut self,
             frame: &[u8],

@@ -27,6 +27,15 @@ public sealed partial class BridgeService : ObservableObject
     private bool _starting;
     private Process? _spawnedHost;
 
+    // Rate measurement. The host reports counters, not rates, so a rate is a
+    // difference between two polls divided by the wall time between them. No
+    // difference yet means "—", never a guess.
+    private long _rateTimestamp;
+    private ulong? _previousSamples;
+    private ulong? _previousFramesWritten;
+
+    private int _chromaTicks;
+
     public event EventHandler<Preview>? PreviewChanged;
 
     public BridgeClient Client => _client;
@@ -77,9 +86,6 @@ public sealed partial class BridgeService : ObservableObject
 
     [ObservableProperty]
     private string _sourceAvailability = "—";
-
-    [ObservableProperty]
-    private string _chromaSummary = "Checking…";
 
     [ObservableProperty]
     private string _fps = "0.0";
@@ -135,6 +141,139 @@ public sealed partial class BridgeService : ObservableObject
     [ObservableProperty]
     private bool _autostart;
 
+    // ---- honest status ---------------------------------------------------
+    //
+    // Every one of these starts at "unknown" and only leaves it when the host
+    // said so. That is deliberate: the previous build had a `ChromaSummary`
+    // that read "Checking…" forever, which looks like a status and is not one.
+
+    /// <summary>What to show when the host has not reported a fact.</summary>
+    public const string Unknown = "未知（后台未上报）";
+
+    public const string ToneOk = "ok";
+    public const string ToneWarn = "warn";
+    public const string ToneBad = "bad";
+    public const string ToneUnknown = "unknown";
+    public const string ToneInfo = "info";
+
+    [ObservableProperty]
+    private string _razerServiceValue = Unknown;
+
+    [ObservableProperty]
+    private string _razerServiceDetail = "后台未上报 / not reported by the host";
+
+    [ObservableProperty]
+    private string _razerServiceTone = ToneUnknown;
+
+    [ObservableProperty]
+    private string _lampArrayValue = Unknown;
+
+    [ObservableProperty]
+    private string _lampArrayDetail = "后台未上报 / not reported by the host";
+
+    [ObservableProperty]
+    private string _lampArrayTone = ToneUnknown;
+
+    [ObservableProperty]
+    private string _driverValue = Unknown;
+
+    [ObservableProperty]
+    private string _driverDetail = "后台未上报 / not reported by the host";
+
+    [ObservableProperty]
+    private string _driverTone = ToneUnknown;
+
+    /// <summary>
+    /// Chroma Studio's view of this bridge. Unverified until a human says
+    /// otherwise; nothing in this app can promote it on its own.
+    /// </summary>
+    [ObservableProperty]
+    private string _studioValue = "未验证 / Unverified";
+
+    [ObservableProperty]
+    private string _studioDetail = "后台未上报 / not reported — 默认按未验证处理";
+
+    [ObservableProperty]
+    private string _studioTone = ToneUnknown;
+
+    [ObservableProperty]
+    private string _deviceRealityValue = Unknown;
+
+    [ObservableProperty]
+    private string _deviceRealityDetail = "后台未连接 / the host is not connected";
+
+    [ObservableProperty]
+    private string _deviceRealityTone = ToneUnknown;
+
+    [ObservableProperty]
+    private string _controlValue = Unknown;
+
+    [ObservableProperty]
+    private string _controlDetail = "后台未连接 / the host is not connected";
+
+    [ObservableProperty]
+    private string _controlTone = ToneUnknown;
+
+    [ObservableProperty]
+    private string _inputFps = "—";
+
+    [ObservableProperty]
+    private string _outputFps = "—";
+
+    [ObservableProperty]
+    private string _bridgeLatency = "—";
+
+    [ObservableProperty]
+    private string _ratesNote = "等待后台上报计数器…";
+
+    [ObservableProperty]
+    private bool _hostNoticeOpen;
+
+    [ObservableProperty]
+    private string _hostNotice = string.Empty;
+
+    // ---- Chroma access page ----------------------------------------------
+
+    [ObservableProperty]
+    private bool _virtualDeviceOn;
+
+    [ObservableProperty]
+    private bool _virtualToggleEnabled;
+
+    [ObservableProperty]
+    private string _virtualBlockedReason = "状态未就绪：后台未上报虚拟设备状态";
+
+    [ObservableProperty]
+    private string _virtualDeviceDetail = Unknown;
+
+    [ObservableProperty]
+    private string _topologyValue = Unknown;
+
+    /// <summary>The topology the host reports, as a wire id, for the selector.</summary>
+    [ObservableProperty]
+    private string _topologyTag = string.Empty;
+
+    [ObservableProperty]
+    private string _driverSignatureValue = Unknown;
+
+    [ObservableProperty]
+    private string _driverVersionValue = Unknown;
+
+    [ObservableProperty]
+    private string _driverPathValue = Unknown;
+
+    [ObservableProperty]
+    private string _studioEvidenceValue = "—";
+
+    [ObservableProperty]
+    private string _accessNotice = string.Empty;
+
+    /// <summary>The verification list, newest report wins.</summary>
+    public ObservableCollection<NativeCheckRow> NativeChecks { get; } = new();
+
+    /// <summary>Whether the last Chroma access poll produced anything at all.</summary>
+    public bool ChromaAccessReported { get; private set; }
+
     /// <summary>
     /// The host log ring, newest last.
     /// </summary>
@@ -181,10 +320,13 @@ public sealed partial class BridgeService : ObservableObject
                 Append($"connected to host {HostVersion}");
                 StartTimers();
                 await RefreshStatusAsync();
+                await RefreshChromaAccessAsync();
                 AppLog.Write("startup: pollers running");
             }
             else
             {
+                UpdateHostNotice();
+                ApplyChromaAccess(null, "后台未连接 / the host is not connected");
                 Append(_client.LastError ?? "the host is not running");
             }
         }
@@ -289,12 +431,14 @@ public sealed partial class BridgeService : ObservableObject
             {
                 ConnectionText = _client.LastError ?? "the host stopped answering";
                 HostReachable = _client.IsConnected;
+                UpdateHostNotice();
                 AppLog.Write($"status poll failed: {_client.LastError}");
                 return;
             }
 
             var status = response.Status;
             HostReachable = true;
+            UpdateHostNotice();
             DeviceName = status.DeviceName;
             DeviceModel = status.DeviceModel;
             SimulatedDevice = status.Simulated;
@@ -343,13 +487,181 @@ public sealed partial class BridgeService : ObservableObject
             LastError = status.LastError ?? string.Empty;
             Autostart = status.Autostart;
 
+            UpdateDeviceReality(status);
+            UpdateControlOwnership(status);
+            UpdateRates(status, source, status.Scheduler);
+
             using var process = Process.GetCurrentProcess();
             MemoryMb = (process.WorkingSet64 / (1024.0 * 1024.0)).ToString("0.0", CultureInfo.CurrentCulture) + " MB";
+
+            // Chroma access is the expensive one (services, registry, device
+            // enumeration, a signature check). Five status ticks — about three
+            // seconds — is often enough for facts that change when a service
+            // restarts, not when a frame lands.
+            if (++_chromaTicks >= 5)
+            {
+                _chromaTicks = 0;
+                await RefreshChromaAccessAsync();
+            }
         }
         finally
         {
             _busy = false;
         }
+    }
+
+    /// <summary>
+    /// Say plainly that nothing below the line was measured.
+    /// </summary>
+    private void UpdateHostNotice()
+    {
+        if (HostReachable)
+        {
+            HostNoticeOpen = false;
+            HostNotice = string.Empty;
+            return;
+        }
+
+        HostNoticeOpen = true;
+        HostNotice =
+            "后台未连接 / the bridge host is not running — 以下每一项都显示为「未知（后台未上报）」，" +
+            "不会用默认值、示例值或上一次的结果填充。";
+    }
+
+    /// <summary>Input rate, output rate and software latency, or a dash.</summary>
+    private void UpdateRates(BridgeStatus status, SourceStatus? source, SchedulerStats? scheduler)
+    {
+        long now = Stopwatch.GetTimestamp();
+
+        if (_rateTimestamp == 0)
+        {
+            _rateTimestamp = now;
+        }
+        else
+        {
+            double seconds = (now - _rateTimestamp) / (double)Stopwatch.Frequency;
+            if (seconds >= 0.2)
+            {
+                if (source is { } current &&
+                    _previousSamples is { } previousSamples &&
+                    current.Samples >= previousSamples)
+                {
+                    InputFps = FormatRate((current.Samples - previousSamples) / seconds);
+                }
+
+                if (scheduler is { } currentScheduler &&
+                    _previousFramesWritten is { } previousFrames &&
+                    currentScheduler.FramesWritten >= previousFrames)
+                {
+                    OutputFps = FormatRate(
+                        (currentScheduler.FramesWritten - previousFrames) / seconds);
+                }
+
+                _rateTimestamp = now;
+            }
+        }
+
+        _previousSamples = source?.Samples;
+        _previousFramesWritten = scheduler?.FramesWritten;
+
+        double software = status.Metrics.SourceMs
+                          + status.Metrics.ProcessMs
+                          + status.Metrics.MapMs
+                          + status.Metrics.WriteMs;
+        BridgeLatency = software > 0
+            ? software.ToString("0.00", CultureInfo.CurrentCulture) + " ms"
+            : "—";
+
+        RatesNote = InputFps == "—" || OutputFps == "—"
+            ? "帧率按后台计数器的两次采样差值实测；差值还没攒够时显示「—」。"
+            : $"实测于 {DateTime.Now:HH:mm:ss}；延迟为采集+处理+映射+写入四段之和（最近一帧）。";
+    }
+
+    private static string FormatRate(double perSecond) =>
+        perSecond.ToString("0.0", CultureInfo.CurrentCulture) + " /s";
+
+    /// <summary>Real board or simulator — the two are never merged into one word.</summary>
+    private void UpdateDeviceReality(BridgeStatus status)
+    {
+        if (!HostReachable)
+        {
+            SetDeviceReality(Unknown, "后台未连接 / the host is not connected", ToneUnknown);
+            return;
+        }
+
+        if (!status.Connected)
+        {
+            SetDeviceReality(
+                "未连接 / Not connected",
+                string.IsNullOrWhiteSpace(status.LastError)
+                    ? $"{status.DeviceName} ({status.DeviceModel}) — 后台没有打开任何设备"
+                    : status.LastError!,
+                ToneBad);
+            return;
+        }
+
+        string transport = status.Session?.Transport ?? "transport 未上报";
+
+        if (status.Simulated)
+        {
+            SetDeviceReality(
+                "模拟设备 / Simulated device",
+                $"{status.DeviceName} · {status.DeviceModel} · 不产生任何 USB 流量 / no USB traffic",
+                ToneWarn);
+            return;
+        }
+
+        SetDeviceReality(
+            "真实 ATK 设备 / Real ATK device",
+            $"{status.DeviceName} · {status.DeviceModel} · {transport}",
+            ToneOk);
+    }
+
+    private void SetDeviceReality(string value, string detail, string tone)
+    {
+        DeviceRealityValue = value;
+        DeviceRealityDetail = detail;
+        DeviceRealityTone = tone;
+    }
+
+    /// <summary>Who is writing the board right now.</summary>
+    private void UpdateControlOwnership(BridgeStatus status)
+    {
+        if (!HostReachable)
+        {
+            ControlValue = Unknown;
+            ControlDetail = "后台未连接 / the host is not connected";
+            ControlTone = ToneUnknown;
+            return;
+        }
+
+        var source = status.Source;
+
+        if (!status.Connected)
+        {
+            ControlValue = "无输出目标 / No output target";
+            ControlDetail = "没有设备可写，灯效归键盘自身固件 / nothing is being written";
+            ControlTone = ToneBad;
+            return;
+        }
+
+        bool off = source is null || string.Equals(source.Kind, "off", StringComparison.OrdinalIgnoreCase);
+
+        if (Paused || off)
+        {
+            ControlValue = "键盘自身固件 / Board firmware";
+            ControlDetail = Paused
+                ? "桥接已暂停 / the bridge is paused — 没有帧被写入"
+                : "光源为 off / the source is off — 键盘保持自己的灯效";
+            ControlTone = ToneWarn;
+            return;
+        }
+
+        ControlValue = "桥接输出 / Bridge output";
+        string simulatedSource = source!.Simulated ? " · 模拟源 / simulated source" : " · 真实数据源 / real source";
+        string available = source.Available ? "可用 / available" : $"不可用 / unavailable — {source.Reason ?? "no reason given"}";
+        ControlDetail = $"来源 {source.Name} ({source.Kind}){simulatedSource} · {available}";
+        ControlTone = source.Available ? ToneOk : ToneWarn;
     }
 
     private static string SummariseAtk(AtkStatus? atk)
@@ -376,6 +688,415 @@ public sealed partial class BridgeService : ObservableObject
             parts.Add($"{atk.FailedReads.Count} read(s) refused");
         }
         return parts.Count == 0 ? "connected, nothing readable" : string.Join(" · ", parts);
+    }
+
+    // ---- Chroma access -----------------------------------------------------
+
+    /// <summary>
+    /// Re-read the Chroma / LampArray / driver facts.
+    /// </summary>
+    /// <remarks>
+    /// A host that does not implement the op answers with an error, and this
+    /// ends in <see cref="ApplyChromaAccess"/> with null: every field falls back
+    /// to "unknown (the host did not report it)". Nothing here raises.
+    /// </remarks>
+    public async Task RefreshChromaAccessAsync()
+    {
+        if (!_client.IsConnected)
+        {
+            ApplyChromaAccess(null, "后台未连接 / the host is not connected");
+            return;
+        }
+
+        ChromaAccessResponse? response;
+        try
+        {
+            response = await _client.ChromaAccessAsync();
+        }
+        catch (Exception error)
+        {
+            AppLog.Write("the Chroma access poll threw", error);
+            ApplyChromaAccess(null, $"读取 Chroma 接入状态时出错：{error.Message}");
+            return;
+        }
+
+        ApplyChromaAccess(response, _client.LastError);
+    }
+
+    private void ApplyChromaAccess(ChromaAccessResponse? response, string? transportNote)
+    {
+        var access = response?.Access;
+        ChromaAccessReported = access is not null;
+
+        if (access is null)
+        {
+            string reason = response?.Unavailable
+                            ?? transportNote
+                            ?? "后台未上报 Chroma 接入状态 / the host did not report it";
+
+            AccessNotice = reason;
+
+            RazerServiceValue = Unknown;
+            RazerServiceDetail = reason;
+            RazerServiceTone = ToneUnknown;
+
+            LampArrayValue = Unknown;
+            LampArrayDetail = reason;
+            LampArrayTone = ToneUnknown;
+
+            DriverValue = Unknown;
+            DriverDetail = reason;
+            DriverTone = ToneUnknown;
+            DriverSignatureValue = Unknown;
+            DriverVersionValue = Unknown;
+            DriverPathValue = Unknown;
+
+            StudioValue = "未验证 / Unverified";
+            StudioDetail = "后台未上报，按未验证处理 / not reported, treated as unverified";
+            StudioTone = ToneUnknown;
+            StudioEvidenceValue = "—";
+
+            VirtualDeviceOn = false;
+            VirtualToggleEnabled = false;
+            VirtualDeviceDetail = reason;
+            VirtualBlockedReason = "状态未就绪：" + reason;
+
+            TopologyValue = Unknown;
+
+            NativeChecks.Clear();
+            NativeChecks.Add(new NativeCheckRow(
+                "原生接入验证 / Native link checks",
+                Unknown,
+                "—",
+                reason,
+                ToneUnknown));
+            return;
+        }
+
+        AccessNotice = response?.Supported == false
+            ? response.Unavailable ?? "后台声明不支持该查询 / the host says it cannot answer"
+            : string.Empty;
+
+        ApplyRazerService(access.RazerService);
+        ApplyLampArray(access.LampArray);
+        ApplyDriver(access.Driver);
+        ApplyStudioLink(access.Studio);
+        ApplyVirtualDevice(access.VirtualDevice, access.Topologies);
+        ApplyVerification(access.Verification);
+    }
+
+    private void ApplyRazerService(ChromaServiceStatus? razer)
+    {
+        if (razer is null)
+        {
+            RazerServiceValue = Unknown;
+            RazerServiceDetail = "后台未上报 Razer 服务状态 / not reported";
+            RazerServiceTone = ToneUnknown;
+            return;
+        }
+
+        string state = Normalise(razer.State);
+
+        if (razer.Running == true || state is "running")
+        {
+            RazerServiceValue = "运行中 / Running";
+            RazerServiceTone = ToneOk;
+        }
+        else if (razer.SdkInstalled == false || state is "not-installed" or "notinstalled" or "absent" or "missing")
+        {
+            RazerServiceValue = "未安装 / Not installed";
+            RazerServiceTone = ToneBad;
+        }
+        else if (razer.Running == false || state is "stopped" or "not-running" or "idle")
+        {
+            RazerServiceValue = "未运行 / Not running";
+            RazerServiceTone = ToneWarn;
+        }
+        else if (!string.IsNullOrWhiteSpace(razer.State) && state != "unknown")
+        {
+            RazerServiceValue = razer.State!;
+            RazerServiceTone = ToneInfo;
+        }
+        else
+        {
+            RazerServiceValue = Unknown;
+            RazerServiceTone = ToneUnknown;
+        }
+
+        RazerServiceDetail = Join(
+            razer.ServiceName is { Length: > 0 } name ? $"服务 / service: {name}" : null,
+            razer.SdkInstalled is { } sdk ? (sdk ? "SDK 已安装 / installed" : "SDK 未安装 / not installed") : null,
+            razer.SdkPath is { Length: > 0 } path ? $"路径 / path: {path}" : null,
+            razer.Detail);
+    }
+
+    private void ApplyLampArray(LampArrayStatus? lampArray)
+    {
+        if (lampArray is null)
+        {
+            LampArrayValue = Unknown;
+            LampArrayDetail = "后台未上报 LampArray 状态 / not reported";
+            LampArrayTone = ToneUnknown;
+            return;
+        }
+
+        var devices = lampArray.Devices ?? Array.Empty<string>();
+        int count = lampArray.Count ?? devices.Count;
+
+        if (lampArray.Present == true)
+        {
+            LampArrayValue = $"已检测到 {count} 个 / {count} present";
+            LampArrayTone = ToneOk;
+            LampArrayDetail = devices.Count > 0
+                ? string.Join("；", devices)
+                : lampArray.Detail ?? "本机存在 LampArray 设备 / at least one LampArray is present";
+        }
+        else if (lampArray.Present == false)
+        {
+            LampArrayValue = "未检测到 / None detected";
+            LampArrayTone = ToneWarn;
+            LampArrayDetail = lampArray.Detail
+                ?? "本机没有 LampArray 设备 / no LampArray device on this machine";
+        }
+        else
+        {
+            LampArrayValue = Unknown;
+            LampArrayTone = ToneUnknown;
+            LampArrayDetail = lampArray.Detail ?? "后台没有说本机有没有 LampArray 设备";
+        }
+    }
+
+    private void ApplyDriver(VirtualDriverStatus? driver)
+    {
+        if (driver is null)
+        {
+            DriverValue = Unknown;
+            DriverDetail = "后台未上报驱动状态 / not reported";
+            DriverTone = ToneUnknown;
+            DriverSignatureValue = Unknown;
+            DriverVersionValue = Unknown;
+            DriverPathValue = Unknown;
+            return;
+        }
+
+        string state = Normalise(driver.State);
+        bool loaded = driver.Loaded == true || state is "loaded" or "running" or "active";
+        bool installed = driver.Installed == true || loaded || state is "installed" or "loaded";
+
+        if (loaded)
+        {
+            DriverValue = "已加载 / Loaded";
+            DriverTone = ToneOk;
+        }
+        else if (installed)
+        {
+            DriverValue = "已安装 / Installed（未加载 / not loaded）";
+            DriverTone = ToneWarn;
+        }
+        else if (driver.Installed == false || state is "not-installed" or "notinstalled" or "absent")
+        {
+            DriverValue = "未安装 / Not installed";
+            DriverTone = ToneBad;
+        }
+        else if (!string.IsNullOrWhiteSpace(driver.State) && state != "unknown")
+        {
+            DriverValue = driver.State!;
+            DriverTone = ToneInfo;
+        }
+        else
+        {
+            DriverValue = Unknown;
+            DriverTone = ToneUnknown;
+        }
+
+        DriverSignatureValue = !string.IsNullOrWhiteSpace(driver.Signature)
+            ? driver.Signature!
+            : driver.Signed switch
+            {
+                true => "已签名 / Signed",
+                false => "未签名 / Unsigned",
+                null => Unknown,
+            };
+
+        DriverVersionValue = driver.Version is { Length: > 0 } version ? version : Unknown;
+        DriverPathValue = driver.Path is { Length: > 0 } path ? path : Unknown;
+        DriverDetail = Join(driver.Detail, driver.Signed is { } signed ? (signed ? "签名有效 / valid signature" : "签名缺失或被拒 / signature missing or refused") : null);
+    }
+
+    private void ApplyStudioLink(StudioLinkStatus? studio)
+    {
+        if (studio is null)
+        {
+            // Not "pending", not "confirmed": nobody has looked.
+            StudioValue = "未验证 / Unverified";
+            StudioDetail = "后台未上报 / not reported — 默认按未验证处理";
+            StudioTone = ToneUnknown;
+            StudioEvidenceValue = "—";
+            return;
+        }
+
+        string state = Normalise(studio.State);
+        string evidence = EvidenceText(studio.Evidence);
+
+        switch (state)
+        {
+            case "confirmed":
+                StudioValue = "已确认 / Confirmed";
+                StudioTone = ToneOk;
+                break;
+            case "pending":
+                StudioValue = "待验证 / Pending verification";
+                StudioTone = ToneWarn;
+                break;
+            default:
+                StudioValue = "未验证 / Unverified";
+                StudioTone = ToneUnknown;
+                break;
+        }
+
+        StudioEvidenceValue = evidence;
+
+        string evidenceCaveat = state == "confirmed" && string.IsNullOrWhiteSpace(studio.Evidence)
+            ? "（无证据 / no evidence recorded）"
+            : string.Empty;
+
+        StudioDetail = Join(studio.Detail, $"证据 / evidence: {evidence}{evidenceCaveat}");
+    }
+
+    private void ApplyVirtualDevice(
+        VirtualLampArrayStatus? virtualDevice,
+        IReadOnlyList<string>? topologies)
+    {
+        string? reported = virtualDevice?.Topology ?? topologies?.FirstOrDefault();
+        TopologyValue = DescribeTopology(reported);
+        TopologyTag = TopologyId(reported);
+
+        if (virtualDevice is null)
+        {
+            VirtualDeviceOn = false;
+            VirtualToggleEnabled = false;
+            VirtualDeviceDetail = "后台未上报虚拟设备状态 / not reported";
+            VirtualBlockedReason = "状态未就绪：后台未上报虚拟设备状态";
+            return;
+        }
+
+        VirtualDeviceOn = virtualDevice.Enabled == true;
+        bool ready = virtualDevice.Ready == true;
+        VirtualToggleEnabled = ready;
+        VirtualBlockedReason = ready
+            ? string.Empty
+            : "状态未就绪：" + (virtualDevice.BlockedReason ?? "后台未说明原因 / the host gave no reason");
+
+        string advertised = virtualDevice.Advertised switch
+        {
+            true => "已对外通告 / advertised",
+            false => "未对外通告 / not advertised",
+            null => "通告状态未上报",
+        };
+
+        VirtualDeviceDetail = Join(advertised, virtualDevice.Detail);
+    }
+
+    private void ApplyVerification(IReadOnlyList<VerificationItem>? items)
+    {
+        NativeChecks.Clear();
+
+        if (items is null || items.Count == 0)
+        {
+            NativeChecks.Add(new NativeCheckRow(
+                "原生接入验证 / Native link checks",
+                Unknown,
+                "—",
+                "后台未上报任何验证项 / the host reported no checks",
+                ToneUnknown));
+            return;
+        }
+
+        foreach (var item in items)
+        {
+            string state = Normalise(item.State);
+            (string text, string tone) = state switch
+            {
+                "pass" or "ok" or "confirmed" or "true" => ("通过 / Pass", ToneOk),
+                "fail" or "error" or "false" => ("未通过 / Fail", ToneBad),
+                "pending" => ("待验证 / Pending", ToneWarn),
+                "unknown" or "" => (Unknown, ToneUnknown),
+                _ => (item.State!, ToneInfo),
+            };
+
+            NativeChecks.Add(new NativeCheckRow(
+                item.Label ?? item.Id ?? "（未命名检查 / unnamed check）",
+                text,
+                EvidenceText(item.Evidence),
+                item.Detail ?? string.Empty,
+                tone));
+        }
+    }
+
+    /// <summary>Lower-case, dash-free, so "keyboard-63" and "Keyboard63" agree.</summary>
+    private static string Normalise(string? value) =>
+        value is null ? string.Empty : value.Trim().Replace("-", string.Empty).ToLowerInvariant();
+
+    private static string EvidenceText(string? evidence) => Normalise(evidence) switch
+    {
+        "auto" or "automatic" or "detected" => "自动检测 / auto-detected",
+        "user" or "manual" or "human" => "用户确认 / user-confirmed",
+        "" => "无证据记录 / no evidence",
+        _ => evidence!,
+    };
+
+    private static string DescribeTopology(string? topology) => Normalise(topology) switch
+    {
+        "keyboard63" => "63 键标准 / 63-key standard",
+        "dualled126" or "dual126" => "126 LED 实验 / 126-LED dual (experimental)",
+        "" => Unknown,
+        _ => topology!,
+    };
+
+    /// <summary>The wire id for a topology, or empty when the host named neither.</summary>
+    private static string TopologyId(string? topology) => Normalise(topology) switch
+    {
+        "keyboard63" or "63keyboard" => ATK.ChromaBridge.Contracts.Ipc.Topologies.Keyboard63,
+        "dualled126" or "dual126" or "126dualled" => ATK.ChromaBridge.Contracts.Ipc.Topologies.DualLed126,
+        _ => string.Empty,
+    };
+
+    private static string Join(params string?[] parts) =>
+        string.Join(" · ", parts.Where(part => !string.IsNullOrWhiteSpace(part)));
+
+    // ---- Chroma access actions --------------------------------------------
+
+    public async Task<string?> SetVirtualDeviceAsync(bool enabled)
+    {
+        string? error = await _client.SetVirtualDeviceAsync(enabled);
+        Append(error is null
+            ? (enabled ? "virtual LampArray enabled" : "virtual LampArray disabled")
+            : $"virtual LampArray switch failed: {error}");
+        await RefreshChromaAccessAsync();
+        return error;
+    }
+
+    public async Task<string?> SetTopologyAsync(string topology)
+    {
+        string? error = await _client.SetTopologyAsync(topology);
+        Append(error is null ? $"topology changed to {topology}" : $"topology change failed: {error}");
+        await RefreshChromaAccessAsync();
+        return error;
+    }
+
+    /// <summary>
+    /// Ask the host to re-open the device and re-read everything, then refresh.
+    /// </summary>
+    public async Task ReconnectAsync()
+    {
+        Append("reconnecting: asking the host to re-read the board");
+        string? error = await _client.RefreshDeviceStatusAsync();
+        if (error is not null)
+        {
+            Append($"reconnect failed: {error}");
+        }
+        await RefreshStatusAsync();
+        await RefreshChromaAccessAsync();
     }
 
     private async Task RefreshPreviewAsync()
@@ -464,6 +1185,7 @@ public sealed partial class BridgeService : ObservableObject
             HostReachable = true;
             HostVersion = _client.LastHostVersion ?? "unknown";
             ConnectionText = $"Connected to the bridge host {HostVersion}";
+            UpdateHostNotice();
             StartTimers();
         }
         return connected;
@@ -535,3 +1257,17 @@ public sealed partial class BridgeService : ObservableObject
         }
     }
 }
+
+/// <summary>
+/// One line of the native-link verification list, already translated for the UI.
+/// </summary>
+/// <remarks>
+/// The evidence column is the point: every claim says who made it, because "the
+/// bridge detected it" and "the user says so" are not the same credibility.
+/// </remarks>
+public sealed record NativeCheckRow(
+    string Label,
+    string StateText,
+    string Evidence,
+    string Detail,
+    string Tone);
