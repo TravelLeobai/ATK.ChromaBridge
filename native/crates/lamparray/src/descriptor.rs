@@ -175,13 +175,18 @@ impl<'a> DescriptorBuilder<'a> {
             push(&mut items, Item::global(tag::REPORT_COUNT, 1));
             push(&mut items, Item::main(tag::FEATURE, 0x02));
 
-            // Remainder of the report, so the host sees a fixed size.
-            push(&mut items, Item::global(tag::REPORT_SIZE, 8));
-            push(
-                &mut items,
-                Item::global(tag::REPORT_COUNT, self.attributes_padding()),
-            );
-            push(&mut items, Item::main(tag::FEATURE, 0x02));
+            // Trailing padding, only when there is some. A zero-count field
+            // describes nothing but still costs five bytes, and the C generator
+            // drops it, so emitting it here would make the two descriptors
+            // differ by exactly those five bytes.
+            if self.attributes_padding() > 0 {
+                push(&mut items, Item::global(tag::REPORT_SIZE, 8));
+                push(
+                    &mut items,
+                    Item::global(tag::REPORT_COUNT, self.attributes_padding()),
+                );
+                push(&mut items, Item::main(tag::FEATURE, 0x02));
+            }
         }
         push(&mut items, Item::main(tag::END_COLLECTION, 0));
 
@@ -619,18 +624,14 @@ mod length_tests {
     #[test]
     fn the_descriptor_is_the_length_the_c_driver_generates() {
         let bytes = DescriptorBuilder::new(&Topology::keyboard_63()).build();
-        // KNOWN GAP (Gate B): tools/gen_assets.py emits 401 bytes for the same
-        // descriptor, this builder emits 406. Both are self-consistent, but a
-        // 5-byte difference means one of them encodes an item the other does not,
-        // and until that is reconciled only one of them can be right.
-        //
-        // This test pins the current Rust length so the gap cannot grow silently;
-        // the fix is to diff the two byte streams and delete whichever item is
-        // spurious.
+        // 401 bytes is the descriptor without the attributes padding field, and
+        // it is what tools/gen_assets.py emits as its no-pad variant. The gap
+        // that used to exist here (Rust 406 vs C 401) was this builder still
+        // emitting a zero-count padding field that the generator drops.
         assert_eq!(
             bytes.len(),
-            406,
-            "the Rust builder's length changed; re-check it against the C generator (401)"
+            401,
+            "Rust and the C generator must agree byte for byte"
         );
         assert_eq!(
             &bytes[..8],
