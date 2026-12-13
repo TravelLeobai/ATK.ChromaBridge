@@ -9,6 +9,7 @@ pub mod engine;
 pub mod ipc;
 pub mod output;
 pub mod sources;
+pub mod windows_transport;
 
 pub use config::{
     DeviceSelection, DiagnosticsSettings, GeneralSettings, LightingSettings, Settings, SourceKind,

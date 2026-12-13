@@ -604,6 +604,14 @@ impl LampArrayFrames {
             }
         }
 
+        // Say once, at startup, whether the driver answered. The UI shows this
+        // too, but the log is what a support report will contain.
+        if available {
+            tracing::info!(detail = %detail, "lamp array source ready");
+        } else {
+            tracing::warn!(reason = %reason.clone().unwrap_or_default(), "lamp array source unavailable");
+        }
+
         Self {
             client,
             frames: 0,

@@ -657,9 +657,18 @@ pub fn make_source(settings: &Settings) -> Box<dyn Source> {
         // driver interface, so this reports itself unavailable rather than
         // quietly substituting the mock: a mock that looks like a driver is how
         // "Chroma is working" gets claimed without Chroma running.
-        SourceKind::LampArray => Box::new(crate::sources::LampArrayFrames::new(Box::new(
-            crate::driver_ipc::UnavailableDriverClient::new(),
-        ))),
+        SourceKind::LampArray => {
+            // Try the real device first. If it is not there, say so with the
+            // reason the operating system gave - never substitute the mock.
+            match crate::windows_transport::WindowsDriverClient::connect() {
+                Ok(client) => Box::new(crate::sources::LampArrayFrames::new(Box::new(client))),
+                Err(error) => Box::new(crate::sources::LampArrayFrames::new(Box::new(
+                    crate::driver_ipc::UnavailableDriverClient::with_reason(format!(
+                        "the virtual LampArray driver is not available: {error}"
+                    )),
+                ))),
+            }
+        }
     }
 }
 
