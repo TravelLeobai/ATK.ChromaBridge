@@ -268,6 +268,16 @@ public sealed partial class BridgeService : ObservableObject
     [ObservableProperty]
     private string _accessNotice = string.Empty;
 
+    /// <summary>The host's own words when it refused or malformed the reply.</summary>
+    /// <remarks>
+    /// Kept apart from <see cref="AccessNotice"/> so the page can show a short
+    /// sentence in the bar and the raw text underneath: the exact string is the
+    /// evidence that the host predates the op, and hiding it would make the
+    /// support report weaker.
+    /// </remarks>
+    [ObservableProperty]
+    private string _accessDiagnostic = string.Empty;
+
     /// <summary>The verification list, newest report wins.</summary>
     public ObservableCollection<NativeCheckRow> NativeChecks { get; } = new();
 
@@ -342,6 +352,13 @@ public sealed partial class BridgeService : ObservableObject
         }
     }
 
+    /// <summary>Create the pollers once, then just start them.</summary>
+    /// <remarks>
+    /// The handlers are subscribed only when the timer is created. Subscribing on
+    /// every call — which is what a reconnect used to do — adds a second
+    /// identical tick handler, so every poll would run twice and the Chroma
+    /// cadence would halve.
+    /// </remarks>
     private void StartTimers()
     {
         var queue = DispatcherQueue.GetForCurrentThread();
@@ -350,17 +367,23 @@ public sealed partial class BridgeService : ObservableObject
             return;
         }
 
-        _statusTimer ??= queue.CreateTimer();
-        _statusTimer.Interval = TimeSpan.FromMilliseconds(600);
-        _statusTimer.Tick += async (_, _) => await RefreshStatusAsync();
+        if (_statusTimer is null)
+        {
+            _statusTimer = queue.CreateTimer();
+            _statusTimer.Interval = TimeSpan.FromMilliseconds(600);
+            _statusTimer.Tick += async (_, _) => await RefreshStatusAsync();
+        }
         _statusTimer.Start();
 
-        _previewTimer ??= queue.CreateTimer();
-        // 30 Hz: the preview is the thing the user watches, and the host already
-        // holds a latest-frame-wins slot, so asking faster than the output rate
-        // would only copy the same frame twice.
-        _previewTimer.Interval = TimeSpan.FromMilliseconds(33);
-        _previewTimer.Tick += async (_, _) => await RefreshPreviewAsync();
+        if (_previewTimer is null)
+        {
+            _previewTimer = queue.CreateTimer();
+            // 30 Hz: the preview is the thing the user watches, and the host
+            // already holds a latest-frame-wins slot, so asking faster than the
+            // output rate would only copy the same frame twice.
+            _previewTimer.Interval = TimeSpan.FromMilliseconds(33);
+            _previewTimer.Tick += async (_, _) => await RefreshPreviewAsync();
+        }
         _previewTimer.Start();
     }
 
@@ -419,8 +442,25 @@ public sealed partial class BridgeService : ObservableObject
 
     public async Task RefreshStatusAsync()
     {
-        if (_busy || !_client.IsConnected)
+        if (_busy)
         {
+            return;
+        }
+
+        if (!_client.IsConnected)
+        {
+            // The host is a separate process the user can kill. Once the pipe is
+            // gone nothing on the page is being measured any more, so the
+            // measured values stop claiming to be current.
+            if (HostReachable)
+            {
+                HostReachable = false;
+                ConnectionText = "后台未连接 / the bridge host is not running — 数值已停止更新";
+                UpdateHostNotice();
+                MarkValuesStale();
+                ApplyChromaAccess(null, _client.LastError);
+                AppLog.Write("the connection to the host was lost; values marked unknown");
+            }
             return;
         }
         _busy = true;
@@ -439,8 +479,8 @@ public sealed partial class BridgeService : ObservableObject
             var status = response.Status;
             HostReachable = true;
             UpdateHostNotice();
-            DeviceName = status.DeviceName;
-            DeviceModel = status.DeviceModel;
+            DeviceName = string.IsNullOrWhiteSpace(status.DeviceName) ? "unknown" : status.DeviceName;
+            DeviceModel = string.IsNullOrWhiteSpace(status.DeviceModel) ? "unknown" : status.DeviceModel;
             SimulatedDevice = status.Simulated;
             DeviceConnected = status.Connected;
 
@@ -459,15 +499,30 @@ public sealed partial class BridgeService : ObservableObject
                     : $"unavailable — {source.Reason}";
             }
 
-            Fps = status.Metrics.Fps.ToString("0.0", CultureInfo.CurrentCulture);
-            LatencyP95 = status.Metrics.LatencyP95Ms > 0
-                ? status.Metrics.LatencyP95Ms.ToString("0.00", CultureInfo.CurrentCulture) + " ms"
-                : "—";
-            DroppedFrames = status.Metrics.DroppedFrames.ToString(CultureInfo.CurrentCulture);
-            LedsWritten = status.Metrics.LedsWritten.ToString(CultureInfo.CurrentCulture);
-            CaptureMs = status.Metrics.SourceMs.ToString("0.000", CultureInfo.CurrentCulture) + " ms";
-            ProcessMs = status.Metrics.ProcessMs.ToString("0.000", CultureInfo.CurrentCulture) + " ms";
-            WriteMs = status.Metrics.WriteMs.ToString("0.000", CultureInfo.CurrentCulture) + " ms";
+            // A host that omits the metrics block must not take the process down;
+            // the values it would have filled simply read as unmeasured.
+            if (status.Metrics is { } metrics)
+            {
+                Fps = metrics.Fps.ToString("0.0", CultureInfo.CurrentCulture);
+                LatencyP95 = metrics.LatencyP95Ms > 0
+                    ? metrics.LatencyP95Ms.ToString("0.00", CultureInfo.CurrentCulture) + " ms"
+                    : "—";
+                DroppedFrames = metrics.DroppedFrames.ToString(CultureInfo.CurrentCulture);
+                LedsWritten = metrics.LedsWritten.ToString(CultureInfo.CurrentCulture);
+                CaptureMs = metrics.SourceMs.ToString("0.000", CultureInfo.CurrentCulture) + " ms";
+                ProcessMs = metrics.ProcessMs.ToString("0.000", CultureInfo.CurrentCulture) + " ms";
+                WriteMs = metrics.WriteMs.ToString("0.000", CultureInfo.CurrentCulture) + " ms";
+            }
+            else
+            {
+                Fps = "—";
+                LatencyP95 = "—";
+                DroppedFrames = "—";
+                LedsWritten = "—";
+                CaptureMs = "—";
+                ProcessMs = "—";
+                WriteMs = "—";
+            }
 
             if (status.Scheduler is { } scheduler)
             {
@@ -514,8 +569,7 @@ public sealed partial class BridgeService : ObservableObject
     /// Say plainly that nothing below the line was measured.
     /// </summary>
     private void UpdateHostNotice()
-    {
-        if (HostReachable)
+    {        if (HostReachable)
         {
             HostNoticeOpen = false;
             HostNotice = string.Empty;
@@ -526,6 +580,31 @@ public sealed partial class BridgeService : ObservableObject
         HostNotice =
             "后台未连接 / the bridge host is not running — 以下每一项都显示为「未知（后台未上报）」，" +
             "不会用默认值、示例值或上一次的结果填充。";
+    }
+
+    /// <summary>
+    /// Drop every measured value back to "unknown" when the pipe goes away.
+    /// </summary>
+    /// <remarks>
+    /// Keeping the last numbers on screen after the host died would make them
+    /// look current. They are not: nothing is sampling any more.
+    /// </remarks>
+    private void MarkValuesStale()
+    {
+        SetDeviceReality(Unknown, "后台未连接 / the host is not connected", ToneUnknown);
+
+        ControlValue = Unknown;
+        ControlDetail = "后台未连接 / the host is not connected";
+        ControlTone = ToneUnknown;
+
+        InputFps = "—";
+        OutputFps = "—";
+        BridgeLatency = "—";
+        RatesNote = "后台未连接，采样已停止 / the host is not connected; sampling stopped";
+
+        _rateTimestamp = 0;
+        _previousSamples = null;
+        _previousFramesWritten = null;
     }
 
     /// <summary>Input rate, output rate and software latency, or a dash.</summary>
@@ -564,10 +643,11 @@ public sealed partial class BridgeService : ObservableObject
         _previousSamples = source?.Samples;
         _previousFramesWritten = scheduler?.FramesWritten;
 
-        double software = status.Metrics.SourceMs
-                          + status.Metrics.ProcessMs
-                          + status.Metrics.MapMs
-                          + status.Metrics.WriteMs;
+        var metrics = status.Metrics;
+        double software = (metrics?.SourceMs ?? 0)
+                          + (metrics?.ProcessMs ?? 0)
+                          + (metrics?.MapMs ?? 0)
+                          + (metrics?.WriteMs ?? 0);
         BridgeLatency = software > 0
             ? software.ToString("0.00", CultureInfo.CurrentCulture) + " ms"
             : "—";
@@ -594,7 +674,7 @@ public sealed partial class BridgeService : ObservableObject
             SetDeviceReality(
                 "未连接 / Not connected",
                 string.IsNullOrWhiteSpace(status.LastError)
-                    ? $"{status.DeviceName} ({status.DeviceModel}) — 后台没有打开任何设备"
+                    ? $"{DeviceName} ({DeviceModel}) — 后台没有打开任何设备"
                     : status.LastError!,
                 ToneBad);
             return;
@@ -606,14 +686,14 @@ public sealed partial class BridgeService : ObservableObject
         {
             SetDeviceReality(
                 "模拟设备 / Simulated device",
-                $"{status.DeviceName} · {status.DeviceModel} · 不产生任何 USB 流量 / no USB traffic",
+                $"{DeviceName} · {DeviceModel} · 不产生任何 USB 流量 / no USB traffic",
                 ToneWarn);
             return;
         }
 
         SetDeviceReality(
             "真实 ATK 设备 / Real ATK device",
-            $"{status.DeviceName} · {status.DeviceModel} · {transport}",
+            $"{DeviceName} · {DeviceModel} · {transport}",
             ToneOk);
     }
 
@@ -730,11 +810,22 @@ public sealed partial class BridgeService : ObservableObject
 
         if (access is null)
         {
-            string reason = response?.Unavailable
-                            ?? transportNote
-                            ?? "后台未上报 Chroma 接入状态 / the host did not report it";
+            // Two different sentences, deliberately. The card detail says what
+            // is missing ("not reported"); the notice on the Chroma page keeps
+            // the host's own words, which is the evidence for why.
+            string reason = response?.Unavailable is { Length: > 0 } unavailable
+                ? unavailable
+                : !_client.IsConnected
+                    ? "后台未连接 / the host is not connected"
+                    : transportNote is { Length: > 0 }
+                        ? "后台未实现或拒绝了 chroma-access / not implemented by this host"
+                        : "后台未上报 / not reported";
+
+            bool hasExtraDetail = transportNote is { Length: > 0 }
+                                  && !string.Equals(transportNote, reason, StringComparison.Ordinal);
 
             AccessNotice = reason;
+            AccessDiagnostic = hasExtraDetail ? $"后台原话 / host said: {transportNote}" : string.Empty;
 
             RazerServiceValue = Unknown;
             RazerServiceDetail = reason;
@@ -758,7 +849,7 @@ public sealed partial class BridgeService : ObservableObject
 
             VirtualDeviceOn = false;
             VirtualToggleEnabled = false;
-            VirtualDeviceDetail = reason;
+            VirtualDeviceDetail = $"通告状态 / advertisement: {Unknown}";
             VirtualBlockedReason = "状态未就绪：" + reason;
 
             TopologyValue = Unknown;
@@ -776,6 +867,7 @@ public sealed partial class BridgeService : ObservableObject
         AccessNotice = response?.Supported == false
             ? response.Unavailable ?? "后台声明不支持该查询 / the host says it cannot answer"
             : string.Empty;
+        AccessDiagnostic = string.Empty;
 
         ApplyRazerService(access.RazerService);
         ApplyLampArray(access.LampArray);
@@ -1085,16 +1177,49 @@ public sealed partial class BridgeService : ObservableObject
     }
 
     /// <summary>
-    /// Ask the host to re-open the device and re-read everything, then refresh.
+    /// Re-open the pipe if it is gone, then ask the host to re-read the board.
     /// </summary>
+    /// <remarks>
+    /// If the host process is dead this starts it again from the same places the
+    /// startup path looks, because a "reconnect" button that only works while
+    /// everything is already fine is not a reconnect button.
+    /// </remarks>
     public async Task ReconnectAsync()
     {
-        Append("reconnecting: asking the host to re-read the board");
+        Append("reconnecting…");
+
+        if (!_client.IsConnected)
+        {
+            bool connected = await _client.ConnectAsync(TimeSpan.FromMilliseconds(1200));
+            if (!connected)
+            {
+                SpawnHost();
+                connected = await _client.ConnectAsync(TimeSpan.FromSeconds(4));
+            }
+
+            HostReachable = connected;
+            HostVersion = _client.LastHostVersion ?? HostVersion;
+            ConnectionText = connected
+                ? $"Connected to the bridge host {HostVersion}"
+                : $"The bridge host is not running. {_client.LastError}";
+            UpdateHostNotice();
+            Append(connected ? $"reconnected to host {HostVersion}" : $"reconnect failed: {_client.LastError}");
+
+            if (!connected)
+            {
+                ApplyChromaAccess(null, _client.LastError);
+                return;
+            }
+
+            StartTimers();
+        }
+
         string? error = await _client.RefreshDeviceStatusAsync();
         if (error is not null)
         {
-            Append($"reconnect failed: {error}");
+            Append($"the host could not re-read the board: {error}");
         }
+
         await RefreshStatusAsync();
         await RefreshChromaAccessAsync();
     }

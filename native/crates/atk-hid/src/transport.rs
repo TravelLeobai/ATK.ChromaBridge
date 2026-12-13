@@ -117,8 +117,7 @@ mod real {
         fn write_report(&mut self, frame: &[u8]) -> Result<(), TransportError> {
             // A colour report is fire-and-forget; a generous timeout only covers
             // the kernel queueing it, not the device acknowledging it.
-            self.device
-                .write_report(frame, Duration::from_millis(250))
+            self.device.write_report(frame, Duration::from_millis(250))
         }
 
         fn exchange(

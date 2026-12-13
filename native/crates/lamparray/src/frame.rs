@@ -63,6 +63,12 @@ impl FrameStore {
         }
 
         if !update.complete {
+            // A second partial update while one is still open is legal (the host
+            // may refine a frame), but a host that never sets the flag shows up
+            // only here, so it is worth counting.
+            if self.staging.iter().any(|slot| slot.is_some()) {
+                self.incomplete_batches += 1;
+            }
             return UpdateOutcome::Staged;
         }
 

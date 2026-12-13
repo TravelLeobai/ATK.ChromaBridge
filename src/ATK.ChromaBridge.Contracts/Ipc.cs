@@ -305,13 +305,16 @@ public sealed record AtkStatus(
 public sealed record BridgeStatus(
     [property: JsonPropertyName("running")] bool Running,
     [property: JsonPropertyName("simulated")] bool Simulated,
-    [property: JsonPropertyName("device_model")] string DeviceModel,
-    [property: JsonPropertyName("device_name")] string DeviceName,
+    [property: JsonPropertyName("device_model")] string? DeviceModel,
+    [property: JsonPropertyName("device_name")] string? DeviceName,
     [property: JsonPropertyName("session")] SessionInfo? Session,
     [property: JsonPropertyName("connected")] bool Connected,
     [property: JsonPropertyName("source")] SourceStatus? Source,
     [property: JsonPropertyName("scheduler")] SchedulerStats? Scheduler,
-    [property: JsonPropertyName("metrics")] Metrics Metrics,
+    // Nullable because a partial reply would otherwise deserialise to a null
+    // record and the first metric read would throw. A missing block is now a
+    // zeroed block the UI can show as "not reported".
+    [property: JsonPropertyName("metrics")] Metrics? Metrics,
     [property: JsonPropertyName("atk")] AtkStatus? Atk,
     [property: JsonPropertyName("last_error")] string? LastError,
     [property: JsonPropertyName("preview_seq")] ulong PreviewSeq,

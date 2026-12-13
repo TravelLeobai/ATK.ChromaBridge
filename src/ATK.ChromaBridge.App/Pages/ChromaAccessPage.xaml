@@ -10,7 +10,7 @@
 
             <TextBlock Text="Chroma 接入 / Chroma access" Style="{StaticResource TitleTextBlockStyle}" />
             <TextBlock TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                       Text="这一页只报告事实：虚拟设备、驱动、拓扑、以及原生接入的验证结果。后台没有上报的项显示「未知（后台未上报）」，不用默认值填充。" />
+                       Text="这一页只报告事实：虚拟设备、驱动、拓扑、以及原生接入的验证结果。后台没有上报的项显示「未知（后台未上报）」——未知不代表「否」，也不代表「是」，只是没人测过。" />
 
             <InfoBar x:Name="HostBar" Severity="Warning" IsClosable="False"
                      Title="后台未连接 / Bridge host not connected"
@@ -19,7 +19,45 @@
             <InfoBar x:Name="AccessBar" Severity="Informational" IsClosable="True"
                      Title="后台上报情况 / What the host reported" />
 
+            <TextBlock Text="{x:Bind Service.AccessDiagnostic, Mode=OneWay}"
+                       Style="{StaticResource CaptionTextBlockStyle}"
+                       Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                       TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+
             <InfoBar x:Name="StatusBar" IsOpen="False" IsClosable="True" />
+
+            <!-- actions -->
+            <Border Style="{StaticResource CardBorderStyle}">
+                <StackPanel Spacing="10">
+                    <TextBlock Text="操作 / Actions" Style="{StaticResource SectionHeaderStyle}" />
+                    <!-- Stacked, not a row: the bilingual labels are long enough
+                         that a horizontal row clips its third button at the
+                         default window width, and at 150% DPI it clips the
+                         second one too. -->
+                    <StackPanel Spacing="8" HorizontalAlignment="Left">
+                        <Button Click="Reconnect_Click">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <FontIcon Glyph="&#xE72C;" FontSize="14" />
+                                <TextBlock Text="重新连接 / Reconnect" />
+                            </StackPanel>
+                        </Button>
+                        <Button Click="OpenDynamicLighting_Click">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <FontIcon Glyph="&#xE770;" FontSize="14" />
+                                <TextBlock Text="打开 Windows 动态照明设置 / Open Dynamic Lighting" />
+                            </StackPanel>
+                        </Button>
+                        <Button Click="OpenChromaApp_Click">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <FontIcon Glyph="&#xE71D;" FontSize="14" />
+                                <TextBlock Text="打开 Chroma 应用 / Open Razer app" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                    <TextBlock x:Name="ActionNote" Style="{StaticResource CaptionTextBlockStyle}"
+                               Foreground="{ThemeResource TextFillColorTertiaryBrush}" TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
 
             <!-- virtual device -->
             <Border Style="{StaticResource CardBorderStyle}">
@@ -116,35 +154,6 @@
                     <TextBlock Style="{StaticResource CaptionTextBlockStyle}"
                                Foreground="{ThemeResource SystemFillColorCautionBrush}" TextWrapping="Wrap"
                                Text="切换拓扑会改变广播的 HID 报告描述符，Chroma Studio 会把这当成一个新设备重新识别，已配好的效果需要重新指认。切换前会再弹一次确认。" />
-                </StackPanel>
-            </Border>
-
-            <!-- actions -->
-            <Border Style="{StaticResource CardBorderStyle}">
-                <StackPanel Spacing="10">
-                    <TextBlock Text="操作 / Actions" Style="{StaticResource SectionHeaderStyle}" />
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <Button Click="Reconnect_Click">
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <FontIcon Glyph="&#xE72C;" FontSize="14" />
-                                <TextBlock Text="重新连接 / Reconnect" />
-                            </StackPanel>
-                        </Button>
-                        <Button Click="OpenDynamicLighting_Click">
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <FontIcon Glyph="&#xE770;" FontSize="14" />
-                                <TextBlock Text="Windows 动态照明设置 / Dynamic Lighting" />
-                            </StackPanel>
-                        </Button>
-                        <Button Click="OpenChromaApp_Click">
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <FontIcon Glyph="&#xE71D;" FontSize="14" />
-                                <TextBlock Text="打开 Chroma 应用 / Open Razer app" />
-                            </StackPanel>
-                        </Button>
-                    </StackPanel>
-                    <TextBlock x:Name="ActionNote" Style="{StaticResource CaptionTextBlockStyle}"
-                               Foreground="{ThemeResource TextFillColorTertiaryBrush}" TextWrapping="Wrap" />
                 </StackPanel>
             </Border>
 

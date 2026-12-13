@@ -63,6 +63,12 @@
                     </muxc:NavigationViewItem.Icon>
                 </muxc:NavigationViewItem>
 
+                <muxc:NavigationViewItem Content="Chroma 接入" Tag="chroma">
+                    <muxc:NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE950;" />
+                    </muxc:NavigationViewItem.Icon>
+                </muxc:NavigationViewItem>
+
                 <muxc:NavigationViewItem Content="Screen mapping" Tag="screen">
                     <muxc:NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xE707;" />

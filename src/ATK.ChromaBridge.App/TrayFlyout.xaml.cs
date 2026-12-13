@@ -218,7 +218,11 @@ public sealed partial class TrayFlyout : Window
         // The host appends " (simulated)" for the mock model; the panel already
         // says so on the subtitle line, and the suffix pushes the name out of
         // the column.
-        DeviceText.Text = bridge.DeviceName.Replace(" (simulated)", string.Empty, StringComparison.OrdinalIgnoreCase);
+        // Nullable on purpose in the contract: a host that has not selected a
+        // device yet has no name to send, and the panel says so instead of
+        // dereferencing nothing.
+        string deviceName = bridge.DeviceName is { Length: > 0 } name ? name : "（后台未上报设备名）";
+        DeviceText.Text = deviceName.Replace(" (simulated)", string.Empty, StringComparison.OrdinalIgnoreCase);
         DeviceSubText.Text = string.Join(
             " · ",
             new[]
@@ -236,7 +240,9 @@ public sealed partial class TrayFlyout : Window
         // The skipped-LED count is the honest number: the protocol writes one LED
         // per report, so with an animated source most LEDs wait for later
         // frames. Showing it beats letting the keyboard look "half lit".
-        RateText.Text = $"{bridge.Metrics.Fps:0.0} FPS（上限 {bridge.Scheduler?.EffectiveHz ?? 0} Hz）";
+        RateText.Text = bridge.Metrics is { } metrics
+            ? $"{metrics.Fps:0.0} FPS（上限 {bridge.Scheduler?.EffectiveHz ?? 0} Hz）"
+            : "—（后台未上报帧率）";
 
         if (AutostartSwitch.IsOn != bridge.Autostart)
         {

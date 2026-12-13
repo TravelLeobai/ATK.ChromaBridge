@@ -227,7 +227,8 @@ impl Bridge {
             Some(session) => WriteGate {
                 // A product id list in the model is not proof the connected board
                 // matched it; only a read-back would be, and that needs the board.
-                identity_confirmed: self.model.identity.product_id_evidence == device_models::Evidence::Measured,
+                identity_confirmed: self.model.identity.product_id_evidence
+                    == device_models::Evidence::Measured,
                 firmware_compatible: session.info().firmware.is_some(),
                 firmware_read: session.info().firmware.is_some(),
                 protocol_discovered: self.model.lighting.realtime == RealtimeLighting::Supported,
@@ -881,7 +882,9 @@ mod tests {
 
         driven(&mut bridge, 12);
 
-        let report = bridge.last_report().expect("a report reached the transport");
+        let report = bridge
+            .last_report()
+            .expect("a report reached the transport");
         assert_eq!(report[0], 0x20, "command byte");
         assert_eq!(report[1], 1, "streaming mode");
         assert_eq!(report[4], 126, "one report carries the whole board");

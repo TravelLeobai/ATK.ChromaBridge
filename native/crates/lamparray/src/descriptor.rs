@@ -406,11 +406,14 @@ impl<'a> DescriptorBuilder<'a> {
         items
     }
 
-    /// Padding bytes that keep the attributes report a fixed 20 bytes.
+    /// Trailing padding in the attributes report.
+    ///
+    /// 2 (count) + 12 (box) + 1 (kind) + 4 (interval) = 19 payload bytes, and
+    /// the transport sends 20 including the report ID. There is no padding: a
+    /// byte here would make the descriptor declare one more than the encoder
+    /// writes, and the host would read a phantom field.
     fn attributes_padding(&self) -> u32 {
-        // 2 (count) + 12 (box) + 1 (kind) + 4 (interval) = 19 payload bytes; the
-        // report the parser expects is 20 including the report ID.
-        1
+        0
     }
 
     pub fn build(&self) -> Vec<u8> {

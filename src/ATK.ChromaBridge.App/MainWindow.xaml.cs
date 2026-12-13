@@ -118,6 +118,7 @@ public sealed partial class MainWindow : Window
         var type = tag switch
         {
             "device" => typeof(Pages.DevicePage),
+            "chroma" => typeof(Pages.ChromaAccessPage),
             "lighting" => typeof(Pages.LightingPage),
             "screen" => typeof(Pages.ScreenPage),
             "logs" => typeof(Pages.LogsPage),

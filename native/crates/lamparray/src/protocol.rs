@@ -131,17 +131,28 @@ pub fn encode_multi_update(update: &LampUpdate) -> Result<Vec<u8>, ReportError> 
             slots: MULTI_UPDATE_SLOTS,
         });
     }
-    let mut report = vec![0u8; 3 + update.lamps.len() * LAMP_ENTRY_BYTES];
+    let count = update.lamps.len();
+    let mut report = vec![0u8; 3 + count * LAMP_ENTRY_BYTES];
     report[0] = report_id::MULTI_UPDATE;
     report[1] = u8::from(update.complete);
-    report[2] = update.lamps.len() as u8;
+    report[2] = count as u8;
+
+    // Parallel arrays, not interleaved records. A HID report packs repeated
+    // fields as one array per usage: 32 LampIds, then 32 reds, then greens,
+    // blues and intensities. The descriptor says so, and a real host writes what
+    // the descriptor says — interleaving here would have every field land on the
+    // wrong lamp while both sides' unit tests stayed green.
+    let ids = 3;
+    let reds = ids + count * 2;
+    let greens = reds + count;
+    let blues = greens + count;
+    let intensities = blues + count;
     for (index, (lamp_id, rgb, intensity)) in update.lamps.iter().enumerate() {
-        let base = 3 + index * LAMP_ENTRY_BYTES;
-        report[base..base + 2].copy_from_slice(&lamp_id.to_le_bytes());
-        report[base + 2] = rgb[0];
-        report[base + 3] = rgb[1];
-        report[base + 4] = rgb[2];
-        report[base + 5] = *intensity;
+        report[ids + index * 2..ids + index * 2 + 2].copy_from_slice(&lamp_id.to_le_bytes());
+        report[reds + index] = rgb[0];
+        report[greens + index] = rgb[1];
+        report[blues + index] = rgb[2];
+        report[intensities + index] = *intensity;
     }
     Ok(report)
 }
@@ -183,10 +194,17 @@ pub fn decode_update(
                     got: report.len(),
                 });
             }
+            // Parallel arrays, matching `encode_multi_update` and the descriptor:
+            // all lamp ids, then all reds, greens, blues and intensities.
+            let ids = 3;
+            let reds = ids + count * 2;
+            let greens = reds + count;
+            let blues = greens + count;
+            let intensities = blues + count;
             let mut lamps = Vec::with_capacity(count);
             for index in 0..count {
-                let base = 3 + index * LAMP_ENTRY_BYTES;
-                let lamp_id = u16::from_le_bytes([report[base], report[base + 1]]);
+                let lamp_id =
+                    u16::from_le_bytes([report[ids + index * 2], report[ids + index * 2 + 1]]);
                 if lamp_id >= lamp_count {
                     return Err(ReportError::LampOutOfRange {
                         lamp: lamp_id,
@@ -195,14 +213,21 @@ pub fn decode_update(
                 }
                 lamps.push((
                     lamp_id,
-                    [report[base + 2], report[base + 3], report[base + 4]],
-                    report[base + 5],
+                    [
+                        report[reds + index],
+                        report[greens + index],
+                        report[blues + index],
+                    ],
+                    report[intensities + index],
                 ));
             }
             Ok((LampUpdate { lamps, complete }, UpdateKind::Multi))
         }
         report_id::RANGE_UPDATE => {
-            const NEEDED: usize = 8;
+            // id + flags + start(2) + end(2) + r + g + b + intensity = 10.
+            // The old code required 8 and then read byte 8, which panicked on a
+            // buffer that was exactly as long as it claimed to need.
+            const NEEDED: usize = 10;
             if report.len() < NEEDED {
                 return Err(ReportError::Truncated {
                     id,
@@ -214,6 +239,7 @@ pub fn decode_update(
             let start = u16::from_le_bytes([report[2], report[3]]);
             let end = u16::from_le_bytes([report[4], report[5]]);
             let rgb = [report[6], report[7], report[8]];
+            let intensity = report[9];
             if start > end || end >= lamp_count {
                 return Err(ReportError::BadRange {
                     start,
@@ -221,7 +247,7 @@ pub fn decode_update(
                     count: lamp_count,
                 });
             }
-            let lamps = (start..=end).map(|lamp| (lamp, rgb, 255)).collect();
+            let lamps = (start..=end).map(|lamp| (lamp, rgb, intensity)).collect();
             Ok((LampUpdate { lamps, complete }, UpdateKind::Range))
         }
         other => Err(ReportError::UnknownReport(other)),
@@ -345,6 +371,12 @@ mod tests {
         let report = encode_multi_update(&update).unwrap();
         assert_eq!(report[0], report_id::MULTI_UPDATE);
         assert_eq!(report[2], 2, "count");
+        // Parallel arrays: two ids, then two reds, greens, blues, intensities.
+        assert_eq!(&report[3..7], &[0, 0, 5, 0], "lamp ids, 16-bit each");
+        assert_eq!(&report[7..9], &[255, 0], "red channel");
+        assert_eq!(&report[9..11], &[0, 128], "green channel");
+        assert_eq!(&report[11..13], &[0, 255], "blue channel");
+        assert_eq!(&report[13..15], &[255, 200], "intensity");
         let (decoded, kind) = decode_update(&report, 63).unwrap();
         assert_eq!(kind, UpdateKind::Multi);
         assert_eq!(decoded, update);
@@ -396,7 +428,8 @@ mod tests {
 
     #[test]
     fn a_range_update_expands_to_every_lamp_in_the_range() {
-        let mut report = vec![report_id::RANGE_UPDATE, 0x01, 0, 0, 3, 0, 10, 20, 30];
+        // id, flags, start, end, r, g, b, intensity
+        let mut report = vec![report_id::RANGE_UPDATE, 0x01, 0, 0, 3, 0, 10, 20, 30, 200];
         report[2..4].copy_from_slice(&2u16.to_le_bytes());
         report[4..6].copy_from_slice(&4u16.to_le_bytes());
         let (update, kind) = decode_update(&report, 63).unwrap();
@@ -406,11 +439,18 @@ mod tests {
         assert_eq!(update.lamps[2].0, 4);
         assert!(update.complete);
         assert!(update.lamps.iter().all(|(_, rgb, _)| rgb == &[10, 20, 30]));
+        assert!(
+            update
+                .lamps
+                .iter()
+                .all(|(_, _, intensity)| *intensity == 200),
+            "the intensity byte is carried, not dropped"
+        );
     }
 
     #[test]
     fn an_inverted_range_is_rejected() {
-        let mut report = vec![report_id::RANGE_UPDATE, 0, 5, 0, 2, 0, 1, 2, 3];
+        let mut report = vec![report_id::RANGE_UPDATE, 0, 5, 0, 2, 0, 1, 2, 3, 255];
         report[2..4].copy_from_slice(&5u16.to_le_bytes());
         report[4..6].copy_from_slice(&2u16.to_le_bytes());
         let error = decode_update(&report, 63).expect_err("5..=2 is backwards");
