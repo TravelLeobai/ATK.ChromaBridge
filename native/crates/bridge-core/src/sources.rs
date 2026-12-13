@@ -8,8 +8,10 @@
 //! verbatim. A simulated screen must never be able to pass itself off as a
 //! captured one.
 
+use crate::driver_ipc::{self, DriverClient, DriverError};
 use capture_backend::Sampler;
 use device_models::DeviceModel;
+use lighting_engine::FrameLayout;
 use lighting_engine::{DualLedMode, Rgb8, SampleRegion, SpatialMapping};
 use serde::{Deserialize, Serialize};
 use std::time::Instant;
@@ -558,5 +560,259 @@ mod tests {
             )
             .unwrap();
         assert!(output.per_key.iter().all(|c| *c == Rgb8::BLACK));
+    }
+}
+
+/// LampArray frames relayed from the virtual HID driver.
+///
+/// This is the source the whole project exists for: Chroma (or anything else
+/// speaking standard LampArray) writes colours to the virtual driver, the driver
+/// hands them to this process, and they are forwarded to the board unchanged.
+///
+/// The colours arrive in *logical lamp* order and are turned into physical LED
+/// order by , which uses . This type
+/// only reshapes the physical frame into the per-key form the engine expects, so
+/// there is exactly one place in the codebase that knows about planes.
+pub struct LampArrayFrames {
+    client: Box<dyn DriverClient>,
+    frames: u64,
+    samples: u64,
+    errors: u64,
+    detail: String,
+    available: bool,
+    reason: Option<String>,
+    last_colours: Vec<Rgb8>,
+}
+
+impl LampArrayFrames {
+    pub fn new(mut client: Box<dyn DriverClient>) -> Self {
+        let mut available = true;
+        let mut reason = None;
+        let mut detail = String::from("waiting for the first frame");
+
+        // Ask once, at construction, whether the driver is there at all. Saying
+        // "no frames yet" when the driver is absent would be a lie the UI would
+        // repeat to the user.
+        match client.info() {
+            Ok(info) => {
+                detail = format!("driver ABI {}, {} lamps", info.abi_version, info.lamp_count);
+            }
+            Err(error) => {
+                available = false;
+                reason = Some(format!("the LampArray driver is not available: {error}"));
+                detail = reason.clone().unwrap_or_default();
+            }
+        }
+
+        Self {
+            client,
+            frames: 0,
+            samples: 0,
+            errors: 0,
+            detail,
+            available,
+            reason,
+            last_colours: Vec::new(),
+        }
+    }
+
+    /// A source backed by the mock driver, for tests and for demonstrating the
+    /// pipeline before the driver can be installed. Never used for a real board:
+    /// the engine's write gate is what decides whether anything is sent.
+    pub fn mock() -> Self {
+        Self::new(Box::new(driver_ipc::MockDriverClient::default()))
+    }
+
+    /// Frames relayed so far.
+    pub fn frames(&self) -> u64 {
+        self.frames
+    }
+}
+
+impl Source for LampArrayFrames {
+    fn name(&self) -> &str {
+        "lamp array"
+    }
+
+    fn sample(
+        &mut self,
+        model: &DeviceModel,
+        _mapping: &SpatialMapping,
+        _dual_led: DualLedMode,
+        _now: Instant,
+    ) -> Result<SourceOutput, SourceError> {
+        self.samples += 1;
+
+        if !self.available {
+            return Ok(SourceOutput::black(model.keys.len()));
+        }
+
+        match self.client.next_frame() {
+            Ok(frame) => {
+                self.frames += 1;
+                let layout = FrameLayout {
+                    planes: 2,
+                    leds_per_plane: model.keys.len(),
+                    key_count: model.keys.len(),
+                };
+                match driver_ipc::LampArraySource::new(layout) {
+                    Ok(mapper) => match mapper.physical_frame(&frame) {
+                        Ok(physical) => {
+                            let mut per_key = Vec::with_capacity(model.keys.len());
+                            let mut bands = Vec::with_capacity(model.keys.len());
+                            for key in 0..model.keys.len() {
+                                let upper = physical
+                                    .get(layout.physical_index(key, 0))
+                                    .copied()
+                                    .map(Rgb8::from_array)
+                                    .unwrap_or(Rgb8::BLACK);
+                                let lower = physical
+                                    .get(layout.physical_index(key, 1))
+                                    .copied()
+                                    .map(Rgb8::from_array)
+                                    .unwrap_or(Rgb8::BLACK);
+                                per_key.push(upper);
+                                bands.push((upper, lower));
+                            }
+                            self.last_colours = per_key.clone();
+                            self.detail =
+                                format!("frame {} from the lamp array driver", frame.sequence);
+                            return Ok(SourceOutput {
+                                per_key,
+                                bands: Some(bands),
+                                detail: self.detail.clone(),
+                            });
+                        }
+                        Err(error) => {
+                            self.errors += 1;
+                            self.detail = format!("the driver frame did not map: {error}");
+                        }
+                    },
+                    Err(error) => {
+                        self.errors += 1;
+                        self.detail = format!("the LED layout was rejected: {error}");
+                    }
+                }
+            }
+            Err(DriverError::NotFound) => {
+                // Nothing new is the normal case on a slow light effect: hold the
+                // last colours rather than flashing black between frames.
+                self.detail = "no new frame; holding the last one".into();
+            }
+            Err(error) => {
+                self.errors += 1;
+                self.available = false;
+                self.reason = Some(format!("the LampArray driver stopped answering: {error}"));
+                self.detail = self.reason.clone().unwrap_or_default();
+            }
+        }
+
+        let per_key = if self.last_colours.len() == model.keys.len() {
+            self.last_colours.clone()
+        } else {
+            vec![Rgb8::BLACK; model.keys.len()]
+        };
+        Ok(SourceOutput {
+            per_key,
+            bands: None,
+            detail: self.detail.clone(),
+        })
+    }
+
+    fn status(&self) -> SourceStatus {
+        SourceStatus {
+            name: "lamp array".into(),
+            kind: "lamparray".into(),
+            available: self.available,
+            simulated: false,
+            reason: self.reason.clone(),
+            detail: self.detail.clone(),
+            sample_ms: 0.0,
+            samples: self.samples,
+            errors: self.errors,
+        }
+    }
+
+    fn is_simulated(&self) -> bool {
+        false
+    }
+}
+
+/// The LampArray path end to end: a committed driver frame becomes per-key
+/// colours with both LEDs addressed, and an absent driver says so.
+#[cfg(test)]
+mod lamp_array_tests {
+    use super::*;
+
+    fn mapping() -> SpatialMapping {
+        SpatialMapping::Uniform {
+            region: SampleRegion::FULL,
+        }
+    }
+
+    #[test]
+    fn a_lamp_array_frame_reaches_every_key_and_both_leds() {
+        use crate::driver_ipc::{FrameFlags, MockDriverClient};
+        use lamparray::TopologyKind;
+
+        let mut client = MockDriverClient::new(TopologyKind::Keyboard63);
+        // 63 lamps, each a different colour, so a shifted or duplicated index
+        // shows up as a mismatch rather than passing by luck.
+        let colors: Vec<[u8; 3]> = (0..63u8)
+            .map(|index| [index.wrapping_mul(4), 255 - index, index])
+            .collect();
+        client
+            .server_mut()
+            .commit(&colors, FrameFlags::COMPLETE, 0)
+            .expect("63 colours is one of the two topologies");
+
+        let mut source = super::LampArrayFrames::new(Box::new(client));
+        let model = DeviceModel::from_json(device_models::BUILTIN_FUZZY63_V2)
+            .expect("the built-in model parses");
+        let output = source
+            .sample(&model, &mapping(), DualLedMode::SameColor, Instant::now())
+            .expect("a sample never fails while the driver is answering");
+
+        assert_eq!(output.per_key.len(), 63, "one colour per key");
+        for (index, colour) in colors.iter().enumerate() {
+            assert_eq!(
+                output.per_key[index],
+                Rgb8::from_array(*colour),
+                "key {index} took the wrong lamp's colour"
+            );
+        }
+
+        let bands = output.bands.expect("the split modes need both LEDs");
+        assert_eq!(bands.len(), 63);
+        for (index, colour) in colors.iter().enumerate() {
+            // A 63-lamp topology gives each key's two LEDs the same colour.
+            assert_eq!(bands[index].0, Rgb8::from_array(*colour));
+            assert_eq!(bands[index].1, Rgb8::from_array(*colour));
+        }
+        assert_eq!(source.frames(), 1);
+        assert!(source.status().available);
+    }
+
+    #[test]
+    fn a_missing_driver_reports_itself_unavailable_instead_of_going_black_silently() {
+        use crate::driver_ipc::UnavailableDriverClient;
+
+        let mut source = super::LampArrayFrames::new(Box::new(UnavailableDriverClient::new()));
+        let model = DeviceModel::from_json(device_models::BUILTIN_FUZZY63_V2)
+            .expect("the built-in model parses");
+        let output = source
+            .sample(&model, &mapping(), DualLedMode::SameColor, Instant::now())
+            .expect("sample does not fail");
+
+        assert_eq!(output.per_key.len(), 63);
+        let status = source.status();
+        assert!(
+            !status.available,
+            "an absent driver must not look available"
+        );
+        assert!(
+            status.reason.unwrap_or_default().contains("not installed"),
+            "the reason has to say why"
+        );
     }
 }

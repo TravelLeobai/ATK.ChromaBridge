@@ -653,6 +653,13 @@ pub fn make_source(settings: &Settings) -> Box<dyn Source> {
             settings.source.stale_after_ms,
         )),
         SourceKind::Chroma => Box::new(ChromaSource::new()),
+        // Until the Windows device transport exists there is no way to open the
+        // driver interface, so this reports itself unavailable rather than
+        // quietly substituting the mock: a mock that looks like a driver is how
+        // "Chroma is working" gets claimed without Chroma running.
+        SourceKind::LampArray => Box::new(crate::sources::LampArrayFrames::new(Box::new(
+            crate::driver_ipc::UnavailableDriverClient::new(),
+        ))),
     }
 }
 

@@ -63,6 +63,11 @@ pub enum SourceKind {
     Chroma,
     /// Local screen capture.
     Screen,
+    /// Colours relayed from the Windows LampArray virtual driver.
+    ///
+    /// This is the shipping path: Chroma writes to the virtual HID device, the
+    /// driver hands the frames over, and they go to the board untouched.
+    LampArray,
 }
 
 impl SourceKind {
@@ -73,6 +78,7 @@ impl SourceKind {
             SourceKind::TestPattern => "test pattern",
             SourceKind::Chroma => "Razer Chroma",
             SourceKind::Screen => "screen capture",
+            SourceKind::LampArray => "lamp array",
         }
     }
 
