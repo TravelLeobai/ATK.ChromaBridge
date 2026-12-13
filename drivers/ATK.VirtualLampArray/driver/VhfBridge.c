@@ -92,9 +92,9 @@ static VOID AtkVlampVhfGetFeature(
         const ATK_LAMP_GEOMETRY* lamp;
         atk_u32 built;
 
-        WdfSpinlockAcquire(context->FrameLock);
+        WdfSpinLockAcquire(context->FrameLock);
         lampId = context->PendingLampId;
-        WdfSpinlockRelease(context->FrameLock);
+        WdfSpinLockRelease(context->FrameLock);
 
         lamp = AtkLampGeometry(context->LampCount, lampId);
         if (lamp == NULL) {
@@ -159,9 +159,9 @@ static VOID AtkVlampVhfSetFeature(
                 idPrefixed,
                 context->LampCount,
                 &lampId) == ATK_STATUS_OK) {
-            WdfSpinlockAcquire(context->FrameLock);
+            WdfSpinLockAcquire(context->FrameLock);
             context->PendingLampId = lampId;
-            WdfSpinlockRelease(context->FrameLock);
+            WdfSpinLockRelease(context->FrameLock);
             status = STATUS_SUCCESS;
         }
     }

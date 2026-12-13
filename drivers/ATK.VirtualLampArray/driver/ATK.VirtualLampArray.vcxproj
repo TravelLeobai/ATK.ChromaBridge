@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  ATK.VirtualLampArray -- KMDF driver project for the virtual LampArray.
+  ATK.VirtualLampArray - KMDF driver project for the virtual LampArray.
 
   Builds with the WDK's "WindowsKernelModeDriver10.0" toolset, which is what the
   EWDK ships (see ../BUILD.md).  The only non-default link input is VhfKm.lib,

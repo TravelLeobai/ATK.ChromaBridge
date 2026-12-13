@@ -100,11 +100,11 @@ static VOID AtkVlampReject(
     _In_ atk_u32 ReportId,
     _In_ NTSTATUS Status)
 {
-    WdfSpinlockAcquire(Context->FrameLock);
+    WdfSpinLockAcquire(Context->FrameLock);
     Context->Rejected++;
     Context->LastRejectedReportId = ReportId;
     Context->LastRejectedStatus   = (long)Status;
-    WdfSpinlockRelease(Context->FrameLock);
+    WdfSpinLockRelease(Context->FrameLock);
 }
 
 /* ------------------------------------------------------------------------- */
@@ -157,13 +157,13 @@ NTSTATUS AtkVlampHandleOutputReport(
     }
 
     if (effectiveId == ATK_REPORT_ID_CONTROL) {
-        WdfSpinlockAcquire(Context->FrameLock);
+        WdfSpinLockAcquire(Context->FrameLock);
         Context->Autonomous = (atk_u8)(decoded.Autonomous ? 1 : 0);
-        WdfSpinlockRelease(Context->FrameLock);
+        WdfSpinLockRelease(Context->FrameLock);
         return STATUS_SUCCESS;
     }
 
-    WdfSpinlockAcquire(Context->FrameLock);
+    WdfSpinLockAcquire(Context->FrameLock);
 
     for (index = 0; index < decoded.LampCount; index++) {
         atk_u16 lamp = decoded.Lamps[index].LampId;
@@ -197,7 +197,7 @@ NTSTATUS AtkVlampHandleOutputReport(
         Context->BatchOpen = 1;
     }
 
-    WdfSpinlockRelease(Context->FrameLock);
+    WdfSpinLockRelease(Context->FrameLock);
     return STATUS_SUCCESS;
 }
 
@@ -250,7 +250,7 @@ static NTSTATUS AtkVlampIoctlGetInfo(
     info->BoundingHeightUm = ATK_LAMP_ARRAY_BOUNDING_HEIGHT_UM;
     info->BoundingDepthUm  = ATK_LAMP_ARRAY_BOUNDING_DEPTH_UM;
 
-    WdfSpinlockAcquire(Context->FrameLock);
+    WdfSpinLockAcquire(Context->FrameLock);
     info->AutonomousMode      = Context->Autonomous;
     info->CommittedFrames     = Context->Commits;
     info->DroppedFrames       = Context->DroppedFrames;
@@ -259,7 +259,7 @@ static NTSTATUS AtkVlampIoctlGetInfo(
     info->LastRejectedStatus  = Context->LastRejectedStatus;
     info->LastRejectedReportId = Context->LastRejectedReportId;
     info->PendingFrames       = Context->RingCount;
-    WdfSpinlockRelease(Context->FrameLock);
+    WdfSpinLockRelease(Context->FrameLock);
 
     *Written = sizeof(ATK_VLAMP_DEVICE_INFO);
     return STATUS_SUCCESS;
@@ -292,14 +292,14 @@ static NTSTATUS AtkVlampIoctlGetFrame(
 
     /* Pop one frame.  Never waits: an empty queue is STATUS_NOT_FOUND, which the
      * consumer treats as "nothing new" and retries. */
-    WdfSpinlockAcquire(Context->FrameLock);
+    WdfSpinLockAcquire(Context->FrameLock);
     if (Context->RingCount > 0) {
         entry = Context->Ring[Context->RingTail];
         Context->RingTail = (Context->RingTail + 1) % ATK_VLAMP_RING_SLOTS;
         Context->RingCount--;
         haveFrame = TRUE;
     }
-    WdfSpinlockRelease(Context->FrameLock);
+    WdfSpinLockRelease(Context->FrameLock);
 
     if (!haveFrame) {
         return STATUS_NOT_FOUND;
@@ -345,7 +345,7 @@ static NTSTATUS AtkVlampIoctlGetState(
     state->AbiVersion   = ATK_VLAMP_ABI_VERSION;
     state->QueueCapacity = ATK_VLAMP_RING_SLOTS;
 
-    WdfSpinlockAcquire(Context->FrameLock);
+    WdfSpinLockAcquire(Context->FrameLock);
     state->CommittedFrames     = Context->Commits;
     state->DroppedFrames       = Context->DroppedFrames;
     state->PartialBatches      = Context->PartialBatches;
@@ -354,7 +354,7 @@ static NTSTATUS AtkVlampIoctlGetState(
     state->LastRejectedStatus  = Context->LastRejectedStatus;
     state->LastRejectedReportId = Context->LastRejectedReportId;
     state->AutonomousMode      = Context->Autonomous;
-    WdfSpinlockRelease(Context->FrameLock);
+    WdfSpinLockRelease(Context->FrameLock);
 
     state->LampCount        = Context->LampCount;
     state->ReportLayout     = (unsigned short)Context->ReportLayout;
@@ -390,9 +390,9 @@ static NTSTATUS AtkVlampIoctlSetAutonomous(
         return STATUS_INVALID_PARAMETER;
     }
 
-    WdfSpinlockAcquire(Context->FrameLock);
+    WdfSpinLockAcquire(Context->FrameLock);
     Context->Autonomous = (atk_u8)set->AutonomousMode;
-    WdfSpinlockRelease(Context->FrameLock);
+    WdfSpinLockRelease(Context->FrameLock);
     return STATUS_SUCCESS;
 }
 
@@ -428,7 +428,7 @@ static NTSTATUS AtkVlampIoctlSetTopology(
         return STATUS_INVALID_PARAMETER;
     }
 
-    WdfSpinlockAcquire(Context->FrameLock);
+    WdfSpinLockAcquire(Context->FrameLock);
     Context->LampCount    = lampCount;
     Context->TopologyKind = (atk_u16)set->TopologyKind;
     Context->BatchOpen    = 0;
@@ -437,7 +437,7 @@ static NTSTATUS AtkVlampIoctlSetTopology(
     Context->RingTail     = 0;
     RtlZeroMemory(Context->Staging, sizeof(Context->Staging));
     RtlZeroMemory(Context->Committed, sizeof(Context->Committed));
-    WdfSpinlockRelease(Context->FrameLock);
+    WdfSpinLockRelease(Context->FrameLock);
 
     return STATUS_SUCCESS;
 }
