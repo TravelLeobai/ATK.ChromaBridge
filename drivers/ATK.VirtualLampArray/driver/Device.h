@@ -23,14 +23,17 @@
 
 /* How a multi-update report is packed.
  *
- * ATK_LAYOUT_INTERLEAVED is what protocol.rs writes and reads: one 6-byte
- * record per lamp.  ATK_LAYOUT_GROUPED is what the report descriptor in
- * descriptor/ declares: 32 lamp IDs, then 32 reds, then 32 greens, and so on.
- * The two disagree; see descriptor/README.md.  The default follows protocol.rs
- * because that is the file the rest of the project treats as authority, and the
- * value can be changed at runtime (IOCTL_ATK_VLAMP_SET_LAYOUT is deliberately
- * not exposed -- flip this constant, rebuild, reinstall). */
-#define ATK_VLAMP_DEFAULT_LAYOUT ATK_LAYOUT_INTERLEAVED
+ * ATK_LAYOUT_GROUPED is what the report descriptor in descriptor/ declares, and
+ * what a real HID host sends: 32 lamp IDs, then 32 reds, then 32 greens, and so
+ * on.  A HID report packs repeated fields as one array per usage, so the grouped
+ * layout is the only one the descriptor can describe.
+ *
+ * protocol.rs used to interleave one 6-byte record per lamp. Both sides were
+ * self-consistent, so unit tests passed on each side while every frame from a
+ * real host would have been misparsed. Rust moved to grouped in 71dbf05; this
+ * constant follows it, and the interleaved branch is kept only so an old capture
+ * can still be decoded by the test vectors. */
+#define ATK_VLAMP_DEFAULT_LAYOUT ATK_LAYOUT_GROUPED
 
 /* Identity of the virtual HID device.  VendorID 0x0000 / ProductID 0x0000 is
  * "no vendor": this driver must not borrow any real vendor's identifiers. */

@@ -21,7 +21,7 @@ public sealed partial class DiagnosticsPage : Page
         await Service.RefreshStatusAsync();
 
         var status = await Service.Client.StatusWithStatsAsync();
-        if (status?.Status.Scheduler is { } scheduler)
+        if (status?.Status?.Scheduler is { } scheduler)
         {
             SchedulerText.Text =
                 $"target {scheduler.TargetHz} Hz · effective {scheduler.EffectiveHz} Hz · " +
@@ -29,7 +29,7 @@ public sealed partial class DiagnosticsPage : Page
                 $"over budget {scheduler.FramesDropped} · write cost {scheduler.WriteCostUs:0} µs";
         }
 
-        if (status?.Status.Metrics is { } metrics)
+        if (status?.Status?.Metrics is { } metrics)
         {
             TimingText.Text =
                 $"source {metrics.SourceMs:0.000} ms · map {metrics.MapMs:0.000} ms · " +

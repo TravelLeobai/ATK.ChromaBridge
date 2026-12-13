@@ -98,8 +98,10 @@ typedef unsigned long long atk_u64;
 #define ATK_ATTRIBUTES_REPORT_PAYLOAD_BYTES  19u
 #define ATK_ATTRIBUTES_REQUEST_BYTES          3u
 #define ATK_ATTRIBUTES_RESPONSE_BYTES        23u
-#define ATK_RANGE_UPDATE_REPORT_BYTES         9u  /* id + 8 payload bytes */
-#define ATK_RANGE_UPDATE_REPORT_BYTES_EXTENDED 10u  /* + the intensity channel */
+/* id + flags + start(2) + end(2) + r + g + b + intensity = 10.
+ * The old 9-byte minimum let a caller read the intensity byte from a buffer that
+ * was never long enough. There is one length now, and it is this one. */
+#define ATK_RANGE_UPDATE_REPORT_BYTES         10u
 #define ATK_CONTROL_REPORT_BYTES              2u
 
 /* ------------------------------------------------------------------------- */

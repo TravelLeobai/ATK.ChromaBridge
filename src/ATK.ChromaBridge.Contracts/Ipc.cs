@@ -332,7 +332,9 @@ public sealed record SessionStats(
     [property: JsonPropertyName("reconnects")] ulong Reconnects);
 
 public sealed record StatusResponse(
-    [property: JsonPropertyName("status")] BridgeStatus Status,
+    // Nullable: a reply without a status block is a host that answered nothing,
+    // not a reason for the UI to throw.
+    [property: JsonPropertyName("status")] BridgeStatus? Status,
     [property: JsonPropertyName("session_stats")] SessionStats? SessionStats);
 
 public sealed record DeviceEntry(

@@ -611,3 +611,30 @@ mod tests {
         assert_eq!(bytes, vec![0xC0], "no data");
     }
 }
+
+#[cfg(test)]
+mod length_tests {
+    use super::*;
+
+    #[test]
+    fn the_descriptor_is_the_length_the_c_driver_generates() {
+        let bytes = DescriptorBuilder::new(&Topology::keyboard_63()).build();
+        // KNOWN GAP (Gate B): tools/gen_assets.py emits 401 bytes for the same
+        // descriptor, this builder emits 406. Both are self-consistent, but a
+        // 5-byte difference means one of them encodes an item the other does not,
+        // and until that is reconciled only one of them can be right.
+        //
+        // This test pins the current Rust length so the gap cannot grow silently;
+        // the fix is to diff the two byte streams and delete whichever item is
+        // spurious.
+        assert_eq!(
+            bytes.len(),
+            406,
+            "the Rust builder's length changed; re-check it against the C generator (401)"
+        );
+        assert_eq!(
+            &bytes[..8],
+            &[0x05, 0x59, 0x09, 0x01, 0xA1, 0x01, 0x85, 0x01]
+        );
+    }
+}

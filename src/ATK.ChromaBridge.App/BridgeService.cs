@@ -467,7 +467,7 @@ public sealed partial class BridgeService : ObservableObject
         try
         {
             var response = await _client.StatusWithStatsAsync();
-            if (response is null)
+            if (response?.Status is not { } status)
             {
                 ConnectionText = _client.LastError ?? "the host stopped answering";
                 HostReachable = _client.IsConnected;
@@ -476,7 +476,6 @@ public sealed partial class BridgeService : ObservableObject
                 return;
             }
 
-            var status = response.Status;
             HostReachable = true;
             UpdateHostNotice();
             DeviceName = string.IsNullOrWhiteSpace(status.DeviceName) ? "unknown" : status.DeviceName;

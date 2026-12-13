@@ -260,7 +260,7 @@ void test_descriptor_array(const unsigned char* bytes, unsigned length, unsigned
              shape_bits(shapes, 8, ATK_REPORT_ID_ATTRIBUTES_RESPONSE, 0));
     CHECK_EQ((ATK_MULTI_UPDATE_REPORT_BYTES - 1u) * 8u,
              shape_bits(shapes, 8, ATK_REPORT_ID_MULTI_UPDATE, 1));
-    CHECK_EQ((ATK_RANGE_UPDATE_REPORT_BYTES_EXTENDED - 1u) * 8u,
+    CHECK_EQ((ATK_RANGE_UPDATE_REPORT_BYTES - 1u) * 8u,
              shape_bits(shapes, 8, ATK_REPORT_ID_RANGE_UPDATE, 1));
     CHECK_EQ((ATK_CONTROL_REPORT_BYTES - 1u) * 8u,
              shape_bits(shapes, 8, ATK_REPORT_ID_CONTROL, 1));
