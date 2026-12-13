@@ -63,6 +63,13 @@ pub const LAMPARRAY_INTERFACE_CLASS_GUID: &str = "4D1E55B2-F16F-11CF-88CB-001111
 pub const PROJECT_VIRTUAL_HARDWARE_HINT: &str = "ATKChromALampArray";
 /// How that device is expected to look in a device path, for messages.
 pub const PROJECT_VIRTUAL_DISPLAY: &str = r"ROOT\ATKChromaLampArray";
+
+/// Container id written by the driver INF ().
+///
+/// Checking it as well as the hardware id means the CLI still recognises this
+/// project's device if the hardware id is ever renamed, and lets `status` say
+/// "present but renamed" instead of a misleading "not found".
+pub const PROJECT_VIRTUAL_CONTAINER: &str = "f3a2c7d1-5b84-4e96-8c27-6d1f9a3b5e02";
 /// The container id property, used to group a device's interfaces.
 const CONTAINER_ID_PROPERTY: &str = "System.Devices.ContainerId";
 /// `LampArrayKind::Keyboard`. Spelled as a literal so the module does not need
@@ -277,6 +284,8 @@ pub fn inspect_device(instance_id: &str) -> Result<DeviceDetail, String> {
         summary: DeviceSummary {
             instance_id: instance_id.to_string(),
             hardware_id: hardware_id_of(instance_id),
+            // The container id is read further down this function; until then
+            // only the hardware id is available, so this is a first pass.
             is_project_virtual: is_project_virtual_device(instance_id, None, None),
             ..Default::default()
         },
@@ -383,8 +392,11 @@ fn summarise(info: &DeviceInformation) -> DeviceSummary {
         Err(error) => problems.push(format!("container id: {error}")),
     }
     summary.hardware_id = hardware_id_of(&summary.instance_id);
-    summary.is_project_virtual =
-        is_project_virtual_device(&summary.instance_id, summary.container_id.as_deref(), None);
+    summary.is_project_virtual = is_project_virtual_device(
+        &summary.instance_id,
+        summary.container_id.as_deref(),
+        Some(PROJECT_VIRTUAL_CONTAINER),
+    );
 
     match fetch_device(&summary.instance_id) {
         Ok(array) => {
@@ -1152,5 +1164,43 @@ mod tests {
         let detail = inspect_device(&devices[0].instance_id).expect("inspect failed");
         assert!(!detail.lamps.is_empty());
         println!("{detail:#?}");
+    }
+
+    /// The INF and the installer script are the two places outside Rust that
+    /// spell the device identity. If either drifts from these constants, the
+    /// driver installs under a name the CLI cannot find - and the symptom is a
+    /// misleading "not installed" rather than an obvious mismatch.
+    #[test]
+    fn the_inf_and_the_installer_agree_with_this_module() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .join("..")
+            .join("drivers")
+            .join("ATK.VirtualLampArray");
+
+        let inf_bytes = std::fs::read(root.join("driver").join("ATK.VirtualLampArray.inf"))
+            .expect("the INF is part of the repository");
+        // The INF is UTF-16LE with a BOM; take the even bytes of each pair.
+        let inf: String = inf_bytes
+            .chunks_exact(2)
+            .map(|pair| pair[0] as char)
+            .collect();
+
+        assert!(
+            inf.contains(PROJECT_VIRTUAL_DISPLAY),
+            "the INF must declare {PROJECT_VIRTUAL_DISPLAY}"
+        );
+        assert!(
+            inf.to_ascii_lowercase().contains(PROJECT_VIRTUAL_CONTAINER),
+            "the INF's ContainerID must be {PROJECT_VIRTUAL_CONTAINER}"
+        );
+
+        let installer = std::fs::read_to_string(root.join("installer").join("AtkVlamp.Common.ps1"))
+            .expect("the installer helper is part of the repository");
+        assert!(
+            installer.contains(PROJECT_VIRTUAL_DISPLAY),
+            "the installer must target {PROJECT_VIRTUAL_DISPLAY}"
+        );
     }
 }
