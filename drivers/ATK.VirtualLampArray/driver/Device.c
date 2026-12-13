@@ -603,7 +603,14 @@ NTSTATUS EvtAtkDeviceAdd(
     /* D:P -> DACL present, no SACL.  GA = generic all, GRGW = generic read and
      * write.  SY = LocalSystem, BA = Builtin\Administrators, WD = Everyone. */
     DECLARE_CONST_UNICODE_STRING(
-        sddlString, L"D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GRGW;;;WD)");
+        /* SYSTEM and administrators get full access; ordinary users get read only.
+     *
+     * This used to grant GRGW to WD (Everyone), which let any user on the
+     * machine call SET_TOPOLOGY and change the lamp count, LED indexing and
+     * kernel buffer sizing out from under a running Chroma session. The write
+     * IOCTLs now need elevation, which is the right cost for a rare, structural
+     * change. Reading frames - what the bridge does all day - stays unprivileged. */
+    sddlString, L"D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GR;;;BU)");
 
     PAGED_CODE();
 
@@ -647,7 +654,11 @@ NTSTATUS EvtAtkDeviceAdd(
     context->ReportLayout     = (int)AtkVlampReadRegistryUshort(
         device, L"ReportLayout", (atk_u16)ATK_VLAMP_DEFAULT_LAYOUT);
     if (context->ReportLayout != ATK_LAYOUT_GROUPED) {
-        context->ReportLayout = ATK_LAYOUT_INTERLEAVED;
+        /* Never fall back to the interleaved layout. protocol.rs and the HID
+         * descriptor both use grouped now, so an interleaved driver would
+         * misparse every frame from a real host while each side's own tests
+         * stayed green. A stale registry value is ignored, not obeyed. */
+        context->ReportLayout = ATK_LAYOUT_GROUPED;
     }
 
     configured = AtkVlampReadRegistryUshort(
