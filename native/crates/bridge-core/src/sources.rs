@@ -563,6 +563,31 @@ mod tests {
     }
 }
 
+/// What makes one snapshot different from another.
+///
+/// Sequence numbers restart when a device instance is recreated, so the epoch
+/// belongs in the key. Until ABI v2 carries an epoch this holds a placeholder
+/// that cannot collide with a real one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct SnapshotKey {
+    device_epoch: u64,
+    topology_version: u32,
+    sequence: u32,
+}
+
+impl SnapshotKey {
+    fn of(frame: &crate::driver_ipc::DriverFrame) -> Self {
+        Self {
+            // ABI v2 adds the driver's epoch here; 0 until then, and a driver
+            // that only just started counting is still indistinguishable from a
+            // repeat, which is exactly the bug this field exists to prevent.
+            device_epoch: 0,
+            topology_version: frame.lamp_count() as u32,
+            sequence: frame.sequence,
+        }
+    }
+}
+
 /// LampArray frames relayed from the virtual HID driver.
 ///
 /// This is the source the whole project exists for: Chroma (or anything else
@@ -582,16 +607,19 @@ pub struct LampArrayFrames {
     available: bool,
     reason: Option<String>,
     last_colours: Vec<Rgb8>,
-    /// Sequence number of the last frame we acted on.
+    /// Identity of the last snapshot we acted on.
     ///
-    /// The driver is moving to snapshot semantics: GET_FRAME will keep returning
-    /// the newest committed frame rather than handing it out once. That is the
-    /// right contract - a second consumer can no longer steal the frame out from
-    /// under the bridge - but it means "the same frame again" is now a normal
-    /// answer, so repeats have to be recognised here rather than counted as new
-    /// work.
-    last_sequence: Option<u32>,
-    repeats: u64,
+    /// GET_FRAME is a non-destructive snapshot read: the same frame comes back
+    /// until the driver commits a new one, so "the same frame again" is normal
+    /// and must not be pushed to the board twice. The key is not the sequence
+    /// alone - a driver restart (or a topology change) starts counting again at
+    /// 1, and sequence 1 of a new epoch is a different frame, not a repeat.
+    ///
+    ///  and  join this key once ABI v2 lands;
+    /// keeping the key in one struct means that is a one-line change rather
+    /// than a hunt through the module.
+    last_snapshot: Option<SnapshotKey>,
+    repeated_snapshot_reads: u64,
 }
 
 impl LampArrayFrames {
@@ -631,8 +659,8 @@ impl LampArrayFrames {
             available,
             reason,
             last_colours: Vec::new(),
-            last_sequence: None,
-            repeats: 0,
+            last_snapshot: None,
+            repeated_snapshot_reads: 0,
         }
     }
 
@@ -648,9 +676,12 @@ impl LampArrayFrames {
         self.frames
     }
 
-    /// How many times the driver handed back a frame we had already rendered.
-    pub fn repeats(&self) -> u64 {
-        self.repeats
+    /// How many snapshot reads returned a frame we had already rendered.
+    ///
+    /// This counts reads, not lights: it says nothing about how many effects
+    /// Chroma produced, only that the driver's newest frame had not changed.
+    pub fn repeated_snapshot_reads(&self) -> u64 {
+        self.repeated_snapshot_reads
     }
 }
 
@@ -674,10 +705,11 @@ impl Source for LampArrayFrames {
 
         match self.client.next_frame() {
             Ok(frame) => {
-                if self.last_sequence == Some(frame.sequence) {
+                let key = SnapshotKey::of(&frame);
+                if self.last_snapshot == Some(key) {
                     // A snapshot we have already rendered. Not an error, not new
                     // work: leave the colours alone and say so.
-                    self.repeats += 1;
+                    self.repeated_snapshot_reads += 1;
                     self.detail = format!("frame {} is unchanged", frame.sequence);
                     let per_key = if self.last_colours.len() == model.keys.len() {
                         self.last_colours.clone()
@@ -690,7 +722,7 @@ impl Source for LampArrayFrames {
                         detail: self.detail.clone(),
                     });
                 }
-                self.last_sequence = Some(frame.sequence);
+                self.last_snapshot = Some(key);
                 self.frames += 1;
                 let layout = FrameLayout {
                     planes: 2,
