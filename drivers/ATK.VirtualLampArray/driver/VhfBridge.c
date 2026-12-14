@@ -114,6 +114,19 @@ static VOID AtkVlampVhfGetFeature(
         } else {
             HidTransferPacket->reportBufferLen = built;
             status = STATUS_SUCCESS;
+
+            /* Windows reads the lamp table as a loop: one SetFeature(2) to
+             * choose a starting lamp, then GetFeature(3) repeatedly and expect
+             * the next lamp each time. The reference implementation advances
+             * the cursor after every answer and wraps to 0 past the last lamp.
+             * Returning the same lamp every time makes the caller's walk
+             * never finish. */
+            WdfSpinLockAcquire(context->FrameLock);
+            if (context->LampCount > 0u) {
+                atk_u16 next = (atk_u16)(lampId + 1u);
+                context->PendingLampId = (next >= context->LampCount) ? 0u : next;
+            }
+            WdfSpinLockRelease(context->FrameLock);
         }
         break;
     }
@@ -163,6 +176,13 @@ static VOID AtkVlampVhfSetFeature(
             context->PendingLampId = lampId;
             WdfSpinLockRelease(context->FrameLock);
             status = STATUS_SUCCESS;
+        } else {
+            /* The reference implementation resets the walk to lamp 0 when the
+             * requested id is out of range. Leaving the old cursor behind would
+             * continue from wherever the previous walk stopped. */
+            WdfSpinLockAcquire(context->FrameLock);
+            context->PendingLampId = 0u;
+            WdfSpinLockRelease(context->FrameLock);
         }
     } else if (reportId == ATK_REPORT_ID_MULTI_UPDATE ||
                reportId == ATK_REPORT_ID_RANGE_UPDATE ||
