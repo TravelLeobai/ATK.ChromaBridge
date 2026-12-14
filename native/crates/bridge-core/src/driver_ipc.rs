@@ -63,7 +63,7 @@ use lamparray::{Topology, TopologyKind};
 use lighting_engine::FrameLayout;
 
 /// `ATK_VLAMP_ABI_VERSION`. Bumped whenever a structure below changes shape.
-pub const ABI_VERSION: u32 = 1;
+pub const ABI_VERSION: u32 = 2;
 
 /// `ATK_VLAMP_MAX_LAMPS`: the colour box in `ATK_VLAMP_FRAME` is always this
 /// wide, whatever the current topology is.
@@ -142,6 +142,13 @@ pub enum DriverError {
     /// `STATUS_NOT_FOUND`: the frame queue is empty. Never blocks; retry.
     #[error("no unread frame in the driver queue")]
     NotFound,
+    /// The driver no longer implements this command.
+    ///
+    /// ABI v2 retired the two private write ioctls: the standard HID LampArray
+    /// path owns AutonomousMode, and topology is fixed at install time. An old
+    /// caller must be told that plainly, not be handed an unrelated failure.
+    #[error("{what} is not supported by this driver (ABI v2 retired it)")]
+    NotSupported { what: &'static str },
     /// `STATUS_BUFFER_TOO_SMALL`, or a short buffer: `needed` bytes were wanted.
     #[error("{what} needs {needed} bytes, the buffer holds {got}")]
     Truncated {
@@ -1898,11 +1905,14 @@ mod tests {
     #[test]
     fn a_buffer_of_the_wrong_abi_version_is_refused() {
         let mut bytes = encode_device_info(&info(TopologyKind::Keyboard63));
-        bytes[4..8].copy_from_slice(&2u32.to_le_bytes());
+        // A version that is wrong by definition: the previous ABI, so this reads
+        // the same way whatever the current constant happens to be.
+        let stale = ABI_VERSION - 1;
+        bytes[4..8].copy_from_slice(&stale.to_le_bytes());
         assert_eq!(
             decode_device_info(&bytes),
             Err(DriverError::RevisionMismatch {
-                found: 2,
+                found: stale,
                 expected: ABI_VERSION,
             })
         );
