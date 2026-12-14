@@ -11,6 +11,7 @@ members = [
     "crates/bridge-core",
     "crates/bridge-host",
     "crates/atkbridge-cli",
+    "crates/lamp-probe",
 ]
 
 [workspace.package]

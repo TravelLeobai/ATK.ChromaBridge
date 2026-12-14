@@ -1,0 +1,21 @@
+[package]
+name = "lamp-probe"
+description = "Standalone WinRT LampArray probe: asserts the device can be opened, independent of the bridge CLI."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "lamp-probe"
+path = "src/main.rs"
+
+[dependencies]
+
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true, features = [
+    "Devices_Lights",
+    "Devices_Enumeration",
+    "Foundation",
+    "Foundation_Collections",
+    "Win32_System_WinRT",
+] }
