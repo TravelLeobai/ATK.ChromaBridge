@@ -54,6 +54,7 @@ dependencies = [
  "serde_json",
  "tracing",
  "tracing-subscriber",
+ "windows",
 ]
 
 [[package]]
@@ -71,12 +72,14 @@ dependencies = [
  "capture-backend",
  "chroma-backend",
  "device-models",
+ "lamparray",
  "lighting-engine",
  "parking_lot",
  "serde",
  "serde_json",
  "thiserror",
  "tracing",
+ "windows",
 ]
 
 [[package]]
