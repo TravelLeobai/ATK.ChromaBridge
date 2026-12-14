@@ -33,21 +33,29 @@ use windows::Devices::Lights::LampArray;
 use windows::Foundation::IPropertyValue;
 
 pub const USAGE: &str = "\
-lamparray — read-only LampArray (HID usage page 0x59) diagnostics
+lamparray — LampArray (HID usage page 0x59) diagnostics and virtual-device tests
 
 USAGE:
     atkbridge lamparray <command> [argument]
 
-COMMANDS:
+DIAGNOSTIC COMMANDS (read-only):
     list                    every LampArray device Windows can see
     inspect <index|id>      geometry and per-lamp capabilities of one device
     status                  one line: how many, how many keyboards, project device present
     monitor [seconds]       re-enumerate once a second and report hot-plug changes
 
+M3 TEST COMMANDS (virtual LampArray device ONLY):
+    test-pattern            write a deterministic per-lamp RGB pattern
+    test-gradient           write a smooth RGB rainbow gradient
+    test-animation [--fps N] [--frames N]
+                            write a 30-60 fps multi-frame animation
+    verify-roundtrip [--mock] [--topology 63|126]
+                            write a pattern and verify the driver DriverFrame matches
+
 NOTES:
-    Every command is read-only; none of them opens the device or writes a colour.
-    Colours cannot be read: the LampArray API only sets colours, so nothing here
-    can tell you what another lighting controller is currently showing.";
+    Diagnostic commands are read-only; none of them opens the device or writes a colour.
+    M3 test commands strictly verify Hardware ID, Container ID, Keyboard kind, and
+    lamp count (63 or 126) and refuse to touch any other LampArray device.";
 
 /// Lighting and Illumination usage page (HID 1.4, section 16) — 0x59.
 pub const LAMPARRAY_USAGE_PAGE: u16 = 89;
@@ -74,7 +82,7 @@ pub const PROJECT_VIRTUAL_CONTAINER: &str = "f3a2c7d1-5b84-4e96-8c27-6d1f9a3b5e0
 const CONTAINER_ID_PROPERTY: &str = "System.Devices.ContainerId";
 /// `LampArrayKind::Keyboard`. Spelled as a literal so the module does not need
 /// the enum import for one constant.
-const KIND_KEYBOARD: i32 = 1;
+pub(crate) const KIND_KEYBOARD: i32 = 1;
 /// How many lamps `inspect` describes one by one.
 const DETAIL_LAMP_LIMIT: i32 = 8;
 const DEFAULT_MONITOR_SECONDS: u64 = 10;
@@ -98,6 +106,14 @@ monitor — read-only. Once a second this re-enumerates the LampArray devices an
 /// Returns `Err(String)` with a message fit to print; the caller decides whether
 /// that becomes a non-zero exit. Nothing in here panics on a WinRT failure.
 pub fn run(args: &[String]) -> Result<(), String> {
+    run_with_options(args, crate::lamparray_test_cmd::TestOptions::default())
+}
+
+/// `atkbridge lamparray …` with pre-parsed top-level CLI options (`--mock`, `--json`, `--frames`).
+pub fn run_with_options(
+    args: &[String],
+    test_options: crate::lamparray_test_cmd::TestOptions,
+) -> Result<(), String> {
     let Some(command) = args.first() else {
         println!("{USAGE}");
         return Ok(());
@@ -108,6 +124,9 @@ pub fn run(args: &[String]) -> Result<(), String> {
         "inspect" | "info" => command_inspect(rest),
         "status" => command_status(),
         "monitor" => command_monitor(rest),
+        "test-pattern" | "test-gradient" | "test-animation" | "verify-roundtrip" => {
+            crate::lamparray_test_cmd::run_subcommand(command.as_str(), rest, test_options)
+        }
         "help" | "-h" | "--help" => {
             println!("{USAGE}");
             Ok(())
@@ -364,7 +383,7 @@ pub fn inspect_device(instance_id: &str) -> Result<DeviceDetail, String> {
 }
 
 /// `LampArray.FromIdAsync` — the only way from a device path to a live object.
-fn fetch_device(instance_id: &str) -> Result<LampArray, String> {
+pub(crate) fn fetch_device(instance_id: &str) -> Result<LampArray, String> {
     if instance_id.is_empty() {
         return Err("this entry has no instance id, so it cannot be opened".into());
     }
@@ -1181,11 +1200,18 @@ mod tests {
 
         let inf_bytes = std::fs::read(root.join("driver").join("ATK.VirtualLampArray.inf"))
             .expect("the INF is part of the repository");
-        // The INF is UTF-16LE with a BOM; take the even bytes of each pair.
-        let inf: String = inf_bytes
-            .chunks_exact(2)
-            .map(|pair| pair[0] as char)
-            .collect();
+        // Support both UTF-16LE (with BOM) and UTF-8 INF encodings.
+        let inf: String = if inf_bytes.starts_with(&[0xFF, 0xFE]) {
+            inf_bytes[2..]
+                .chunks_exact(2)
+                .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+                .collect::<Vec<u16>>()
+                .into_iter()
+                .map(|c| char::from_u32(c as u32).unwrap_or('\u{FFFD}'))
+                .collect()
+        } else {
+            String::from_utf8_lossy(&inf_bytes).into_owned()
+        };
 
         assert!(
             inf.contains(PROJECT_VIRTUAL_DISPLAY),

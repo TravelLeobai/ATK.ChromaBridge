@@ -47,6 +47,7 @@ static atk_u16 AtkVlampReadRegistryUshort(
 {
     WDFKEY key = NULL;
     ULONG value = 0;
+    UNICODE_STRING valueName;
     NTSTATUS status;
 
     PAGED_CODE();
@@ -59,7 +60,8 @@ static atk_u16 AtkVlampReadRegistryUshort(
         return Fallback;
     }
 
-    status = WdfRegistryQueryULong(key, ValueName, &value);
+    RtlInitUnicodeString(&valueName, ValueName);
+    status = WdfRegistryQueryULong(key, &valueName, &value);
     WdfRegistryClose(key);
     if (!NT_SUCCESS(status)) {
         return Fallback;
@@ -147,7 +149,7 @@ NTSTATUS AtkVlampHandleOutputReport(
     effectiveId = (IdPrefixed && Buffer != NULL && Length >= 1u) ? (atk_u32)Buffer[0] : ReportId;
 
     status = (ATK_REPORT_STATUS)AtkDecodeOutputReport(
-        Buffer, Length, ReportId, IdPrefixed, Context->LampCount, Context->ReportLayout, &decoded);
+        Buffer, Length, ReportId, IdPrefixed, Context->LampCount, ATK_LAYOUT_GROUPED, &decoded);
 
     if (status != ATK_STATUS_OK) {
         /* Every malformed report -- truncated, out of range, unknown ID -- is a
@@ -158,7 +160,9 @@ NTSTATUS AtkVlampHandleOutputReport(
 
     if (effectiveId == ATK_REPORT_ID_CONTROL) {
         WdfSpinLockAcquire(Context->FrameLock);
-        Context->Autonomous = (atk_u8)(decoded.Autonomous ? 1 : 0);
+        Context->Autonomous   = (atk_u8)(decoded.Autonomous ? 1 : 0);
+        Context->ControlState = (atk_u16)Context->Autonomous;
+        Context->StateSequence++;
         WdfSpinLockRelease(Context->FrameLock);
         return STATUS_SUCCESS;
     }
@@ -190,6 +194,12 @@ NTSTATUS AtkVlampHandleOutputReport(
         RtlCopyMemory(Context->Committed, Context->Staging, Context->LampCount * 3u);
         Context->Commits++;
         AtkVlampPushFrameLocked(Context, flags);
+        Context->LatestFlags          = flags | ATK_VLAMP_FRAME_COMPLETE;
+        Context->LatestTimestamp100ns =
+            Context->Ring[(Context->RingHead + ATK_VLAMP_RING_SLOTS - 1) % ATK_VLAMP_RING_SLOTS].Timestamp100ns;
+        Context->LatestLampCount      = Context->LampCount;
+        Context->FrameValid           = 1;
+        Context->StateSequence++;
     } else {
         if (Context->BatchOpen) {
             Context->PartialBatches++;
@@ -272,9 +282,7 @@ static NTSTATUS AtkVlampIoctlGetFrame(
     _Out_ size_t* Written)
 {
     ATK_VLAMP_FRAME* frame = NULL;
-    ATK_VLAMP_RING_ENTRY entry;
     PVOID buffer = NULL;
-    BOOLEAN haveFrame = FALSE;
     NTSTATUS status;
 
     if (OutputBufferLength < sizeof(ATK_VLAMP_FRAME)) {
@@ -287,33 +295,39 @@ static NTSTATUS AtkVlampIoctlGetFrame(
     }
 
     frame = (ATK_VLAMP_FRAME*)buffer;
+    RtlZeroMemory(frame, sizeof(*frame));
 
-    RtlZeroMemory(&entry, sizeof(entry));
+    frame->Size       = sizeof(ATK_VLAMP_FRAME);
+    frame->AbiVersion = ATK_VLAMP_ABI_VERSION;
 
-    /* Pop one frame.  Never waits: an empty queue is STATUS_NOT_FOUND, which the
-     * consumer treats as "nothing new" and retries. */
+    /* Non-destructive snapshot of the latest committed frame. Never waits,
+     * never pops, and allows multiple concurrent readers. */
     WdfSpinLockAcquire(Context->FrameLock);
-    if (Context->RingCount > 0) {
-        entry = Context->Ring[Context->RingTail];
-        Context->RingTail = (Context->RingTail + 1) % ATK_VLAMP_RING_SLOTS;
-        Context->RingCount--;
-        haveFrame = TRUE;
+    frame->DeviceEpoch     = Context->DeviceEpoch;
+    frame->StateSequence   = Context->StateSequence;
+    frame->TopologyVersion = Context->TopologyVersion;
+    frame->AutonomousMode  = Context->Autonomous;
+    frame->ControlState    = Context->ControlState;
+    frame->FrameValid      = Context->FrameValid;
+    frame->Reserved        = 0;
+
+    if (Context->FrameValid) {
+        atk_u16 copyLamps = Context->LatestLampCount;
+        if (copyLamps > ATK_VLAMP_MAX_LAMPS) {
+            copyLamps = ATK_VLAMP_MAX_LAMPS;
+        }
+        frame->FrameSequence  = Context->Sequence;
+        frame->Flags          = Context->LatestFlags;
+        frame->LampCount      = copyLamps;
+        frame->Timestamp100ns = Context->LatestTimestamp100ns;
+        RtlCopyMemory(frame->Colours, Context->Committed, (size_t)copyLamps * 3u);
+    } else {
+        frame->FrameSequence  = 0;
+        frame->Flags          = 0;
+        frame->LampCount      = Context->LampCount;
+        frame->Timestamp100ns = 0;
     }
     WdfSpinLockRelease(Context->FrameLock);
-
-    if (!haveFrame) {
-        return STATUS_NOT_FOUND;
-    }
-
-    RtlZeroMemory(frame, sizeof(*frame));
-    frame->Size             = sizeof(ATK_VLAMP_FRAME);
-    frame->AbiVersion       = ATK_VLAMP_ABI_VERSION;
-    frame->Sequence         = entry.Sequence;
-    frame->Flags            = entry.Flags;
-    frame->LampCount        = entry.LampCount;
-    frame->AutonomousMode   = entry.Autonomous;
-    frame->Timestamp100ns   = entry.Timestamp100ns;
-    RtlCopyMemory(frame->Colours, entry.Colours, (size_t)entry.LampCount * 3u);
 
     *Written = sizeof(ATK_VLAMP_FRAME);
     return STATUS_SUCCESS;
@@ -357,7 +371,7 @@ static NTSTATUS AtkVlampIoctlGetState(
     WdfSpinLockRelease(Context->FrameLock);
 
     state->LampCount        = Context->LampCount;
-    state->ReportLayout     = (unsigned short)Context->ReportLayout;
+    state->Reserved         = 0;
     state->DescriptorLength = (unsigned short)ATK_LAMPARRAY_REPORT_DESCRIPTOR_LENGTH;
 
     *Written = sizeof(ATK_VLAMP_STATE);
@@ -369,31 +383,13 @@ static NTSTATUS AtkVlampIoctlSetAutonomous(
     _In_ WDFREQUEST Request,
     _In_ size_t InputBufferLength)
 {
-    ATK_VLAMP_SET_AUTONOMOUS* set = NULL;
-    PVOID buffer = NULL;
-    NTSTATUS status;
+    UNREFERENCED_PARAMETER(Context);
+    UNREFERENCED_PARAMETER(Request);
+    UNREFERENCED_PARAMETER(InputBufferLength);
 
-    if (InputBufferLength < sizeof(ATK_VLAMP_SET_AUTONOMOUS)) {
-        return STATUS_INVALID_PARAMETER;
-    }
-
-    status = WdfRequestRetrieveInputBuffer(Request, sizeof(ATK_VLAMP_SET_AUTONOMOUS), &buffer, NULL);
-    if (!NT_SUCCESS(status)) {
-        return status;
-    }
-
-    set = (ATK_VLAMP_SET_AUTONOMOUS*)buffer;
-    if (set->Size != sizeof(ATK_VLAMP_SET_AUTONOMOUS)) {
-        return STATUS_REVISION_MISMATCH;
-    }
-    if (set->AutonomousMode > 1ul) {
-        return STATUS_INVALID_PARAMETER;
-    }
-
-    WdfSpinLockAcquire(Context->FrameLock);
-    Context->Autonomous = (atk_u8)set->AutonomousMode;
-    WdfSpinLockRelease(Context->FrameLock);
-    return STATUS_SUCCESS;
+    /* Deprecated in ABI v2: AutonomousMode is owned exclusively by the HID
+     * LampArray control report path. */
+    return STATUS_NOT_SUPPORTED;
 }
 
 static NTSTATUS AtkVlampIoctlSetTopology(
@@ -401,45 +397,12 @@ static NTSTATUS AtkVlampIoctlSetTopology(
     _In_ WDFREQUEST Request,
     _In_ size_t InputBufferLength)
 {
-    ATK_VLAMP_SET_TOPOLOGY* set = NULL;
-    PVOID buffer = NULL;
-    NTSTATUS status;
-    atk_u16 lampCount;
+    UNREFERENCED_PARAMETER(Context);
+    UNREFERENCED_PARAMETER(Request);
+    UNREFERENCED_PARAMETER(InputBufferLength);
 
-    if (InputBufferLength < sizeof(ATK_VLAMP_SET_TOPOLOGY)) {
-        return STATUS_INVALID_PARAMETER;
-    }
-
-    status = WdfRequestRetrieveInputBuffer(Request, sizeof(ATK_VLAMP_SET_TOPOLOGY), &buffer, NULL);
-    if (!NT_SUCCESS(status)) {
-        return status;
-    }
-
-    set = (ATK_VLAMP_SET_TOPOLOGY*)buffer;
-    if (set->Size != sizeof(ATK_VLAMP_SET_TOPOLOGY)) {
-        return STATUS_REVISION_MISMATCH;
-    }
-
-    if (set->TopologyKind == ATK_VLAMP_TOPOLOGY_KEYBOARD_63) {
-        lampCount = ATK_LAMP_COUNT_63;
-    } else if (set->TopologyKind == ATK_VLAMP_TOPOLOGY_DUAL_LED_126) {
-        lampCount = ATK_LAMP_COUNT_126;
-    } else {
-        return STATUS_INVALID_PARAMETER;
-    }
-
-    WdfSpinLockAcquire(Context->FrameLock);
-    Context->LampCount    = lampCount;
-    Context->TopologyKind = (atk_u16)set->TopologyKind;
-    Context->BatchOpen    = 0;
-    Context->RingCount    = 0;
-    Context->RingHead     = 0;
-    Context->RingTail     = 0;
-    RtlZeroMemory(Context->Staging, sizeof(Context->Staging));
-    RtlZeroMemory(Context->Committed, sizeof(Context->Committed));
-    WdfSpinLockRelease(Context->FrameLock);
-
-    return STATUS_SUCCESS;
+    /* Deprecated in ABI v2: topology is fixed at install time. */
+    return STATUS_NOT_SUPPORTED;
 }
 
 static NTSTATUS AtkVlampIoctlGetDescriptor(
@@ -602,15 +565,14 @@ NTSTATUS EvtAtkDeviceAdd(
 
     /* D:P -> DACL present, no SACL.  GA = generic all, GRGW = generic read and
      * write.  SY = LocalSystem, BA = Builtin\Administrators, WD = Everyone. */
+    /* SYSTEM and administrators get full access; everyone else gets read only
+     * (matches wdmsec.h SDDL_DEVOBJ_SYS_ALL_ADM_RWX_WORLD_R; IoCreateDeviceSecure
+     * only accepts SY/BA/WD/RC, not BU or AU). */
     DECLARE_CONST_UNICODE_STRING(
-        /* SYSTEM and administrators get full access; ordinary users get read only.
-     *
-     * This used to grant GRGW to WD (Everyone), which let any user on the
-     * machine call SET_TOPOLOGY and change the lamp count, LED indexing and
-     * kernel buffer sizing out from under a running Chroma session. The write
-     * IOCTLs now need elevation, which is the right cost for a rare, structural
-     * change. Reading frames - what the bridge does all day - stays unprivileged. */
-    sddlString, L"D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GR;;;BU)");
+        sddlString, L"D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GR;;;WD)");
+
+    static const GUID atkClassGuid =
+        { 0xB1D6F1A2, 0x7C34, 0x4E58, { 0xA9, 0xF1, 0x3D, 0x8B, 0x5C, 0x2E, 0x7A, 0x90 } };
 
     PAGED_CODE();
 
@@ -619,6 +581,9 @@ NTSTATUS EvtAtkDeviceAdd(
     WdfDeviceInitSetDeviceType(DeviceInit, FILE_DEVICE_UNKNOWN);
     WdfDeviceInitSetIoType(DeviceInit, WdfDeviceIoBuffered);
     WdfDeviceInitSetExclusive(DeviceInit, FALSE);
+    WdfDeviceInitSetCharacteristics(
+        DeviceInit, FILE_DEVICE_SECURE_OPEN | FILE_AUTOGENERATED_DEVICE_NAME, FALSE);
+    WdfDeviceInitSetDeviceClass(DeviceInit, &atkClassGuid);
 
     /* The control interface exists so a normal user-mode bridge can drive the
      * lights; without an explicit descriptor a plain (non-elevated) caller gets
@@ -651,15 +616,11 @@ NTSTATUS EvtAtkDeviceAdd(
 
     /* WDF zeroes the context; only the fields that need a non-zero value are set
      * here. */
-    context->ReportLayout     = (int)AtkVlampReadRegistryUshort(
-        device, L"ReportLayout", (atk_u16)ATK_VLAMP_DEFAULT_LAYOUT);
-    if (context->ReportLayout != ATK_LAYOUT_GROUPED) {
-        /* Never fall back to the interleaved layout. protocol.rs and the HID
-         * descriptor both use grouped now, so an interleaved driver would
-         * misparse every frame from a real host while each side's own tests
-         * stayed green. A stale registry value is ignored, not obeyed. */
-        context->ReportLayout = ATK_LAYOUT_GROUPED;
-    }
+    context->DeviceEpoch     = 1u;
+    context->StateSequence   = 1u;
+    context->TopologyVersion = 1u;
+    context->ControlState    = 0u;
+    context->FrameValid      = 0u;
 
     configured = AtkVlampReadRegistryUshort(
         device, L"LampCount", (atk_u16)ATK_VLAMP_DEFAULT_LAMP_COUNT);

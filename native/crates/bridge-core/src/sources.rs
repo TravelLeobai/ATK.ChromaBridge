@@ -573,17 +573,18 @@ struct SnapshotKey {
     device_epoch: u64,
     topology_version: u32,
     sequence: u32,
+    state_sequence: u32,
+    control_state: u16,
 }
 
 impl SnapshotKey {
     fn of(frame: &crate::driver_ipc::DriverFrame) -> Self {
         Self {
-            // ABI v2 adds the driver's epoch here; 0 until then, and a driver
-            // that only just started counting is still indistinguishable from a
-            // repeat, which is exactly the bug this field exists to prevent.
-            device_epoch: 0,
-            topology_version: frame.lamp_count() as u32,
-            sequence: frame.sequence,
+            device_epoch: u64::from(frame.device_epoch),
+            topology_version: frame.topology_version,
+            sequence: frame.frame_sequence,
+            state_sequence: frame.state_sequence,
+            control_state: frame.control_state,
         }
     }
 }
@@ -704,13 +705,18 @@ impl Source for LampArrayFrames {
         }
 
         match self.client.next_frame() {
+            Ok(frame) if !frame.frame_valid => {
+                // No frame has been committed yet since this device started:
+                // hold the last colours rather than flashing black.
+                self.detail = "waiting for the first frame".into();
+            }
             Ok(frame) => {
                 let key = SnapshotKey::of(&frame);
                 if self.last_snapshot == Some(key) {
                     // A snapshot we have already rendered. Not an error, not new
                     // work: leave the colours alone and say so.
                     self.repeated_snapshot_reads += 1;
-                    self.detail = format!("frame {} is unchanged", frame.sequence);
+                    self.detail = format!("frame {} is unchanged", frame.frame_sequence);
                     let per_key = if self.last_colours.len() == model.keys.len() {
                         self.last_colours.clone()
                     } else {
@@ -749,8 +755,10 @@ impl Source for LampArrayFrames {
                                 bands.push((upper, lower));
                             }
                             self.last_colours = per_key.clone();
-                            self.detail =
-                                format!("frame {} from the lamp array driver", frame.sequence);
+                            self.detail = format!(
+                                "frame {} from the lamp array driver",
+                                frame.frame_sequence
+                            );
                             return Ok(SourceOutput {
                                 per_key,
                                 bands: Some(bands),

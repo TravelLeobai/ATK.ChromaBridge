@@ -52,11 +52,13 @@ impl Item {
 
     /// Encode to bytes with the smallest data size that holds the value.
     pub fn encode(&self, out: &mut Vec<u8>) {
+        let is_signed_pos_max =
+            matches!(self.kind, ItemKind::Global) && self.tag == tag::LOGICAL_MAX;
         let (size_code, bytes): (u8, Vec<u8>) = if self.data == 0 {
             (0, Vec::new())
-        } else if self.data <= 0xFF {
+        } else if self.data <= if is_signed_pos_max { 0x7F } else { 0xFF } {
             (1, vec![self.data as u8])
-        } else if self.data <= 0xFFFF {
+        } else if self.data <= if is_signed_pos_max { 0x7FFF } else { 0xFFFF } {
             (2, (self.data as u16).to_le_bytes().to_vec())
         } else {
             (3, self.data.to_le_bytes().to_vec())
@@ -149,19 +151,19 @@ impl<'a> DescriptorBuilder<'a> {
                 usage::BOUNDING_BOX_DEPTH,
             ] {
                 push(&mut items, Item::local(tag::USAGE, usage_id as u32));
-                push(&mut items, Item::global(tag::LOGICAL_MAX, 0xFFFF_FFFF));
+                push(&mut items, Item::global(tag::LOGICAL_MAX, 0x7FFF_FFFF));
                 push(&mut items, Item::global(tag::REPORT_SIZE, 32));
                 push(&mut items, Item::global(tag::REPORT_COUNT, 1));
                 push(&mut items, Item::main(tag::FEATURE, 0x02));
             }
 
-            // LampArrayKind
+            // LampArrayKind (32-bit, matching Microsoft Waratah reference)
             push(
                 &mut items,
                 Item::local(tag::USAGE, usage::LAMP_ARRAY_KIND as u32),
             );
-            push(&mut items, Item::global(tag::LOGICAL_MAX, 0xFF));
-            push(&mut items, Item::global(tag::REPORT_SIZE, 8));
+            push(&mut items, Item::global(tag::LOGICAL_MAX, 0x7FFF_FFFF));
+            push(&mut items, Item::global(tag::REPORT_SIZE, 32));
             push(&mut items, Item::global(tag::REPORT_COUNT, 1));
             push(&mut items, Item::main(tag::FEATURE, 0x02));
 
@@ -170,7 +172,7 @@ impl<'a> DescriptorBuilder<'a> {
                 &mut items,
                 Item::local(tag::USAGE, usage::MIN_UPDATE_INTERVAL as u32),
             );
-            push(&mut items, Item::global(tag::LOGICAL_MAX, 0xFFFF_FFFF));
+            push(&mut items, Item::global(tag::LOGICAL_MAX, 0x7FFF_FFFF));
             push(&mut items, Item::global(tag::REPORT_SIZE, 32));
             push(&mut items, Item::global(tag::REPORT_COUNT, 1));
             push(&mut items, Item::main(tag::FEATURE, 0x02));
@@ -238,38 +240,44 @@ impl<'a> DescriptorBuilder<'a> {
                 push(&mut items, Item::main(tag::FEATURE, 0x02));
             }
 
-            // LampPurposes (bit field), UpdateLatency, InputBinding.
-            push(
-                &mut items,
-                Item::local(tag::USAGE, usage::LAMP_PURPOSES as u32),
-            );
-            push(&mut items, Item::global(tag::LOGICAL_MIN, 0));
-            push(&mut items, Item::global(tag::LOGICAL_MAX, 0xFFFF));
-            push(&mut items, Item::global(tag::REPORT_SIZE, 16));
-            push(&mut items, Item::global(tag::REPORT_COUNT, 1));
-            push(&mut items, Item::main(tag::FEATURE, 0x02));
-
+            // UpdateLatency, LampPurposes (32-bit), LevelCounts + IsProgrammable + InputBinding (8-bit).
             push(
                 &mut items,
                 Item::local(tag::USAGE, usage::UPDATE_LATENCY as u32),
             );
-            push(&mut items, Item::global(tag::LOGICAL_MAX, 0xFFFF_FFFF));
+            push(&mut items, Item::global(tag::LOGICAL_MIN, 0));
+            push(&mut items, Item::global(tag::LOGICAL_MAX, 0x7FFF_FFFF));
             push(&mut items, Item::global(tag::REPORT_SIZE, 32));
             push(&mut items, Item::global(tag::REPORT_COUNT, 1));
             push(&mut items, Item::main(tag::FEATURE, 0x02));
 
             push(
                 &mut items,
-                Item::local(tag::USAGE, usage::INPUT_BINDING as u32),
+                Item::local(tag::USAGE, usage::LAMP_PURPOSES as u32),
             );
-            push(&mut items, Item::global(tag::LOGICAL_MAX, 0xFFFF));
-            push(&mut items, Item::global(tag::REPORT_SIZE, 16));
+            push(&mut items, Item::global(tag::LOGICAL_MAX, 0x7FFF_FFFF));
+            push(&mut items, Item::global(tag::REPORT_SIZE, 32));
             push(&mut items, Item::global(tag::REPORT_COUNT, 1));
             push(&mut items, Item::main(tag::FEATURE, 0x02));
+
+            for usage_id in [
+                usage::RED_LEVEL_COUNT,
+                usage::GREEN_LEVEL_COUNT,
+                usage::BLUE_LEVEL_COUNT,
+                usage::INTENSITY_LEVEL_COUNT,
+                usage::IS_PROGRAMMABLE,
+                usage::INPUT_BINDING,
+            ] {
+                push(&mut items, Item::local(tag::USAGE, usage_id as u32));
+                push(&mut items, Item::global(tag::LOGICAL_MAX, 0xFF));
+                push(&mut items, Item::global(tag::REPORT_SIZE, 8));
+                push(&mut items, Item::global(tag::REPORT_COUNT, 1));
+                push(&mut items, Item::main(tag::FEATURE, 0x02));
+            }
         }
         push(&mut items, Item::main(tag::END_COLLECTION, 0));
 
-        // --- Output report 4: multi update ------------------------------------
+        // --- Feature report 4: multi update (8 slots, MS reference) ---------
         push(
             &mut items,
             Item::global(tag::REPORT_ID, report_id::MULTI_UPDATE as u32),
@@ -282,27 +290,26 @@ impl<'a> DescriptorBuilder<'a> {
         {
             push(
                 &mut items,
-                Item::local(tag::USAGE, usage::LAMP_UPDATE_FLAGS as u32),
+                Item::local(tag::USAGE, usage::LAMP_COUNT as u32),
             );
             push(&mut items, Item::global(tag::LOGICAL_MIN, 0));
-            push(&mut items, Item::global(tag::LOGICAL_MAX, 1));
-            push(&mut items, Item::global(tag::REPORT_SIZE, 1));
-            push(&mut items, Item::global(tag::REPORT_COUNT, 1));
-            push(&mut items, Item::main(tag::OUTPUT, 0x02));
-
-            push(&mut items, Item::global(tag::REPORT_SIZE, 7));
-            push(&mut items, Item::global(tag::REPORT_COUNT, 1));
-            push(&mut items, Item::main(tag::OUTPUT, 0x03)); // constant padding
-
-            // The count byte the encoder writes after the flags.
+            push(
+                &mut items,
+                Item::global(tag::LOGICAL_MAX, crate::protocol::MULTI_UPDATE_SLOTS as u32),
+            );
             push(&mut items, Item::global(tag::REPORT_SIZE, 8));
             push(&mut items, Item::global(tag::REPORT_COUNT, 1));
-            push(&mut items, Item::main(tag::OUTPUT, 0x03)); // reserved; encoder fills it
+            push(&mut items, Item::main(tag::FEATURE, 0x02));
 
-            // Slots: one lamp id plus RGBA, repeated MULTI_UPDATE_SLOTS times.
-            // The repeat count here is what makes the declared report size equal
-            // what the encoder writes; getting it wrong yields a device that
-            // enumerates and never lights.
+            push(
+                &mut items,
+                Item::local(tag::USAGE, usage::LAMP_UPDATE_FLAGS as u32),
+            );
+            push(&mut items, Item::global(tag::LOGICAL_MAX, 1));
+            push(&mut items, Item::global(tag::REPORT_SIZE, 8));
+            push(&mut items, Item::global(tag::REPORT_COUNT, 1));
+            push(&mut items, Item::main(tag::FEATURE, 0x02));
+
             push(&mut items, Item::local(tag::USAGE, usage::LAMP_ID as u32));
             push(&mut items, Item::global(tag::LOGICAL_MAX, 0xFFFF));
             push(&mut items, Item::global(tag::REPORT_SIZE, 16));
@@ -313,30 +320,32 @@ impl<'a> DescriptorBuilder<'a> {
                     crate::protocol::MULTI_UPDATE_SLOTS as u32,
                 ),
             );
-            push(&mut items, Item::main(tag::OUTPUT, 0x02));
+            push(&mut items, Item::main(tag::FEATURE, 0x02));
 
-            for usage_id in [
-                usage::RED_UPDATE_CHANNEL,
-                usage::GREEN_UPDATE_CHANNEL,
-                usage::BLUE_UPDATE_CHANNEL,
-                usage::INTENSITY_UPDATE_CHANNEL,
-            ] {
-                push(&mut items, Item::local(tag::USAGE, usage_id as u32));
-                push(&mut items, Item::global(tag::LOGICAL_MAX, 0xFF));
-                push(&mut items, Item::global(tag::REPORT_SIZE, 8));
-                push(
-                    &mut items,
-                    Item::global(
-                        tag::REPORT_COUNT,
-                        crate::protocol::MULTI_UPDATE_SLOTS as u32,
-                    ),
-                );
-                push(&mut items, Item::main(tag::OUTPUT, 0x02));
+            for _ in 0..crate::protocol::MULTI_UPDATE_SLOTS {
+                for usage_id in [
+                    usage::RED_UPDATE_CHANNEL,
+                    usage::GREEN_UPDATE_CHANNEL,
+                    usage::BLUE_UPDATE_CHANNEL,
+                    usage::INTENSITY_UPDATE_CHANNEL,
+                ] {
+                    push(&mut items, Item::local(tag::USAGE, usage_id as u32));
+                }
             }
+            push(&mut items, Item::global(tag::LOGICAL_MAX, 0xFF));
+            push(&mut items, Item::global(tag::REPORT_SIZE, 8));
+            push(
+                &mut items,
+                Item::global(
+                    tag::REPORT_COUNT,
+                    (crate::protocol::MULTI_UPDATE_SLOTS * 4) as u32,
+                ),
+            );
+            push(&mut items, Item::main(tag::FEATURE, 0x02));
         }
         push(&mut items, Item::main(tag::END_COLLECTION, 0));
 
-        // --- Output report 5: range update ------------------------------------
+        // --- Feature report 5: range update -----------------------------------
         push(
             &mut items,
             Item::global(tag::REPORT_ID, report_id::RANGE_UPDATE as u32),
@@ -353,20 +362,16 @@ impl<'a> DescriptorBuilder<'a> {
             );
             push(&mut items, Item::global(tag::LOGICAL_MIN, 0));
             push(&mut items, Item::global(tag::LOGICAL_MAX, 1));
-            push(&mut items, Item::global(tag::REPORT_SIZE, 1));
+            push(&mut items, Item::global(tag::REPORT_SIZE, 8));
             push(&mut items, Item::global(tag::REPORT_COUNT, 1));
-            push(&mut items, Item::main(tag::OUTPUT, 0x02));
-
-            push(&mut items, Item::global(tag::REPORT_SIZE, 7));
-            push(&mut items, Item::global(tag::REPORT_COUNT, 1));
-            push(&mut items, Item::main(tag::OUTPUT, 0x03));
+            push(&mut items, Item::main(tag::FEATURE, 0x02));
 
             for usage_id in [usage::LAMP_ID_START, usage::LAMP_ID_END] {
                 push(&mut items, Item::local(tag::USAGE, usage_id as u32));
                 push(&mut items, Item::global(tag::LOGICAL_MAX, 0xFFFF));
                 push(&mut items, Item::global(tag::REPORT_SIZE, 16));
                 push(&mut items, Item::global(tag::REPORT_COUNT, 1));
-                push(&mut items, Item::main(tag::OUTPUT, 0x02));
+                push(&mut items, Item::main(tag::FEATURE, 0x02));
             }
 
             for usage_id in [
@@ -379,12 +384,12 @@ impl<'a> DescriptorBuilder<'a> {
                 push(&mut items, Item::global(tag::LOGICAL_MAX, 0xFF));
                 push(&mut items, Item::global(tag::REPORT_SIZE, 8));
                 push(&mut items, Item::global(tag::REPORT_COUNT, 1));
-                push(&mut items, Item::main(tag::OUTPUT, 0x02));
+                push(&mut items, Item::main(tag::FEATURE, 0x02));
             }
         }
         push(&mut items, Item::main(tag::END_COLLECTION, 0));
 
-        // --- Output report 6: control (AutonomousMode) ------------------------
+        // --- Feature report 6: control (AutonomousMode) -----------------------
         push(
             &mut items,
             Item::global(tag::REPORT_ID, report_id::CONTROL as u32),
@@ -403,11 +408,28 @@ impl<'a> DescriptorBuilder<'a> {
             push(&mut items, Item::global(tag::LOGICAL_MAX, 1));
             push(&mut items, Item::global(tag::REPORT_SIZE, 8));
             push(&mut items, Item::global(tag::REPORT_COUNT, 1));
-            push(&mut items, Item::main(tag::OUTPUT, 0x02));
+            push(&mut items, Item::main(tag::FEATURE, 0x02));
         }
         push(&mut items, Item::main(tag::END_COLLECTION, 0));
 
         push(&mut items, Item::main(tag::END_COLLECTION, 0)); // application
+
+        // --- Separate Vendor TLC for VHF Output requirement -------------------
+        // vhf.sys rejects Feature-only HID descriptors (0xC00000B9), so we
+        // expose a separate 1-byte Vendor Output TLC outside LampArray.
+        push(&mut items, Item::global(tag::USAGE_PAGE, 0xFF00));
+        push(&mut items, Item::local(tag::USAGE, 0x01));
+        push(&mut items, Item::main(tag::COLLECTION, COLLECTION_APPLICATION));
+        {
+            push(&mut items, Item::global(tag::REPORT_ID, 0x07));
+            push(&mut items, Item::local(tag::USAGE, 0x01));
+            push(&mut items, Item::global(tag::LOGICAL_MIN, 0));
+            push(&mut items, Item::global(tag::LOGICAL_MAX, 0xFF));
+            push(&mut items, Item::global(tag::REPORT_SIZE, 8));
+            push(&mut items, Item::global(tag::REPORT_COUNT, 1));
+            push(&mut items, Item::main(tag::OUTPUT, 0x02));
+        }
+        push(&mut items, Item::main(tag::END_COLLECTION, 0));
         items
     }
 
@@ -437,7 +459,7 @@ impl<'a> DescriptorBuilder<'a> {
 
     /// Report lengths implied by the layout above.
     pub fn report_lengths(&self) -> (usize, usize) {
-        let attributes = 20;
+        let attributes = 23;
         let multi = crate::protocol::MULTI_UPDATE_REPORT_BYTES;
         (attributes, multi)
     }
@@ -570,7 +592,7 @@ mod tests {
                 } else if item.tag == tag::REPORT_COUNT {
                     count = item.data;
                 }
-            } else if item.kind == ItemKind::Main && item.tag == tag::OUTPUT {
+            } else if item.kind == ItemKind::Main && item.tag == tag::FEATURE {
                 bits += size * count;
             }
         }
@@ -630,7 +652,7 @@ mod length_tests {
         // emitting a zero-count padding field that the generator drops.
         assert_eq!(
             bytes.len(),
-            401,
+            524,
             "Rust and the C generator must agree byte for byte"
         );
         assert_eq!(

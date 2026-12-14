@@ -7,6 +7,7 @@
 #include <wdf.h>
 #include <vhf.h>
 
+#define ATK_LAMPARRAY_DESCRIPTOR_VARIANT ATK_LAMPARRAY_DESCRIPTOR_VARIANT_NOPAD
 #include "AtkLampArrayReportDescriptor.h"
 #include "AtkLampProtocol.h"
 #include "AtkLampArrayIoctl.h"
@@ -26,14 +27,7 @@
  * ATK_LAYOUT_GROUPED is what the report descriptor in descriptor/ declares, and
  * what a real HID host sends: 32 lamp IDs, then 32 reds, then 32 greens, and so
  * on.  A HID report packs repeated fields as one array per usage, so the grouped
- * layout is the only one the descriptor can describe.
- *
- * protocol.rs used to interleave one 6-byte record per lamp. Both sides were
- * self-consistent, so unit tests passed on each side while every frame from a
- * real host would have been misparsed. Rust moved to grouped in 71dbf05; this
- * constant follows it, and the interleaved branch is kept only so an old capture
- * can still be decoded by the test vectors. */
-#define ATK_VLAMP_DEFAULT_LAYOUT ATK_LAYOUT_GROUPED
+ * layout is the only one the descriptor can describe. */
 
 /* Identity of the virtual HID device.  VendorID 0x0000 / ProductID 0x0000 is
  * "no vendor": this driver must not borrow any real vendor's identifiers. */
@@ -84,14 +78,23 @@ typedef struct _DEVICE_CONTEXT
     /* Topology */
     atk_u16 LampCount;
     atk_u16 TopologyKind;
-    int     ReportLayout;
+    atk_u32 TopologyVersion;
     int     ReportIdPrefixed;      /* learned from the first report we decode */
+
+    /* ABI v2 epoch & state tracking */
+    atk_u32 DeviceEpoch;
+    atk_u32 StateSequence;
+    atk_u16 ControlState;
+    atk_u8  FrameValid;
 
     /* Frames: staging is being written, committed is the last finished frame.
      * Mirrors frame.rs: staging -> committed on LampUpdateComplete, and the ring
      * is the "delivered" side. */
-    atk_u8 Staging[ATK_LAMP_MAX * 3];
-    atk_u8 Committed[ATK_LAMP_MAX * 3];
+    atk_u8  Staging[ATK_LAMP_MAX * 3];
+    atk_u8  Committed[ATK_LAMP_MAX * 3];
+    atk_u32 LatestFlags;
+    atk_u64 LatestTimestamp100ns;
+    atk_u16 LatestLampCount;
 
     atk_u8  Autonomous;
     atk_u8  BatchOpen;

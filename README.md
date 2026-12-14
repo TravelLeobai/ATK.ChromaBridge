@@ -37,6 +37,8 @@ Rust 负责 HID、帧调度、Chroma 读取与屏幕采样；WinUI 3 负责界�
 | Chroma 5 区接收（Broadcast 回调） | **代码已完成，等待授权** | 需要雷蛇签发的 AppID；本机未配置 |
 | GPU 屏幕采样（WGC + D3D11 compute） | **明确阻塞** | 见下方「没做完的」 |
 | 双 LED 映射逻辑 | **软件测试通过（硬件未验证）** | 上下同色/分割/条带/点缀四种模式，模拟设备上可跑 |
+| KMDF/VHF 虚拟 LampArray 驱动（ABI v2） | **VM 内核实测通过** | 已通过 EWDK 26100 编译、`InfVerif /v /w` 与 `Inf2Cat /os:10_GE_X64`；在 Hyper-V VM 中加载成功，6 个标准 HID Feature Report（8 槽位）→ `GET_FRAME` 逐灯位读写实测通过 |
+| Windows Dynamic Lighting / WinRT `LampArray` | **等待 26H2 VM 实测** | 旧版 22621.3880 评估镜像缺少 `LampArray.dll`（返回 `0x80070490`）；正准备 Windows 11 26H2 测试 VM 验证 `FromIdAsync` 与 Chroma Studio 原生发现 |
 | 实机灯效 | **等待硬件** | 键盘未到手，一条写命令都没发过 |
 
 **本机 Chroma 探测的真实输出**（`atkbridge chroma`）：
@@ -125,6 +127,9 @@ native/crates/capture-backend    屏幕采样契约 + 模拟采样器
 native/crates/bridge-core        配置、颜色来源、帧循环、IPC 契约
 native/crates/bridge-host        常驻后台：管道、托盘、单实例
 native/crates/atkbridge-cli      诊断 CLI
+native/crates/lamparray          HID LampArray 描述符与标准 Feature Report 编解码
+drivers/ATK.VirtualLampArray     KMDF/VHF 虚拟 LampArray 内核驱动（ABI v2 + 打包基线 + C/C++ 协议测试）
+tools/lab                        Hyper-V 隔离测试虚拟机部署与验证脚本
 ```
 
 几个刻意的选择：

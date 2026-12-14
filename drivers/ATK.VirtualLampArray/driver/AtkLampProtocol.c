@@ -102,7 +102,11 @@ static int atk_decode_multi(
         return atk_fail(out, ATK_STATUS_ERR_TRUNCATED);
     }
 
-    count = (atk_u32)body[1];
+    (void)layout;
+
+    /* Microsoft reference Report 4 (Feature): body[0]=LampCount,
+     * body[1]=LampUpdateFlags, body[2..18]=LampId[8], body[18..50]=RGBI[8]. */
+    count = (atk_u32)body[0];
     if (count > ATK_MULTI_UPDATE_SLOTS)
     {
         out->BadCount = count;
@@ -110,7 +114,7 @@ static int atk_decode_multi(
         return atk_fail(out, ATK_STATUS_ERR_TOO_MANY_LAMPS);
     }
 
-    needBody = 2u + count * ATK_LAMP_ENTRY_BYTES;
+    needBody = 2u + ATK_MULTI_UPDATE_SLOTS * ATK_LAMP_ENTRY_BYTES;
     if (bodyLen < needBody)
     {
         out->Needed = needBody + prefix;
@@ -119,49 +123,25 @@ static int atk_decode_multi(
     }
 
     out->Kind     = ATK_UPDATE_KIND_MULTI;
-    out->Complete = (body[0] & 0x01u) ? 1 : 0;
+    out->Complete = (body[1] & 0x01u) ? 1 : 0;
 
-    if (layout == ATK_LAYOUT_GROUPED)
     {
-        /* descriptor/ declares 32 lamp IDs, then 32 reds, 32 greens, 32 blues,
-         * 32 intensities -- parallel arrays, not one record per lamp. */
-        atk_u32 reds   = 2u + count * 2u;
-        atk_u32 greens = reds + count;
-        atk_u32 blues  = greens + count;
-        atk_u32 intens = blues + count;
+        atk_u32 rgbiBase = 2u + ATK_MULTI_UPDATE_SLOTS * 2u;
 
         for (index = 0; index < count; index++)
         {
             atk_u16 lampId = atk_rd_u16(body + 2u + index * 2u);
+            atk_u32 c = rgbiBase + index * 4u;
             if (lampId >= lampCount)
             {
                 out->BadLamp = lampId;
                 return atk_fail(out, ATK_STATUS_ERR_LAMP_OUT_OF_RANGE);
             }
             out->Lamps[index].LampId    = lampId;
-            out->Lamps[index].Red       = body[reds + index];
-            out->Lamps[index].Green     = body[greens + index];
-            out->Lamps[index].Blue      = body[blues + index];
-            out->Lamps[index].Intensity = body[intens + index];
-        }
-    }
-    else
-    {
-        /* protocol.rs: one 6-byte record per lamp. */
-        for (index = 0; index < count; index++)
-        {
-            const atk_u8* entry = body + 2u + index * ATK_LAMP_ENTRY_BYTES;
-            atk_u16 lampId = atk_rd_u16(entry);
-            if (lampId >= lampCount)
-            {
-                out->BadLamp = lampId;
-                return atk_fail(out, ATK_STATUS_ERR_LAMP_OUT_OF_RANGE);
-            }
-            out->Lamps[index].LampId    = lampId;
-            out->Lamps[index].Red       = entry[2];
-            out->Lamps[index].Green     = entry[3];
-            out->Lamps[index].Blue      = entry[4];
-            out->Lamps[index].Intensity = entry[5];
+            out->Lamps[index].Red       = body[c];
+            out->Lamps[index].Green     = body[c + 1u];
+            out->Lamps[index].Blue      = body[c + 2u];
+            out->Lamps[index].Intensity = body[c + 3u];
         }
     }
 
@@ -409,11 +389,11 @@ atk_u32 AtkBuildAttributesReport(
     atk_wr_u32(buffer + 3, attributes->WidthUm);
     atk_wr_u32(buffer + 7, attributes->HeightUm);
     atk_wr_u32(buffer + 11, attributes->DepthUm);
-    buffer[15] = attributes->Kind;
-    atk_wr_u32(buffer + 16, attributes->MinUpdateIntervalUs);
+    atk_wr_u32(buffer + 15, (atk_u32)attributes->Kind);
+    atk_wr_u32(buffer + 19, attributes->MinUpdateIntervalUs);
     if (extraPad >= 1u)
     {
-        buffer[20] = 0u;
+        buffer[23] = 0u;
     }
     return total;
 }
@@ -439,9 +419,14 @@ atk_u32 AtkBuildAttributesResponse(
     atk_wr_u32(buffer + 3, (atk_u32)lamp->X);
     atk_wr_u32(buffer + 7, (atk_u32)lamp->Y);
     atk_wr_u32(buffer + 11, (atk_u32)lamp->Z);
-    atk_wr_u16(buffer + 15, lamp->Purposes);
-    atk_wr_u32(buffer + 17, updateLatencyUs);
-    atk_wr_u16(buffer + 21, lamp->InputBinding);
+    atk_wr_u32(buffer + 15, updateLatencyUs);
+    atk_wr_u32(buffer + 19, (atk_u32)lamp->Purposes);
+    buffer[23] = 255u; /* RedLevelCount */
+    buffer[24] = 255u; /* GreenLevelCount */
+    buffer[25] = 255u; /* BlueLevelCount */
+    buffer[26] = 255u; /* IntensityLevelCount */
+    buffer[27] = 1u;   /* IsProgrammable */
+    buffer[28] = (atk_u8)(lamp->InputBinding & 0xFFu);
     return ATK_ATTRIBUTES_RESPONSE_BYTES;
 }
 
@@ -475,24 +460,33 @@ atk_u32 AtkBuildMultiUpdateReport(
         return 0u;
     }
 
-    total = 3u + count * ATK_LAMP_ENTRY_BYTES;
+    total = ATK_MULTI_UPDATE_REPORT_BYTES;
     if (capacity < total)
     {
         return 0u;
     }
 
-    buffer[0] = ATK_REPORT_ID_MULTI_UPDATE;
-    buffer[1] = complete ? 1u : 0u;
-    buffer[2] = (atk_u8)count;
-
-    for (index = 0; index < count; index++)
+    for (index = 0; index < total; index++)
     {
-        atk_u8* entry = buffer + 3u + index * ATK_LAMP_ENTRY_BYTES;
-        atk_wr_u16(entry, lamps[index].LampId);
-        entry[2] = lamps[index].Red;
-        entry[3] = lamps[index].Green;
-        entry[4] = lamps[index].Blue;
-        entry[5] = lamps[index].Intensity;
+        buffer[index] = 0u;
+    }
+
+    buffer[0] = ATK_REPORT_ID_MULTI_UPDATE;
+    buffer[1] = (atk_u8)count;
+    buffer[2] = complete ? 1u : 0u;
+
+    {
+        atk_u32 rgbiBase = 3u + ATK_MULTI_UPDATE_SLOTS * 2u;
+
+        for (index = 0; index < count; index++)
+        {
+            atk_u32 c = rgbiBase + index * 4u;
+            atk_wr_u16(buffer + 3u + index * 2u, lamps[index].LampId);
+            buffer[c]      = lamps[index].Red;
+            buffer[c + 1u] = lamps[index].Green;
+            buffer[c + 2u] = lamps[index].Blue;
+            buffer[c + 3u] = lamps[index].Intensity;
+        }
     }
     return total;
 }

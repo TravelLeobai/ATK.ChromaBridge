@@ -7,6 +7,7 @@
 //! Nothing here requires the host process to be running.
 
 mod lamparray_cmd;
+mod lamparray_test_cmd;
 
 use atk_hid::error::TransportError;
 use atk_hid::record::Recording;
@@ -38,6 +39,7 @@ struct Options {
     /// Which display to sample, and how long to run, for the capture probe.
     monitor: usize,
     frames: u64,
+    frames_overridden: bool,
     ppm: Option<PathBuf>,
 }
 
@@ -56,6 +58,7 @@ impl Default for Options {
             budget: None,
             monitor: 0,
             frames: 10,
+            frames_overridden: false,
             ppm: None,
         }
     }
@@ -120,6 +123,7 @@ fn main() {
                     .get(index)
                     .and_then(|value| value.parse().ok())
                     .unwrap_or(10);
+                options.frames_overridden = true;
             }
             "--ppm" => {
                 index += 1;
@@ -134,9 +138,13 @@ fn main() {
                 return;
             }
             other if other.starts_with('-') => {
-                eprintln!("unknown option `{other}`\n");
-                print_help();
-                std::process::exit(2);
+                if command.as_deref() == Some("lamparray") {
+                    positional.push(other.to_string());
+                } else {
+                    eprintln!("unknown option `{other}`\n");
+                    print_help();
+                    std::process::exit(2);
+                }
             }
             other => {
                 if command.is_none() {
@@ -168,7 +176,16 @@ fn main() {
         "probe" => cmd_probe(&options),
         "chroma" => cmd_chroma(&options, &positional),
         "capture" => cmd_capture(&options, &positional),
-        "lamparray" => lamparray_cmd::run(&positional).map_err(|error| error.into()),
+        "lamparray" => {
+            let test_options = lamparray_test_cmd::TestOptions {
+                mock: options.mock_only,
+                json: options.json,
+                frames: options.frames_overridden.then_some(options.frames as usize),
+                fps: None,
+                topology: None,
+            };
+            lamparray_cmd::run_with_options(&positional, test_options).map_err(|error| error.into())
+        }
         other => {
             eprintln!("unknown command `{other}`\n");
             print_help();
@@ -366,7 +383,8 @@ fn print_help() {
       glow <rrggbb> [--allow-write] [--budget N]\n\
                         sweep every LED once; refuses without --allow-write\n\
       capture [WxH]     sample the real screen on the GPU and print region colours\n\
-      chroma            what the Razer stack on this machine can actually do\n\n\
+      chroma            what the Razer stack on this machine can actually do\n\
+      lamparray <cmd>   LampArray diagnostics and virtual-device M3 tests\n\n\
     OPTIONS:\n\
       --monitor <n>          display index for capture (default 0)\n\
       --frames <n>           samples to take (default 10)\n\

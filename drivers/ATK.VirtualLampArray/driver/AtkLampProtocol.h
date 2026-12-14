@@ -86,18 +86,18 @@ typedef unsigned long long atk_u64;
 /* Report sizes -- protocol.rs                                               */
 /* ------------------------------------------------------------------------- */
 
-/* MULTI_UPDATE_SLOTS */
-#define ATK_MULTI_UPDATE_SLOTS      32u
+/* MULTI_UPDATE_SLOTS (matches Microsoft ArduinoHidForWindows 8-slot reference) */
+#define ATK_MULTI_UPDATE_SLOTS      8u
 /* LAMP_ENTRY_BYTES: lamp id (2) + r + g + b + intensity */
 #define ATK_LAMP_ENTRY_BYTES         6u
-/* MULTI_UPDATE_REPORT_BYTES: report id + flags + count + slots * entry */
+/* MULTI_UPDATE_REPORT_BYTES: report id + count + flags + slots * entry */
 #define ATK_MULTI_UPDATE_REPORT_BYTES \
-    (1u + 1u + 1u + ATK_MULTI_UPDATE_SLOTS * ATK_LAMP_ENTRY_BYTES)   /* 195 */
+    (1u + 1u + 1u + ATK_MULTI_UPDATE_SLOTS * ATK_LAMP_ENTRY_BYTES)   /* 51 */
 
-#define ATK_ATTRIBUTES_REPORT_BYTES          20u  /* protocol.rs, id included */
-#define ATK_ATTRIBUTES_REPORT_PAYLOAD_BYTES  19u
+#define ATK_ATTRIBUTES_REPORT_BYTES          23u  /* id + 22-byte MS payload */
+#define ATK_ATTRIBUTES_REPORT_PAYLOAD_BYTES  22u
 #define ATK_ATTRIBUTES_REQUEST_BYTES          3u
-#define ATK_ATTRIBUTES_RESPONSE_BYTES        23u
+#define ATK_ATTRIBUTES_RESPONSE_BYTES        29u  /* id + 28-byte MS payload */
 /* id + flags + start(2) + end(2) + r + g + b + intensity = 10.
  * The old 9-byte minimum let a caller read the intensity byte from a buffer that
  * was never long enough. There is one length now, and it is this one. */
@@ -125,9 +125,9 @@ typedef enum _ATK_REPORT_STATUS
 #define ATK_UPDATE_KIND_MULTI 0
 #define ATK_UPDATE_KIND_RANGE 1
 
-/* How the host packed a multi-update report.  protocol.rs interleaves one lamp
- * per entry; the descriptor in descriptor/ declares parallel arrays.  Both are
- * implemented so the choice is a configuration value, not a rewrite. */
+/* How the host packs a multi-update report.  ABI v2 uses ATK_LAYOUT_GROUPED
+ * exclusively on the wire, while ATK_LAYOUT_INTERLEAVED is retained for
+ * historical test vectors. */
 #define ATK_LAYOUT_INTERLEAVED 0
 #define ATK_LAYOUT_GROUPED     1
 
@@ -180,7 +180,7 @@ typedef struct _ATK_ARRAY_ATTRIBUTES
  * reportId    the report ID the transport reported (HID_XFER_PACKET.reportId)
  * idPrefixed  1 when buffer[0] is the report ID, 0 when it is the first field
  * lampCount   the device's own lamp count; indices >= lampCount are rejected
- * layout      ATK_LAYOUT_INTERLEAVED or ATK_LAYOUT_GROUPED
+ * layout      ATK_LAYOUT_GROUPED (retained for signature compatibility; only grouped is supported)
  * out         filled in; out->Status is the return value
  *
  * Never reads past buffer[length]; every offset is checked before use.

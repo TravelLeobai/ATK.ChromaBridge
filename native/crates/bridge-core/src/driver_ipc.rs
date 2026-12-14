@@ -27,17 +27,17 @@
 //!
 //! The tables are the natural MSVC x64 layout of the C structures, which is what
 //! the driver writes: `Size`, then the fields in declaration order, with 4 bytes
-//! of padding before `Timestamp100ns` in `ATK_VLAMP_FRAME` because a
-//! `unsigned long long` needs 8-byte alignment. The used size is therefore 410
-//! bytes and `sizeof` is 416. Both are named here; [`decode_frame`] accepts
-//! anything from 410 bytes up, so a driver built with different tail padding
+//! of padding before `Timestamp100ns` in `ATK_VLAMP_FRAME` because an
+//! `unsigned long long` needs 8-byte alignment. The used size is therefore 426
+//! bytes and `sizeof` is 432. Both are named here; [`decode_frame`] accepts
+//! anything from 426 bytes up, so a driver built with different tail padding
 //! still decodes.
 //!
 //! These sizes come from the header and from `Device.c` (which fills the fields
 //! one at a time, so the packing question never arises kernel-side), not from
 //! compiling the header: there is no C toolchain on the machine this was written
-//! on. The length checks are written so that being wrong about the two padding
-//! bytes is not fatal -- a 410-byte prefix is all any decoder needs.
+//! on. The length checks are written so that being wrong about the six tail
+//! padding bytes is not fatal -- a 426-byte prefix is all any decoder needs.
 //!
 //! # What is reused
 //!
@@ -89,6 +89,10 @@ impl FrameFlags {
     pub const AFTER_PARTIAL: FrameFlags = FrameFlags(0x0000_0002);
     /// `ATK_VLAMP_FRAME_AUTONOMOUS`: the host had `AutonomousMode` on.
     pub const AUTONOMOUS: FrameFlags = FrameFlags(0x0000_0004);
+
+    pub const fn empty() -> Self {
+        Self(0)
+    }
 
     pub const fn from_bits(bits: u32) -> Self {
         Self(bits)
@@ -236,6 +240,11 @@ impl<'a> Reader<'a> {
         self.data.get(at..end).ok_or_else(|| self.truncated(end))
     }
 
+    fn u8(&self, at: usize) -> Result<u8, DriverError> {
+        let bytes = self.slice(at, 1)?;
+        Ok(bytes[0])
+    }
+
     fn u16(&self, at: usize) -> Result<u16, DriverError> {
         let bytes = self.slice(at, 2)?;
         Ok(u16::from_le_bytes([bytes[0], bytes[1]]))
@@ -310,6 +319,12 @@ impl<'a> Reader<'a> {
 /// Out-of-range writes are dropped rather than panicking: the offsets and the
 /// buffer length are two constants that a test pins together, so a mismatch is a
 /// failing round-trip in CI, not a crash in the field.
+fn put_u8(out: &mut [u8], at: usize, value: u8) {
+    if let Some(slot) = out.get_mut(at) {
+        *slot = value;
+    }
+}
+
 fn put_u16(out: &mut [u8], at: usize, value: u16) {
     if let Some(slot) = out.get_mut(at..at + 2) {
         slot.copy_from_slice(&value.to_le_bytes());
@@ -571,17 +586,17 @@ pub fn decode_device_info(bytes: &[u8]) -> Result<DeviceInfo, DriverError> {
 // ATK_VLAMP_FRAME -- IOCTL_ATK_VLAMP_GET_FRAME
 // ---------------------------------------------------------------------------
 
-/// The bytes of `ATK_VLAMP_FRAME` that carry data: header plus the full
-/// 126-lamp colour box.
-pub const FRAME_WIRE_BYTES: usize = 32 + MAX_LAMPS * 3;
+/// The bytes of `ATK_VLAMP_FRAME` that carry data: 48-byte header plus the
+/// full 126-lamp colour box (426 bytes).
+pub const FRAME_WIRE_BYTES: usize = 48 + MAX_LAMPS * 3;
 
-/// `sizeof(ATK_VLAMP_FRAME)` as MSVC lays it out on x64: 410 used bytes, then
+/// `sizeof(ATK_VLAMP_FRAME)` as MSVC lays it out on x64: 426 used bytes, then
 /// 6 bytes of tail padding to reach the 8-byte alignment of the `u64`.
 ///
 /// Allocate output buffers at this size. It is correct whether or not the driver
 /// agrees about the tail: the driver only checks that the buffer is at least as
-/// large as *its* `sizeof`, and the decoder only needs 410.
-pub const FRAME_ALLOCATED_BYTES: usize = 416;
+/// large as *its* `sizeof`, and the decoder only needs 426.
+pub const FRAME_ALLOCATED_BYTES: usize = 432;
 
 // The allocation has to cover the bytes the decoder reads. Checked at compile
 // time because it is a property of two constants, not of a run.
@@ -590,16 +605,22 @@ const _: () = assert!(FRAME_ALLOCATED_BYTES >= FRAME_WIRE_BYTES);
 mod frame_offset {
     pub const SIZE: usize = 0;
     pub const ABI: usize = 4;
-    pub const SEQUENCE: usize = 8;
-    pub const FLAGS: usize = 12;
-    pub const LAMP_COUNT: usize = 16;
-    pub const AUTONOMOUS_MODE: usize = 18;
-    /// 20..24 is the gap the C compiler inserts before the 8-byte timestamp.
-    pub const TIMESTAMP_100NS: usize = 24;
-    pub const COLOURS: usize = 32;
+    pub const DEVICE_EPOCH: usize = 8;
+    pub const FRAME_SEQUENCE: usize = 12;
+    pub const STATE_SEQUENCE: usize = 16;
+    pub const TOPOLOGY_VERSION: usize = 20;
+    pub const FLAGS: usize = 24;
+    pub const LAMP_COUNT: usize = 28;
+    pub const AUTONOMOUS_MODE: usize = 30;
+    pub const CONTROL_STATE: usize = 32;
+    pub const FRAME_VALID: usize = 34;
+    pub const RESERVED: usize = 35;
+    /// 36..40 is the gap the C compiler inserts before the 8-byte timestamp.
+    pub const TIMESTAMP_100NS: usize = 40;
+    pub const COLOURS: usize = 48;
 }
 
-/// One committed frame, as the driver hands it over.
+/// One frame snapshot, as the driver hands it over.
 ///
 /// The invariant that matters is that the colour count is one of the two
 /// topologies and equals `LampCount`: a frame with 64 colours in it cannot be
@@ -607,9 +628,19 @@ mod frame_offset {
 /// drawn.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DriverFrame {
-    /// Monotonic, assigned by the driver, starts at 1.
-    pub sequence: u32,
-    /// `KeQueryInterruptTime()` at commit, in 100 ns units.
+    /// Monotonic per device instance, starts at 1.
+    pub device_epoch: u32,
+    /// Monotonic per commit, assigned by the driver, starts at 1 (0 if `!frame_valid`).
+    pub frame_sequence: u32,
+    /// Monotonic, starts at 1, increments on state/control/commit changes.
+    pub state_sequence: u32,
+    /// Topology version (1 for a fixed-topology instance).
+    pub topology_version: u32,
+    /// Control state (0 = host-driven, 1 = autonomous).
+    pub control_state: u16,
+    /// False until the first frame is committed, true thereafter.
+    pub frame_valid: bool,
+    /// `KeQueryInterruptTime()` at commit, in 100 ns units (0 if `!frame_valid`).
     pub timestamp_100ns: u64,
     /// The host had `AutonomousMode` on when the frame was committed.
     pub autonomous_mode: bool,
@@ -619,10 +650,39 @@ pub struct DriverFrame {
 }
 
 impl DriverFrame {
-    /// Build a frame, refusing a colour count that is not one of the two
-    /// topologies.
+    /// Build a frame with default ABI v2 metadata (`device_epoch = 1`,
+    /// `topology_version = 1`, `frame_valid = frame_sequence > 0`), refusing a
+    /// colour count that is not one of the two topologies.
     pub fn new(
-        sequence: u32,
+        frame_sequence: u32,
+        timestamp_100ns: u64,
+        autonomous_mode: bool,
+        flags: FrameFlags,
+        colors: Vec<[u8; 3]>,
+    ) -> Result<Self, DriverError> {
+        Self::with_metadata(
+            1,
+            frame_sequence,
+            frame_sequence.max(1),
+            1,
+            bool_u16(autonomous_mode),
+            frame_sequence > 0,
+            timestamp_100ns,
+            autonomous_mode,
+            flags,
+            colors,
+        )
+    }
+
+    /// Build a frame with explicit ABI v2 metadata.
+    #[allow(clippy::too_many_arguments)]
+    pub fn with_metadata(
+        device_epoch: u32,
+        frame_sequence: u32,
+        state_sequence: u32,
+        topology_version: u32,
+        control_state: u16,
+        frame_valid: bool,
         timestamp_100ns: u64,
         autonomous_mode: bool,
         flags: FrameFlags,
@@ -633,7 +693,12 @@ impl DriverFrame {
             return Err(DriverError::BadLampCount { found });
         }
         Ok(Self {
-            sequence,
+            device_epoch,
+            frame_sequence,
+            state_sequence,
+            topology_version,
+            control_state,
+            frame_valid,
             timestamp_100ns,
             autonomous_mode,
             flags,
@@ -649,7 +714,7 @@ impl DriverFrame {
     /// neighbour's colour.
     pub fn with_topology(
         topology: TopologyKind,
-        sequence: u32,
+        frame_sequence: u32,
         timestamp_100ns: u64,
         autonomous_mode: bool,
         flags: FrameFlags,
@@ -661,7 +726,13 @@ impl DriverFrame {
                 expected: topology.lamp_count(),
             });
         }
-        Self::new(sequence, timestamp_100ns, autonomous_mode, flags, colors)
+        Self::new(
+            frame_sequence,
+            timestamp_100ns,
+            autonomous_mode,
+            flags,
+            colors,
+        )
     }
 
     /// How many logical lamps this frame describes.
@@ -699,7 +770,14 @@ pub fn encode_frame(frame: &DriverFrame) -> Vec<u8> {
     let mut out = vec![0u8; FRAME_WIRE_BYTES];
     put_u32(&mut out, frame_offset::SIZE, FRAME_WIRE_BYTES as u32);
     put_u32(&mut out, frame_offset::ABI, ABI_VERSION);
-    put_u32(&mut out, frame_offset::SEQUENCE, frame.sequence);
+    put_u32(&mut out, frame_offset::DEVICE_EPOCH, frame.device_epoch);
+    put_u32(&mut out, frame_offset::FRAME_SEQUENCE, frame.frame_sequence);
+    put_u32(&mut out, frame_offset::STATE_SEQUENCE, frame.state_sequence);
+    put_u32(
+        &mut out,
+        frame_offset::TOPOLOGY_VERSION,
+        frame.topology_version,
+    );
     put_u32(&mut out, frame_offset::FLAGS, frame.flags.bits());
     put_u16(&mut out, frame_offset::LAMP_COUNT, frame.lamp_count());
     put_u16(
@@ -707,7 +785,14 @@ pub fn encode_frame(frame: &DriverFrame) -> Vec<u8> {
         frame_offset::AUTONOMOUS_MODE,
         bool_u16(frame.autonomous_mode),
     );
-    // 20..24 stays zero: that is the alignment gap, and the driver zeroes it too.
+    put_u16(&mut out, frame_offset::CONTROL_STATE, frame.control_state);
+    put_u8(
+        &mut out,
+        frame_offset::FRAME_VALID,
+        u8::from(frame.frame_valid),
+    );
+    put_u8(&mut out, frame_offset::RESERVED, 0);
+    // 36..40 stays zero: that is the alignment gap, and the driver zeroes it too.
     put_u64(
         &mut out,
         frame_offset::TIMESTAMP_100NS,
@@ -725,7 +810,7 @@ pub fn encode_frame(frame: &DriverFrame) -> Vec<u8> {
 
 /// Read an `ATK_VLAMP_FRAME` buffer.
 ///
-/// Accepts 410 bytes or more; anything past the colour box is the driver's tail
+/// Accepts 426 bytes or more; anything past the colour box is the driver's tail
 /// padding and is ignored. `LampCount` must be a topology, and exactly that many
 /// colours are read -- the rest of the box belongs to a bigger topology and is
 /// not part of this frame.
@@ -748,6 +833,16 @@ pub fn decode_frame(bytes: &[u8]) -> Result<DriverFrame, DriverError> {
         }
     };
 
+    let frame_valid = match r.u8(frame_offset::FRAME_VALID)? {
+        0 => false,
+        1 => true,
+        other => {
+            return Err(DriverError::Os(format!(
+                "invalid FrameValid value {other} in ATK_VLAMP_FRAME"
+            )))
+        }
+    };
+
     let mut colors = Vec::with_capacity(topology.lamp_count());
     for index in 0..topology.lamp_count() {
         let at = frame_offset::COLOURS + index * 3;
@@ -756,7 +851,12 @@ pub fn decode_frame(bytes: &[u8]) -> Result<DriverFrame, DriverError> {
     }
 
     Ok(DriverFrame {
-        sequence: r.u32(frame_offset::SEQUENCE)?,
+        device_epoch: r.u32(frame_offset::DEVICE_EPOCH)?,
+        frame_sequence: r.u32(frame_offset::FRAME_SEQUENCE)?,
+        state_sequence: r.u32(frame_offset::STATE_SEQUENCE)?,
+        topology_version: r.u32(frame_offset::TOPOLOGY_VERSION)?,
+        control_state: r.u16(frame_offset::CONTROL_STATE)?,
+        frame_valid,
         timestamp_100ns: r.u64(frame_offset::TIMESTAMP_100NS)?,
         autonomous_mode,
         flags: FrameFlags::from_bits(r.u32(frame_offset::FLAGS)?),
@@ -784,7 +884,7 @@ mod state_offset {
     pub const LAST_REJECTED_REPORT_ID: usize = 36;
     pub const LAMP_COUNT: usize = 40;
     pub const AUTONOMOUS_MODE: usize = 42;
-    pub const REPORT_LAYOUT: usize = 44;
+    pub const RESERVED: usize = 44;
     pub const DESCRIPTOR_LENGTH: usize = 46;
 }
 
@@ -803,8 +903,6 @@ pub struct DriverState {
     pub last_rejected_report_id: u32,
     pub lamp_count: u16,
     pub autonomous_mode: bool,
-    /// `ATK_LAYOUT_INTERLEAVED` (0) or `ATK_LAYOUT_GROUPED` (1).
-    pub report_layout: u16,
     pub descriptor_length: u16,
 }
 
@@ -847,7 +945,7 @@ pub fn encode_state(state: &DriverState) -> Vec<u8> {
         state_offset::AUTONOMOUS_MODE,
         bool_u16(state.autonomous_mode),
     );
-    put_u16(&mut out, state_offset::REPORT_LAYOUT, state.report_layout);
+    put_u16(&mut out, state_offset::RESERVED, 0);
     put_u16(
         &mut out,
         state_offset::DESCRIPTOR_LENGTH,
@@ -884,7 +982,6 @@ pub fn decode_state(bytes: &[u8]) -> Result<DriverState, DriverError> {
         last_rejected_report_id: r.u32(state_offset::LAST_REJECTED_REPORT_ID)?,
         lamp_count: r.u16(state_offset::LAMP_COUNT)?,
         autonomous_mode,
-        report_layout: r.u16(state_offset::REPORT_LAYOUT)?,
         descriptor_length: r.u16(state_offset::DESCRIPTOR_LENGTH)?,
     })
 }
@@ -1015,7 +1112,11 @@ pub struct DriverCounters {
 /// One queued frame.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct QueuedFrame {
-    sequence: u32,
+    device_epoch: u32,
+    frame_sequence: u32,
+    state_sequence: u32,
+    topology_version: u32,
+    control_state: u16,
     flags: FrameFlags,
     timestamp_100ns: u64,
     autonomous_mode: bool,
@@ -1025,7 +1126,12 @@ struct QueuedFrame {
 impl QueuedFrame {
     fn to_frame(&self) -> DriverFrame {
         DriverFrame {
-            sequence: self.sequence,
+            device_epoch: self.device_epoch,
+            frame_sequence: self.frame_sequence,
+            state_sequence: self.state_sequence,
+            topology_version: self.topology_version,
+            control_state: self.control_state,
+            frame_valid: true,
             timestamp_100ns: self.timestamp_100ns,
             autonomous_mode: self.autonomous_mode,
             flags: self.flags,
@@ -1047,9 +1153,9 @@ impl QueuedFrame {
 ///
 /// * a bounded ring of [`RING_SLOTS`] frames that overwrites the oldest and
 ///   counts the loss (`AtkVlampPushFrameLocked`);
-/// * an empty queue is `NotFound` immediately, never a wait;
-/// * `SET_TOPOLOGY` clears the queue;
-/// * `SET_AUTONOMOUS` accepts 0 and 1 only.
+/// * `GET_FRAME` returns a non-destructive snapshot of the latest committed
+///   frame (`frame_valid = false` before the first commit, `true` after);
+/// * `SET_AUTONOMOUS` and `SET_TOPOLOGY` return [`DriverError::NotSupported`].
 #[derive(Debug, Clone)]
 pub struct MockDriverServer {
     topology: TopologyKind,
@@ -1057,6 +1163,11 @@ pub struct MockDriverServer {
     geometry: Topology,
     descriptor: Vec<u8>,
     autonomous_mode: bool,
+    device_epoch: u32,
+    state_sequence: u32,
+    topology_version: u32,
+    control_state: u16,
+    latest_frame: Option<QueuedFrame>,
     ring: VecDeque<QueuedFrame>,
     next_sequence: u32,
     counters: DriverCounters,
@@ -1079,6 +1190,11 @@ impl MockDriverServer {
             geometry,
             descriptor,
             autonomous_mode: false,
+            device_epoch: 1,
+            state_sequence: 1,
+            topology_version: 1,
+            control_state: 0,
+            latest_frame: None,
             ring: VecDeque::with_capacity(RING_SLOTS),
             next_sequence: 1,
             counters: DriverCounters::default(),
@@ -1126,21 +1242,33 @@ impl MockDriverServer {
             last_rejected_report_id: self.last_rejected_report_id,
             lamp_count: saturating_u16(self.geometry.lamp_count()),
             autonomous_mode: self.autonomous_mode,
-            // protocol.rs interleaves one lamp per entry.
-            report_layout: 0,
             descriptor_length: saturating_u16(self.descriptor.len()),
         };
         encode_state(&state)
     }
 
-    /// `IOCTL_ATK_VLAMP_GET_FRAME`: pop the oldest unread frame.
-    ///
-    /// `NotFound` when the ring is empty. `Device.c` is explicit that this never
-    /// waits, because the consumer polls.
+    /// `IOCTL_ATK_VLAMP_GET_FRAME`: non-destructive snapshot of the latest
+    /// committed frame (`frame_valid = false` before the first commit).
     pub fn get_frame(&mut self) -> Result<Vec<u8>, DriverError> {
-        let frame = self.ring.pop_front().ok_or(DriverError::NotFound)?;
-        self.counters.frames_taken += 1;
-        Ok(encode_frame(&frame.to_frame()))
+        let frame = match &self.latest_frame {
+            Some(latest) => {
+                self.counters.frames_taken += 1;
+                latest.to_frame()
+            }
+            None => DriverFrame {
+                device_epoch: self.device_epoch,
+                frame_sequence: 0,
+                state_sequence: self.state_sequence,
+                topology_version: self.topology_version,
+                control_state: self.control_state,
+                frame_valid: false,
+                timestamp_100ns: 0,
+                autonomous_mode: self.autonomous_mode,
+                flags: FrameFlags::default(),
+                colors: vec![[0u8; 3]; self.geometry.lamp_count()],
+            },
+        };
+        Ok(encode_frame(&frame))
     }
 
     /// `IOCTL_ATK_VLAMP_GET_DESCRIPTOR`: the raw descriptor bytes.
@@ -1148,28 +1276,25 @@ impl MockDriverServer {
         self.descriptor.clone()
     }
 
-    /// `IOCTL_ATK_VLAMP_SET_AUTONOMOUS`.
-    ///
-    /// Validates the caller's buffer before changing anything, so a malformed
-    /// request leaves the device where it was.
-    pub fn set_autonomous(&mut self, input: &[u8]) -> Result<(), DriverError> {
-        let enabled = decode_set_autonomous(input)?;
-        self.autonomous_mode = enabled;
-        Ok(())
+    /// `IOCTL_ATK_VLAMP_SET_AUTONOMOUS` -- deprecated in ABI v2 (`STATUS_NOT_SUPPORTED`).
+    pub fn set_autonomous(&mut self, _input: &[u8]) -> Result<(), DriverError> {
+        Err(DriverError::NotSupported {
+            what: "IOCTL_ATK_VLAMP_SET_AUTONOMOUS",
+        })
     }
 
-    /// `IOCTL_ATK_VLAMP_SET_TOPOLOGY`.
-    ///
-    /// Switching topology makes every queued frame meaningless -- they carry the
-    /// old lamp count -- so the ring is cleared (`AtkVlampIoctlSetTopology`). The
-    /// lifetime counters are deliberately kept: they describe the device, not the
-    /// queue, and zeroing them would make a switch look like a reconnect.
-    pub fn set_topology(&mut self, input: &[u8]) -> Result<(), DriverError> {
-        let topology = decode_set_topology(input)?;
-        self.topology = topology;
-        self.geometry = Topology::for_kind(topology);
-        self.ring.clear();
-        Ok(())
+    /// `IOCTL_ATK_VLAMP_SET_TOPOLOGY` -- deprecated in ABI v2 (`STATUS_NOT_SUPPORTED`).
+    pub fn set_topology(&mut self, _input: &[u8]) -> Result<(), DriverError> {
+        Err(DriverError::NotSupported {
+            what: "IOCTL_ATK_VLAMP_SET_TOPOLOGY",
+        })
+    }
+
+    /// Simulate a HID `LampArrayControl` output report changing `AutonomousMode`.
+    pub fn set_autonomous_via_hid(&mut self, enabled: bool) {
+        self.autonomous_mode = enabled;
+        self.control_state = bool_u16(enabled);
+        self.state_sequence = self.state_sequence.wrapping_add(1);
     }
 
     /// Commit a frame, the way the HID thread does when a report closes a batch.
@@ -1198,19 +1323,26 @@ impl MockDriverServer {
 
         let sequence = self.next_sequence;
         self.next_sequence = self.next_sequence.wrapping_add(1);
+        self.state_sequence = self.state_sequence.wrapping_add(1);
 
         let mut flags = flags | FrameFlags::COMPLETE;
         if self.autonomous_mode {
             flags |= FrameFlags::AUTONOMOUS;
         }
 
-        self.ring.push_back(QueuedFrame {
-            sequence,
+        let entry = QueuedFrame {
+            device_epoch: self.device_epoch,
+            frame_sequence: sequence,
+            state_sequence: self.state_sequence,
+            topology_version: self.topology_version,
+            control_state: self.control_state,
             flags,
             timestamp_100ns,
             autonomous_mode: self.autonomous_mode,
             colors: colors.to_vec(),
-        });
+        };
+        self.latest_frame = Some(entry.clone());
+        self.ring.push_back(entry);
         self.counters.frames_pushed += 1;
         Ok(sequence)
     }
@@ -1685,7 +1817,6 @@ mod tests {
             last_rejected_report_id: 9,
             lamp_count: 126,
             autonomous_mode: true,
-            report_layout: 0,
             descriptor_length: 321,
         }
     }
@@ -1738,9 +1869,13 @@ mod tests {
 
     #[test]
     fn the_frame_header_sits_at_the_offsets_the_driver_writes() {
-        let frame = DriverFrame::with_topology(
-            TopologyKind::Keyboard63,
+        let frame = DriverFrame::with_metadata(
+            0x1122_3344,
             0x0102_0304,
+            0x5566_7788,
+            0x99AA_BBCC,
+            0x0101,
+            true,
             0x0102_0304_0506_0708,
             true,
             FrameFlags::AUTONOMOUS,
@@ -1751,33 +1886,60 @@ mod tests {
         let bytes = encode_frame(&frame);
         assert_eq!(
             u32::from_le_bytes([bytes[8], bytes[9], bytes[10], bytes[11]]),
+            0x1122_3344,
+            "DeviceEpoch at 8"
+        );
+        assert_eq!(
+            u32::from_le_bytes([bytes[12], bytes[13], bytes[14], bytes[15]]),
             0x0102_0304,
-            "Sequence at 8"
+            "FrameSequence at 12"
         );
         assert_eq!(
-            u16::from_le_bytes([bytes[16], bytes[17]]),
+            u32::from_le_bytes([bytes[16], bytes[17], bytes[18], bytes[19]]),
+            0x5566_7788,
+            "StateSequence at 16"
+        );
+        assert_eq!(
+            u32::from_le_bytes([bytes[20], bytes[21], bytes[22], bytes[23]]),
+            0x99AA_BBCC,
+            "TopologyVersion at 20"
+        );
+        assert_eq!(
+            u32::from_le_bytes([bytes[24], bytes[25], bytes[26], bytes[27]]),
+            FrameFlags::AUTONOMOUS.bits(),
+            "Flags at 24"
+        );
+        assert_eq!(
+            u16::from_le_bytes([bytes[28], bytes[29]]),
             63,
-            "LampCount at 16"
+            "LampCount at 28"
         );
         assert_eq!(
-            u16::from_le_bytes([bytes[18], bytes[19]]),
+            u16::from_le_bytes([bytes[30], bytes[31]]),
             1,
-            "AutonomousMode at 18"
+            "AutonomousMode at 30"
         );
         assert_eq!(
-            &bytes[20..24],
+            u16::from_le_bytes([bytes[32], bytes[33]]),
+            0x0101,
+            "ControlState at 32"
+        );
+        assert_eq!(bytes[34], 1, "FrameValid at 34");
+        assert_eq!(bytes[35], 0, "Reserved at 35");
+        assert_eq!(
+            &bytes[36..40],
             &[0, 0, 0, 0],
             "the alignment gap before the u64 stays zero"
         );
         assert_eq!(
             u64::from_le_bytes([
-                bytes[24], bytes[25], bytes[26], bytes[27], bytes[28], bytes[29], bytes[30],
-                bytes[31],
+                bytes[40], bytes[41], bytes[42], bytes[43], bytes[44], bytes[45], bytes[46],
+                bytes[47],
             ]),
             0x0102_0304_0506_0708,
-            "Timestamp100ns at 24"
+            "Timestamp100ns at 40"
         );
-        assert_eq!(&bytes[32..35], &rgb(0), "the first colour starts at 32");
+        assert_eq!(&bytes[48..51], &rgb(0), "the first colour starts at 48");
     }
 
     #[test]
@@ -1785,7 +1947,7 @@ mod tests {
         let bytes = encode_frame(&keyboard_frame());
         // The driver only copies LampCount * 3 bytes, and zeroes the frame first.
         for index in 63..MAX_LAMPS {
-            let at = 32 + index * 3;
+            let at = 48 + index * 3;
             assert_eq!(&bytes[at..at + 3], &[0, 0, 0], "colour {index} is zero");
         }
     }
@@ -1941,8 +2103,8 @@ mod tests {
 
     #[test]
     fn the_frame_decoder_accepts_the_padded_size_the_driver_reports() {
-        // 416 is sizeof(ATK_VLAMP_FRAME); 410 carry data. A decoder that insisted
-        // on 410 would reject every real frame.
+        // 432 is sizeof(ATK_VLAMP_FRAME); 426 carry data. A decoder that insisted
+        // on 426 would reject every real frame.
         let frame = DriverFrame::with_topology(
             TopologyKind::DualLed126,
             9,
@@ -1958,7 +2120,7 @@ mod tests {
         let decoded = decode_frame(&bytes).expect("the tail padding is ignored");
         assert_eq!(decoded.lamp_count(), 126);
         assert_eq!(decoded.colors(), frame.colors());
-        assert_eq!(decoded.sequence, 9);
+        assert_eq!(decoded.frame_sequence, 9);
     }
 
     #[test]
@@ -1974,7 +2136,7 @@ mod tests {
         // And from the wire: LampCount is the field a decoder has to trust.
         for bad in [0u16, 64, 999] {
             let mut bytes = encode_frame(&keyboard_frame());
-            bytes[16..18].copy_from_slice(&bad.to_le_bytes());
+            bytes[28..30].copy_from_slice(&bad.to_le_bytes());
             assert_eq!(
                 decode_frame(&bytes),
                 Err(DriverError::BadLampCount { found: bad })
@@ -2034,17 +2196,29 @@ mod tests {
     // -- the mock driver ----------------------------------------------------
 
     #[test]
-    fn an_empty_queue_is_not_found_and_consumes_nothing() {
+    fn an_empty_queue_returns_invalid_frame_snapshot_and_consumes_nothing() {
         let mut server = MockDriverServer::default();
-        assert_eq!(server.get_frame(), Err(DriverError::NotFound));
+        let frame = decode_frame(&server.get_frame().expect("snapshot always succeeds"))
+            .expect("valid v2 frame");
+        assert!(!frame.frame_valid);
+        assert_eq!(frame.frame_sequence, 0);
+        assert_eq!(frame.device_epoch, 1);
+        assert_eq!(frame.state_sequence, 1);
+        assert_eq!(frame.topology_version, 1);
+        assert_eq!(frame.control_state, 0);
+        assert_eq!(frame.timestamp_100ns, 0);
+        assert!(frame.colors().iter().all(|c| *c == [0, 0, 0]));
         assert_eq!(server.counters().frames_taken, 0);
         assert_eq!(server.pending_frames(), 0);
-        // And it stays not-found: the poll loop calls this on every tick.
-        assert_eq!(server.get_frame(), Err(DriverError::NotFound));
+
+        // Multiple reads return the same invalid snapshot.
+        let frame2 = decode_frame(&server.get_frame().expect("snapshot always succeeds"))
+            .expect("valid v2 frame");
+        assert_eq!(frame, frame2);
     }
 
     #[test]
-    fn the_ring_keeps_the_newest_eight_and_counts_the_loss() {
+    fn the_ring_keeps_the_newest_eight_and_get_frame_is_non_destructive_snapshot() {
         let mut server = MockDriverServer::default();
         let payload = colors(63);
 
@@ -2061,20 +2235,22 @@ mod tests {
         assert_eq!(counters.frames_taken, 0);
         assert_eq!(server.pending_frames(), RING_SLOTS);
 
-        // The eight survivors are the most recent eight, delivered oldest first.
-        let mut seen = Vec::new();
-        while let Ok(bytes) = server.get_frame() {
-            let frame = decode_frame(&bytes).expect("the driver produced this");
-            seen.push(frame.sequence);
-        }
-        assert_eq!(seen, vec![13, 14, 15, 16, 17, 18, 19, 20]);
-        assert_eq!(server.counters().frames_taken, 8);
+        // GET_FRAME returns a non-destructive snapshot of the latest committed frame.
+        let first = decode_frame(&server.get_frame().expect("snapshot")).expect("valid");
+        let second = decode_frame(&server.get_frame().expect("snapshot")).expect("valid");
+        assert_eq!(first, second);
+        assert!(first.frame_valid);
+        assert_eq!(first.frame_sequence, 20);
+        assert_eq!(first.device_epoch, 1);
+        assert_eq!(first.state_sequence, 21);
+        assert_eq!(first.topology_version, 1);
+        assert_eq!(server.counters().frames_taken, 2);
         assert_eq!(
             server.counters().frames_pushed,
             20,
             "nothing else was pushed"
         );
-        assert_eq!(server.pending_frames(), 0);
+        assert_eq!(server.pending_frames(), RING_SLOTS, "snapshot does not pop");
     }
 
     #[test]
@@ -2099,7 +2275,6 @@ mod tests {
         assert_eq!(state.last_rejected_status, -1073741811);
         assert_eq!(state.last_rejected_report_id, 4);
         assert_eq!(state.lamp_count, 63);
-        assert_eq!(state.report_layout, 0, "protocol.rs interleaves");
         assert_eq!(
             state.descriptor_length as usize,
             server.get_descriptor().len()
@@ -2119,13 +2294,13 @@ mod tests {
             .expect("63 colours");
 
         let frame = decode_frame(&server.get_frame().expect("one frame")).expect("valid");
+        assert!(frame.frame_valid);
         assert!(frame.flags.contains(FrameFlags::COMPLETE));
         assert!(!frame.flags.contains(FrameFlags::AUTONOMOUS));
         assert!(!frame.autonomous_mode);
+        assert_eq!(frame.control_state, 0);
 
-        server
-            .set_autonomous(&encode_set_autonomous(true))
-            .expect("0 and 1 are the only values the driver takes");
+        server.set_autonomous_via_hid(true);
         server
             .commit(&colors(63), FrameFlags::AFTER_PARTIAL, 0)
             .expect("63 colours");
@@ -2136,76 +2311,30 @@ mod tests {
             "the caller's own flag survives"
         );
         assert!(frame.autonomous_mode);
+        assert_eq!(frame.control_state, 1);
         assert!(server.autonomous_mode());
     }
 
     #[test]
-    fn switching_topology_clears_the_queue_but_keeps_the_lifetime_counters() {
-        let mut server = MockDriverServer::default();
-        for _ in 0..3 {
-            server
-                .commit(&colors(63), FrameFlags::default(), 0)
-                .expect("63 colours");
-        }
-        assert_eq!(server.pending_frames(), 3);
-
-        server
-            .set_topology(&encode_set_topology(TopologyKind::DualLed126))
-            .expect("126 is a topology");
-        assert_eq!(
-            server.pending_frames(),
-            0,
-            "the queue described the old board"
-        );
-        assert_eq!(server.get_frame(), Err(DriverError::NotFound));
-
-        let info = decode_device_info(&server.get_info()).expect("valid");
-        assert_eq!(info.lamp_count, 126);
-        assert_eq!(info.topology, TopologyKind::DualLed126);
-        assert_eq!(
-            info.committed_frames, 3,
-            "frames committed before the switch still happened"
-        );
-
-        // The new topology's frames have to carry 126 colours.
-        assert_eq!(
-            server.commit(&colors(63), FrameFlags::default(), 0),
-            Err(DriverError::ColourCountMismatch {
-                found: 63,
-                expected: 126,
-            })
-        );
-        // A refused commit consumes nothing, and the sequence does not restart
-        // on a topology switch -- `Device.c` only resets the ring and the
-        // staging buffer -- so the first frame of the new board is number 4.
-        assert_eq!(server.counters().frames_pushed, 3);
-        assert_eq!(server.commit(&colors(126), FrameFlags::default(), 0), Ok(4));
-    }
-
-    #[test]
-    fn a_bad_set_autonomous_request_leaves_the_mode_alone() {
-        let mut server = MockDriverServer::default();
-        let mut bytes = encode_set_autonomous(true);
-        bytes[4..8].copy_from_slice(&2u32.to_le_bytes());
-        assert_eq!(
-            server.set_autonomous(&bytes),
-            Err(DriverError::BadAutonomousMode { found: 2 })
-        );
-        assert!(!server.autonomous_mode());
-    }
-
-    #[test]
-    fn a_bad_set_topology_request_leaves_the_topology_alone() {
+    fn deprecated_set_ioctls_return_not_supported_and_leave_state_unchanged() {
         let mut server = MockDriverServer::default();
         server
             .commit(&colors(63), FrameFlags::default(), 0)
             .expect("63 colours");
 
-        let mut bytes = encode_set_topology(TopologyKind::DualLed126);
-        bytes[4..8].copy_from_slice(&999u32.to_le_bytes());
         assert_eq!(
-            server.set_topology(&bytes),
-            Err(DriverError::BadTopology { found: 999 })
+            server.set_autonomous(&encode_set_autonomous(true)),
+            Err(DriverError::NotSupported {
+                what: "IOCTL_ATK_VLAMP_SET_AUTONOMOUS",
+            })
+        );
+        assert!(!server.autonomous_mode());
+
+        assert_eq!(
+            server.set_topology(&encode_set_topology(TopologyKind::DualLed126)),
+            Err(DriverError::NotSupported {
+                what: "IOCTL_ATK_VLAMP_SET_TOPOLOGY",
+            })
         );
         assert_eq!(server.topology(), TopologyKind::Keyboard63);
         assert_eq!(server.pending_frames(), 1, "nothing was cleared");
@@ -2248,27 +2377,39 @@ mod tests {
         let info = client.info().expect("the mock answers");
         assert_eq!(info.lamp_count, 63);
 
+        let before = client
+            .next_frame()
+            .expect("snapshot before commit succeeds");
+        assert!(!before.frame_valid);
+        assert_eq!(before.frame_sequence, 0);
+
         client
             .server_mut()
             .commit(&colors(63), FrameFlags::default(), 42)
             .expect("63 colours");
 
         let frame = client.next_frame().expect("one frame is waiting");
-        assert_eq!(frame.sequence, 1);
+        assert!(frame.frame_valid);
+        assert_eq!(frame.frame_sequence, 1);
         assert_eq!(frame.timestamp_100ns, 42);
         assert_eq!(frame.colors(), colors(63).as_slice());
-        assert_eq!(client.next_frame(), Err(DriverError::NotFound));
 
-        client
-            .set_autonomous(true)
-            .expect("0 and 1 are the only values the driver takes");
-        let state = client.state().expect("the mock answers");
-        assert!(state.autonomous_mode);
+        // Non-destructive snapshot: reading again yields the same frame.
+        let again = client.next_frame().expect("snapshot is repeatable");
+        assert_eq!(again, frame);
 
-        client
-            .set_topology(TopologyKind::DualLed126)
-            .expect("126 is a topology");
-        assert_eq!(client.info().expect("the mock answers").lamp_count, 126);
+        assert_eq!(
+            client.set_autonomous(true),
+            Err(DriverError::NotSupported {
+                what: "IOCTL_ATK_VLAMP_SET_AUTONOMOUS",
+            })
+        );
+        assert_eq!(
+            client.set_topology(TopologyKind::DualLed126),
+            Err(DriverError::NotSupported {
+                what: "IOCTL_ATK_VLAMP_SET_TOPOLOGY",
+            })
+        );
 
         let descriptor = client.descriptor().expect("the mock builds one");
         assert!(!descriptor.is_empty());
@@ -2459,7 +2600,8 @@ mod tests {
     #[test]
     fn the_wire_size_constants_agree_with_the_lamp_limit() {
         assert_eq!(MAX_LAMPS, TopologyKind::DualLed126.lamp_count());
-        assert_eq!(FRAME_WIRE_BYTES, 32 + MAX_LAMPS * 3);
+        assert_eq!(FRAME_WIRE_BYTES, 48 + MAX_LAMPS * 3);
+        assert_eq!(FRAME_ALLOCATED_BYTES, 432);
         assert_eq!(RING_SLOTS, 8);
         assert_eq!(topology_for_lamp_count(63), Some(TopologyKind::Keyboard63));
         assert_eq!(topology_for_lamp_count(126), Some(TopologyKind::DualLed126));

@@ -80,8 +80,8 @@ static const GUID ATK_VLAMP_SETUP_CLASS_GUID =
 #define IOCTL_ATK_VLAMP_GET_INFO \
     CTL_CODE(ATK_VLAMP_DEVICE_TYPE, 0x800, METHOD_BUFFERED, FILE_READ_DATA)
 
-/* Out: ATK_VLAMP_FRAME.  Pops the oldest unread frame.
- * STATUS_NOT_FOUND when the queue is empty -- never blocks, never waits. */
+/* Out: ATK_VLAMP_FRAME.  Non-destructive snapshot of the latest committed frame.
+ * FrameValid == 0 before the first commit; always returns STATUS_SUCCESS. */
 #define IOCTL_ATK_VLAMP_GET_FRAME \
     CTL_CODE(ATK_VLAMP_DEVICE_TYPE, 0x801, METHOD_BUFFERED, FILE_READ_DATA)
 
@@ -89,13 +89,11 @@ static const GUID ATK_VLAMP_SETUP_CLASS_GUID =
 #define IOCTL_ATK_VLAMP_GET_STATE \
     CTL_CODE(ATK_VLAMP_DEVICE_TYPE, 0x802, METHOD_BUFFERED, FILE_READ_DATA)
 
-/* In: ATK_VLAMP_SET_AUTONOMOUS. */
+/* Deprecated in ABI v2: returns STATUS_NOT_SUPPORTED. */
 #define IOCTL_ATK_VLAMP_SET_AUTONOMOUS \
     CTL_CODE(ATK_VLAMP_DEVICE_TYPE, 0x803, METHOD_BUFFERED, FILE_WRITE_DATA)
 
-/* In: ATK_VLAMP_SET_TOPOLOGY.  Switches between 63 and 126 lamps.  The report
- * descriptor is identical for both (descriptor.rs asserts that), so this does
- * not re-enumerate the device. */
+/* Deprecated in ABI v2: returns STATUS_NOT_SUPPORTED. */
 #define IOCTL_ATK_VLAMP_SET_TOPOLOGY \
     CTL_CODE(ATK_VLAMP_DEVICE_TYPE, 0x804, METHOD_BUFFERED, FILE_WRITE_DATA)
 

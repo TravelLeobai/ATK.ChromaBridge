@@ -45,6 +45,11 @@ pub mod usage {
     pub const POSITION_Z: u16 = 0x25;
     pub const LAMP_PURPOSES: u16 = 0x26;
     pub const UPDATE_LATENCY: u16 = 0x27;
+    pub const RED_LEVEL_COUNT: u16 = 0x28;
+    pub const GREEN_LEVEL_COUNT: u16 = 0x29;
+    pub const BLUE_LEVEL_COUNT: u16 = 0x2A;
+    pub const INTENSITY_LEVEL_COUNT: u16 = 0x2B;
+    pub const IS_PROGRAMMABLE: u16 = 0x2C;
 
     pub const LAMP_MULTI_UPDATE_REPORT: u16 = 0x50;
     pub const RED_UPDATE_CHANNEL: u16 = 0x51;

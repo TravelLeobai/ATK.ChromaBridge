@@ -49,6 +49,7 @@ dependencies = [
  "capture-backend",
  "chroma-backend",
  "device-models",
+ "lamparray",
  "lighting-engine",
  "serde",
  "serde_json",

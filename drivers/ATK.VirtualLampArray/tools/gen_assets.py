@@ -48,6 +48,11 @@ U = {
     "POSITION_Z": 0x25,
     "LAMP_PURPOSES": 0x26,
     "UPDATE_LATENCY": 0x27,
+    "RED_LEVEL_COUNT": 0x28,
+    "GREEN_LEVEL_COUNT": 0x29,
+    "BLUE_LEVEL_COUNT": 0x2A,
+    "INTENSITY_LEVEL_COUNT": 0x2B,
+    "IS_PROGRAMMABLE": 0x2C,
     "LAMP_MULTI_UPDATE_REPORT": 0x50,
     "RED_UPDATE_CHANNEL": 0x51,
     "GREEN_UPDATE_CHANNEL": 0x52,
@@ -71,9 +76,9 @@ RID = {
     "CONTROL": 0x06,
 }
 
-MULTI_UPDATE_SLOTS = 32
+MULTI_UPDATE_SLOTS = 8
 LAMP_ENTRY_BYTES = 6
-MULTI_UPDATE_REPORT_BYTES = 1 + 1 + 1 + MULTI_UPDATE_SLOTS * LAMP_ENTRY_BYTES  # 195
+MULTI_UPDATE_REPORT_BYTES = 1 + 1 + 1 + MULTI_UPDATE_SLOTS * LAMP_ENTRY_BYTES  # 51
 
 PURPOSE_CONTROL = 1 << 0
 PURPOSE_ACCENT = 1 << 1
@@ -99,12 +104,18 @@ COLLECTION_LOGICAL = 0x02
 
 
 def enc_item(kind, tag, data):
-    """Encode one short item with the smallest data size that holds the value."""
+    """Encode one short item with the smallest data size that holds the value.
+
+    HID LogicalMaximum is signed two's complement, so positive values >= 0x80
+    (e.g. 0xFF) need 2 bytes (26 FF 00) and >= 0x8000 (e.g. 0xFFFF) need 4 bytes
+    (27 FF FF 00 00) so the parser does not read them as -1.
+    """
+    is_signed_pos_max = (kind == GLOBAL and tag == T_LOGICAL_MAX)
     if data == 0:
         size_code, body = 0, b""
-    elif data <= 0xFF:
+    elif data <= (0x7F if is_signed_pos_max else 0xFF):
         size_code, body = 1, struct.pack("<B", data)
-    elif data <= 0xFFFF:
+    elif data <= (0x7FFF if is_signed_pos_max else 0xFFFF):
         size_code, body = 2, struct.pack("<H", data)
     else:
         size_code, body = 3, struct.pack("<I", data)
@@ -145,17 +156,17 @@ def build_items():
     m(T_FEATURE, 0x02, "Feature(Data,Var,Abs)")
     for name in ("BOUNDING_BOX_WIDTH", "BOUNDING_BOX_HEIGHT", "BOUNDING_BOX_DEPTH"):
         u(U[name])
-        g(T_LOGICAL_MAX, 0xFFFFFFFF, "LogicalMaximum(0xFFFFFFFF)")
+        g(T_LOGICAL_MAX, 0x7FFFFFFF, "LogicalMaximum(0x7FFFFFFF)")
         g(T_REPORT_SIZE, 32, "ReportSize(32)")
         g(T_REPORT_COUNT, 1, "ReportCount(1)")
         m(T_FEATURE, 0x02, "Feature(Data,Var,Abs)")
     u(U["LAMP_ARRAY_KIND"])
-    g(T_LOGICAL_MAX, 0xFF, "LogicalMaximum(0xFF)")
-    g(T_REPORT_SIZE, 8, "ReportSize(8)")
+    g(T_LOGICAL_MAX, 0x7FFFFFFF, "LogicalMaximum(0x7FFFFFFF)")
+    g(T_REPORT_SIZE, 32, "ReportSize(32)")
     g(T_REPORT_COUNT, 1, "ReportCount(1)")
     m(T_FEATURE, 0x02, "Feature(Data,Var,Abs)")
     u(U["MIN_UPDATE_INTERVAL"])
-    g(T_LOGICAL_MAX, 0xFFFFFFFF, "LogicalMaximum(0xFFFFFFFF)")
+    g(T_LOGICAL_MAX, 0x7FFFFFFF, "LogicalMaximum(0x7FFFFFFF)")
     g(T_REPORT_SIZE, 32, "ReportSize(32)")
     g(T_REPORT_COUNT, 1, "ReportCount(1)")
     m(T_FEATURE, 0x02, "Feature(Data,Var,Abs)")
@@ -194,83 +205,82 @@ def build_items():
         g(T_REPORT_SIZE, 32, "ReportSize(32)")
         g(T_REPORT_COUNT, 1, "ReportCount(1)")
         m(T_FEATURE, 0x02, "Feature(Data,Var,Abs)")
-    u(U["LAMP_PURPOSES"])
-    g(T_LOGICAL_MIN, 0, "LogicalMinimum(0)")
-    g(T_LOGICAL_MAX, 0xFFFF, "LogicalMaximum(0xFFFF)")
-    g(T_REPORT_SIZE, 16, "ReportSize(16)")
-    g(T_REPORT_COUNT, 1, "ReportCount(1)")
-    m(T_FEATURE, 0x02, "Feature(Data,Var,Abs)")
     u(U["UPDATE_LATENCY"])
-    g(T_LOGICAL_MAX, 0xFFFFFFFF, "LogicalMaximum(0xFFFFFFFF)")
+    g(T_LOGICAL_MIN, 0, "LogicalMinimum(0)")
+    g(T_LOGICAL_MAX, 0x7FFFFFFF, "LogicalMaximum(0x7FFFFFFF)")
     g(T_REPORT_SIZE, 32, "ReportSize(32)")
     g(T_REPORT_COUNT, 1, "ReportCount(1)")
     m(T_FEATURE, 0x02, "Feature(Data,Var,Abs)")
-    u(U["INPUT_BINDING"])
-    g(T_LOGICAL_MAX, 0xFFFF, "LogicalMaximum(0xFFFF)")
-    g(T_REPORT_SIZE, 16, "ReportSize(16)")
+    u(U["LAMP_PURPOSES"])
+    g(T_LOGICAL_MAX, 0x7FFFFFFF, "LogicalMaximum(0x7FFFFFFF)")
+    g(T_REPORT_SIZE, 32, "ReportSize(32)")
     g(T_REPORT_COUNT, 1, "ReportCount(1)")
     m(T_FEATURE, 0x02, "Feature(Data,Var,Abs)")
-    m(T_END_COLLECTION, 0, "EndCollection")
-
-    # --- Output report 4: multi update -------------------------------------
-    g(T_REPORT_ID, RID["MULTI_UPDATE"], "ReportId(4) LampMultiUpdate")
-    u(U["LAMP_MULTI_UPDATE_REPORT"])
-    m(T_COLLECTION, COLLECTION_LOGICAL, "Collection(Logical)")
-    u(U["LAMP_UPDATE_FLAGS"])
-    g(T_LOGICAL_MIN, 0, "LogicalMinimum(0)")
-    g(T_LOGICAL_MAX, 1, "LogicalMaximum(1)")
-    g(T_REPORT_SIZE, 1, "ReportSize(1)")
-    g(T_REPORT_COUNT, 1, "ReportCount(1)")
-    m(T_OUTPUT, 0x02, "Output(Data,Var,Abs)")
-    g(T_REPORT_SIZE, 7, "ReportSize(7)")
-    g(T_REPORT_COUNT, 1, "ReportCount(1)")
-    m(T_OUTPUT, 0x03, "Output(Const,Var,Abs)")
-    g(T_REPORT_SIZE, 8, "ReportSize(8)")
-    g(T_REPORT_COUNT, 1, "ReportCount(1)")
-    m(T_OUTPUT, 0x03, "Output(Const,Var,Abs) [count byte]")
-    u(U["LAMP_ID"])
-    g(T_LOGICAL_MAX, 0xFFFF, "LogicalMaximum(0xFFFF)")
-    g(T_REPORT_SIZE, 16, "ReportSize(16)")
-    g(T_REPORT_COUNT, MULTI_UPDATE_SLOTS, "ReportCount(32)")
-    m(T_OUTPUT, 0x02, "Output(Data,Var,Abs)")
-    for name in ("RED_UPDATE_CHANNEL", "GREEN_UPDATE_CHANNEL",
-                 "BLUE_UPDATE_CHANNEL", "INTENSITY_UPDATE_CHANNEL"):
+    for name in ("RED_LEVEL_COUNT", "GREEN_LEVEL_COUNT", "BLUE_LEVEL_COUNT",
+                 "INTENSITY_LEVEL_COUNT", "IS_PROGRAMMABLE", "INPUT_BINDING"):
         u(U[name])
         g(T_LOGICAL_MAX, 0xFF, "LogicalMaximum(0xFF)")
         g(T_REPORT_SIZE, 8, "ReportSize(8)")
-        g(T_REPORT_COUNT, MULTI_UPDATE_SLOTS, "ReportCount(32)")
-        m(T_OUTPUT, 0x02, "Output(Data,Var,Abs)")
+        g(T_REPORT_COUNT, 1, "ReportCount(1)")
+        m(T_FEATURE, 0x02, "Feature(Data,Var,Abs)")
     m(T_END_COLLECTION, 0, "EndCollection")
 
-    # --- Output report 5: range update -------------------------------------
+    # --- Feature report 4: multi update (8 slots, MS reference) ------------
+    g(T_REPORT_ID, RID["MULTI_UPDATE"], "ReportId(4) LampMultiUpdate")
+    u(U["LAMP_MULTI_UPDATE_REPORT"])
+    m(T_COLLECTION, COLLECTION_LOGICAL, "Collection(Logical)")
+    u(U["LAMP_COUNT"])
+    g(T_LOGICAL_MIN, 0, "LogicalMinimum(0)")
+    g(T_LOGICAL_MAX, MULTI_UPDATE_SLOTS, "LogicalMaximum(8)")
+    g(T_REPORT_SIZE, 8, "ReportSize(8)")
+    g(T_REPORT_COUNT, 1, "ReportCount(1)")
+    m(T_FEATURE, 0x02, "Feature(Data,Var,Abs)")
+    u(U["LAMP_UPDATE_FLAGS"])
+    g(T_LOGICAL_MAX, 1, "LogicalMaximum(1)")
+    g(T_REPORT_SIZE, 8, "ReportSize(8)")
+    g(T_REPORT_COUNT, 1, "ReportCount(1)")
+    m(T_FEATURE, 0x02, "Feature(Data,Var,Abs)")
+    u(U["LAMP_ID"])
+    g(T_LOGICAL_MAX, 0xFFFF, "LogicalMaximum(0xFFFF)")
+    g(T_REPORT_SIZE, 16, "ReportSize(16)")
+    g(T_REPORT_COUNT, MULTI_UPDATE_SLOTS, "ReportCount(8)")
+    m(T_FEATURE, 0x02, "Feature(Data,Var,Abs)")
+    for _ in range(MULTI_UPDATE_SLOTS):
+        for name in ("RED_UPDATE_CHANNEL", "GREEN_UPDATE_CHANNEL",
+                     "BLUE_UPDATE_CHANNEL", "INTENSITY_UPDATE_CHANNEL"):
+            u(U[name])
+    g(T_LOGICAL_MAX, 0xFF, "LogicalMaximum(0xFF)")
+    g(T_REPORT_SIZE, 8, "ReportSize(8)")
+    g(T_REPORT_COUNT, MULTI_UPDATE_SLOTS * 4, "ReportCount(32)")
+    m(T_FEATURE, 0x02, "Feature(Data,Var,Abs)")
+    m(T_END_COLLECTION, 0, "EndCollection")
+
+    # --- Feature report 5: range update ------------------------------------
     g(T_REPORT_ID, RID["RANGE_UPDATE"], "ReportId(5) LampRangeUpdate")
     u(U["LAMP_RANGE_UPDATE_REPORT"])
     m(T_COLLECTION, COLLECTION_LOGICAL, "Collection(Logical)")
     u(U["LAMP_UPDATE_FLAGS"])
     g(T_LOGICAL_MIN, 0, "LogicalMinimum(0)")
     g(T_LOGICAL_MAX, 1, "LogicalMaximum(1)")
-    g(T_REPORT_SIZE, 1, "ReportSize(1)")
+    g(T_REPORT_SIZE, 8, "ReportSize(8)")
     g(T_REPORT_COUNT, 1, "ReportCount(1)")
-    m(T_OUTPUT, 0x02, "Output(Data,Var,Abs)")
-    g(T_REPORT_SIZE, 7, "ReportSize(7)")
-    g(T_REPORT_COUNT, 1, "ReportCount(1)")
-    m(T_OUTPUT, 0x03, "Output(Const,Var,Abs)")
+    m(T_FEATURE, 0x02, "Feature(Data,Var,Abs)")
     for name in ("LAMP_ID_START", "LAMP_ID_END"):
         u(U[name])
         g(T_LOGICAL_MAX, 0xFFFF, "LogicalMaximum(0xFFFF)")
         g(T_REPORT_SIZE, 16, "ReportSize(16)")
         g(T_REPORT_COUNT, 1, "ReportCount(1)")
-        m(T_OUTPUT, 0x02, "Output(Data,Var,Abs)")
+        m(T_FEATURE, 0x02, "Feature(Data,Var,Abs)")
     for name in ("RED_UPDATE_CHANNEL", "GREEN_UPDATE_CHANNEL",
                  "BLUE_UPDATE_CHANNEL", "INTENSITY_UPDATE_CHANNEL"):
         u(U[name])
         g(T_LOGICAL_MAX, 0xFF, "LogicalMaximum(0xFF)")
         g(T_REPORT_SIZE, 8, "ReportSize(8)")
         g(T_REPORT_COUNT, 1, "ReportCount(1)")
-        m(T_OUTPUT, 0x02, "Output(Data,Var,Abs)")
+        m(T_FEATURE, 0x02, "Feature(Data,Var,Abs)")
     m(T_END_COLLECTION, 0, "EndCollection")
 
-    # --- Output report 6: control ------------------------------------------
+    # --- Feature report 6: control -----------------------------------------
     g(T_REPORT_ID, RID["CONTROL"], "ReportId(6) LampArrayControl")
     u(U["LAMP_ARRAY_CONTROL_REPORT"])
     m(T_COLLECTION, COLLECTION_LOGICAL, "Collection(Logical)")
@@ -279,10 +289,23 @@ def build_items():
     g(T_LOGICAL_MAX, 1, "LogicalMaximum(1)")
     g(T_REPORT_SIZE, 8, "ReportSize(8)")
     g(T_REPORT_COUNT, 1, "ReportCount(1)")
-    m(T_OUTPUT, 0x02, "Output(Data,Var,Abs)")
+    m(T_FEATURE, 0x02, "Feature(Data,Var,Abs)")
     m(T_END_COLLECTION, 0, "EndCollection")
 
     m(T_END_COLLECTION, 0, "EndCollection (application)")
+
+    # --- Separate Vendor TLC for VHF Output requirement --------------------
+    g(T_USAGE_PAGE, 0xFF00, "UsagePage(Vendor 0xFF00)")
+    u(0x01)
+    m(T_COLLECTION, COLLECTION_APPLICATION, "Collection(Application)")
+    g(T_REPORT_ID, 0x07, "ReportId(7) Vendor")
+    u(0x01)
+    g(T_LOGICAL_MIN, 0, "LogicalMinimum(0)")
+    g(T_LOGICAL_MAX, 0xFF, "LogicalMaximum(0xFF)")
+    g(T_REPORT_SIZE, 8, "ReportSize(8)")
+    g(T_REPORT_COUNT, 1, "ReportCount(1)")
+    m(T_OUTPUT, 0x02, "Output(Data,Var,Abs)")
+    m(T_END_COLLECTION, 0, "EndCollection (vendor)")
     return it
 
 
@@ -516,9 +539,16 @@ typedef struct _ATK_LAMP_GEOMETRY {
 # ---------------------------------------------------------------------------
 
 def encode_multi(lamps, complete):
-    out = bytearray([RID["MULTI_UPDATE"], 1 if complete else 0, len(lamps)])
-    for (lamp_id, rgb, intensity) in lamps:
-        out += struct.pack("<H", lamp_id) + bytes(rgb) + bytes([intensity])
+    out = bytearray(MULTI_UPDATE_REPORT_BYTES)
+    out[0] = RID["MULTI_UPDATE"]
+    out[1] = len(lamps)
+    out[2] = 1 if complete else 0
+    rgbi_base = 3 + MULTI_UPDATE_SLOTS * 2
+    for idx, (lamp_id, rgb, intensity) in enumerate(lamps):
+        struct.pack_into("<H", out, 3 + idx * 2, lamp_id)
+        c = rgbi_base + idx * 4
+        out[c:c + 3] = bytes(rgb)
+        out[c + 3] = intensity
     return bytes(out)
 
 
@@ -538,32 +568,21 @@ def decode_update(report, lamp_count, layout="interleaved"):
     if rid == RID["MULTI_UPDATE"]:
         if len(report) < 3:
             return {"ok": False, "error": "Truncated", "needed": 3, "got": len(report)}
-        complete = bool(report[1] & 1)
-        count = report[2]
+        count = report[1]
+        complete = bool(report[2] & 1)
         if count > MULTI_UPDATE_SLOTS:
             return {"ok": False, "error": "TooManyLamps", "count": count, "slots": MULTI_UPDATE_SLOTS}
-        needed = 3 + count * LAMP_ENTRY_BYTES
+        needed = MULTI_UPDATE_REPORT_BYTES
         if len(report) < needed:
             return {"ok": False, "error": "Truncated", "needed": needed, "got": len(report)}
         lamps = []
-        if layout == "interleaved":
-            for index in range(count):
-                base = 3 + index * LAMP_ENTRY_BYTES
-                lamp_id = struct.unpack("<H", report[base:base + 2])[0]
-                if lamp_id >= lamp_count:
-                    return {"ok": False, "error": "LampOutOfRange", "lamp": lamp_id, "count": lamp_count}
-                lamps.append([lamp_id, report[base + 2], report[base + 3], report[base + 4], report[base + 5]])
-        else:
-            for index in range(count):
-                base = 3 + index * 2
-                lamp_id = struct.unpack("<H", report[base:base + 2])[0]
-                if lamp_id >= lamp_count:
-                    return {"ok": False, "error": "LampOutOfRange", "lamp": lamp_id, "count": lamp_count}
-            reds = 3 + count * 2
-            for index in range(count):
-                lamps.append([struct.unpack("<H", report[3 + index * 2:5 + index * 2])[0],
-                              report[reds + index], report[reds + count + index],
-                              report[reds + 2 * count + index], report[reds + 3 * count + index]])
+        rgbi_base = 3 + MULTI_UPDATE_SLOTS * 2
+        for index in range(count):
+            lamp_id = struct.unpack("<H", report[3 + index * 2:5 + index * 2])[0]
+            if lamp_id >= lamp_count:
+                return {"ok": False, "error": "LampOutOfRange", "lamp": lamp_id, "count": lamp_count}
+            c = rgbi_base + index * 4
+            lamps.append([lamp_id, report[c], report[c + 1], report[c + 2], report[c + 3]])
         return {"ok": True, "kind": "multi", "complete": complete, "lamps": lamps}
     if rid == RID["RANGE_UPDATE"]:
         if len(report) < 9:
@@ -600,17 +619,17 @@ def build_cases():
     add("multi_complete_flag_clear",
         encode_multi([(1, [1, 2, 3], 255)], False),
         note="bit 0 of LampUpdateFlags only")
-    add("multi_full_32_slots",
-        encode_multi([(i, [i, 255 - i, 7], 255) for i in range(32)], True),
-        note="the widest report the encoder can build (195 bytes)")
+    add("multi_full_8_slots",
+        encode_multi([(i, [i * 10, 255 - i * 10, 7], 255) for i in range(8)], True),
+        note="the full 8-slot Feature report (51 bytes)")
     add("multi_zero_lamps_complete",
         encode_multi([], True),
         note="a host re-applying the frame; legal, changes nothing")
     add("multi_truncated_tail",
         encode_multi([(0, [1, 2, 3], 255), (1, [4, 5, 6], 255)], True)[:-3],
-        note="declares 2 lamps, carries 1.5 -- needed 15, got 12")
+        note="truncated 51-byte report -- needed 51, got 48")
     add("multi_count_above_slots",
-        bytes([RID["MULTI_UPDATE"], 1, 33]) + bytes(33 * LAMP_ENTRY_BYTES),
+        bytes([RID["MULTI_UPDATE"], 9, 1]) + bytes(MULTI_UPDATE_REPORT_BYTES - 3),
         note="count byte itself is out of contract")
     add("multi_lamp_id_out_of_range",
         encode_multi([(200, [1, 2, 3], 255)], True),
@@ -642,10 +661,6 @@ def build_cases():
     add("empty_report",
         b"",
         note="must be an error, not a read of report[0]")
-    add("multi_grouped_layout",
-        _grouped_multi([(0, [255, 0, 0], 255), (1, [0, 255, 0], 128)], True),
-        layout="grouped",
-        note="the same lamps written in the descriptor's parallel-array order")
 
     # control report
     cases.append({

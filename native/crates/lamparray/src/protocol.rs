@@ -9,12 +9,9 @@ use crate::report_id;
 use crate::usage;
 use serde::{Deserialize, Serialize};
 
-/// How many lamps one multi-update report can carry.
-///
-/// Real devices bound this by their report size rather than declaring a
-/// thousand-byte report; 32 lamps keeps the report under 260 bytes, which every
-/// host stack accepts, and the driver batches larger frames.
-pub const MULTI_UPDATE_SLOTS: usize = 32;
+/// How many lamps one multi-update report can carry (matches Microsoft's
+/// `ArduinoHidForWindows` 8-slot `LampMultiUpdateReport` reference).
+pub const MULTI_UPDATE_SLOTS: usize = 8;
 
 /// Bytes per lamp inside a multi-update report: id(2) + r + g + b + intensity.
 pub const LAMP_ENTRY_BYTES: usize = 6;
@@ -89,22 +86,28 @@ pub fn decode_attributes_request(report: &[u8]) -> Result<AttributesRequest, Rep
     })
 }
 
-/// Encode one lamp's attributes response.
+/// Encode one lamp's attributes response (29 bytes including report ID,
+/// matching Microsoft's `LampAttributesResponseReport` reference).
 pub fn encode_attributes_response(response: &AttributesResponse) -> Vec<u8> {
-    let mut report = vec![0u8; 1 + 2 + 12 + 2 + 4 + 2];
+    let mut report = vec![0u8; 29];
     report[0] = report_id::ATTRIBUTES_RESPONSE;
     report[1..3].copy_from_slice(&response.lamp_id.to_le_bytes());
     report[3..7].copy_from_slice(&response.x.to_le_bytes());
     report[7..11].copy_from_slice(&response.y.to_le_bytes());
     report[11..15].copy_from_slice(&response.z.to_le_bytes());
-    report[15..17].copy_from_slice(&response.purposes.to_le_bytes());
-    report[17..21].copy_from_slice(&response.update_latency_us.to_le_bytes());
-    report[21..23].copy_from_slice(&response.input_binding.to_le_bytes());
+    report[15..19].copy_from_slice(&response.update_latency_us.to_le_bytes());
+    report[19..23].copy_from_slice(&u32::from(response.purposes).to_le_bytes());
+    report[23] = 255; // RedLevelCount
+    report[24] = 255; // GreenLevelCount
+    report[25] = 255; // BlueLevelCount
+    report[26] = 255; // IntensityLevelCount
+    report[27] = 1; // IsProgrammable
+    report[28] = response.input_binding as u8;
     report
 }
 
 pub fn decode_attributes_response(report: &[u8]) -> Result<AttributesResponse, ReportError> {
-    const NEEDED: usize = 23;
+    const NEEDED: usize = 29;
     if report.len() < NEEDED {
         return Err(ReportError::Truncated {
             id: report.first().copied().unwrap_or(0),
@@ -117,13 +120,13 @@ pub fn decode_attributes_response(report: &[u8]) -> Result<AttributesResponse, R
         x: i32::from_le_bytes([report[3], report[4], report[5], report[6]]),
         y: i32::from_le_bytes([report[7], report[8], report[9], report[10]]),
         z: i32::from_le_bytes([report[11], report[12], report[13], report[14]]),
-        purposes: u16::from_le_bytes([report[15], report[16]]),
-        update_latency_us: u32::from_le_bytes([report[17], report[18], report[19], report[20]]),
-        input_binding: u16::from_le_bytes([report[21], report[22]]),
+        update_latency_us: u32::from_le_bytes([report[15], report[16], report[17], report[18]]),
+        purposes: u32::from_le_bytes([report[19], report[20], report[21], report[22]]) as u16,
+        input_binding: u16::from(report[28]),
     })
 }
 
-/// Encode a multi-lamp update.
+/// Encode a multi-lamp update (fixed 51-byte 8-slot Microsoft reference layout).
 pub fn encode_multi_update(update: &LampUpdate) -> Result<Vec<u8>, ReportError> {
     if update.lamps.len() > MULTI_UPDATE_SLOTS {
         return Err(ReportError::TooManyLamps {
@@ -132,27 +135,21 @@ pub fn encode_multi_update(update: &LampUpdate) -> Result<Vec<u8>, ReportError> 
         });
     }
     let count = update.lamps.len();
-    let mut report = vec![0u8; 3 + count * LAMP_ENTRY_BYTES];
+    let mut report = vec![0u8; MULTI_UPDATE_REPORT_BYTES];
     report[0] = report_id::MULTI_UPDATE;
-    report[1] = u8::from(update.complete);
-    report[2] = count as u8;
+    report[1] = count as u8;
+    report[2] = u8::from(update.complete);
 
-    // Parallel arrays, not interleaved records. A HID report packs repeated
-    // fields as one array per usage: 32 LampIds, then 32 reds, then greens,
-    // blues and intensities. The descriptor says so, and a real host writes what
-    // the descriptor says — interleaving here would have every field land on the
-    // wrong lamp while both sides' unit tests stayed green.
+    // Fixed 8-slot layout: LampIds[8] at bytes 3..19, interleaved RGBI[8] at 19..51.
     let ids = 3;
-    let reds = ids + count * 2;
-    let greens = reds + count;
-    let blues = greens + count;
-    let intensities = blues + count;
+    let rgbi = ids + MULTI_UPDATE_SLOTS * 2;
     for (index, (lamp_id, rgb, intensity)) in update.lamps.iter().enumerate() {
         report[ids + index * 2..ids + index * 2 + 2].copy_from_slice(&lamp_id.to_le_bytes());
-        report[reds + index] = rgb[0];
-        report[greens + index] = rgb[1];
-        report[blues + index] = rgb[2];
-        report[intensities + index] = *intensity;
+        let c = rgbi + index * 4;
+        report[c] = rgb[0];
+        report[c + 1] = rgb[1];
+        report[c + 2] = rgb[2];
+        report[c + 3] = *intensity;
     }
     Ok(report)
 }
@@ -178,29 +175,23 @@ pub fn decode_update(
                     got: report.len(),
                 });
             }
-            let complete = report[1] & 1 != 0;
-            let count = report[2] as usize;
+            let count = report[1] as usize;
+            let complete = report[2] & 1 != 0;
             if count > MULTI_UPDATE_SLOTS {
                 return Err(ReportError::TooManyLamps {
                     count,
                     slots: MULTI_UPDATE_SLOTS,
                 });
             }
-            let needed = 3 + count * LAMP_ENTRY_BYTES;
-            if report.len() < needed {
+            if report.len() < MULTI_UPDATE_REPORT_BYTES {
                 return Err(ReportError::Truncated {
                     id,
-                    needed,
+                    needed: MULTI_UPDATE_REPORT_BYTES,
                     got: report.len(),
                 });
             }
-            // Parallel arrays, matching `encode_multi_update` and the descriptor:
-            // all lamp ids, then all reds, greens, blues and intensities.
             let ids = 3;
-            let reds = ids + count * 2;
-            let greens = reds + count;
-            let blues = greens + count;
-            let intensities = blues + count;
+            let rgbi = ids + MULTI_UPDATE_SLOTS * 2;
             let mut lamps = Vec::with_capacity(count);
             for index in 0..count {
                 let lamp_id =
@@ -211,14 +202,11 @@ pub fn decode_update(
                         count: lamp_count,
                     });
                 }
+                let c = rgbi + index * 4;
                 lamps.push((
                     lamp_id,
-                    [
-                        report[reds + index],
-                        report[greens + index],
-                        report[blues + index],
-                    ],
-                    report[intensities + index],
+                    [report[c], report[c + 1], report[c + 2]],
+                    report[c + 3],
                 ));
             }
             Ok((LampUpdate { lamps, complete }, UpdateKind::Multi))
@@ -295,19 +283,19 @@ pub struct ArrayAttributes {
 }
 
 pub fn encode_array_attributes(attributes: &ArrayAttributes) -> Vec<u8> {
-    let mut report = vec![0u8; 1 + 2 + 12 + 1 + 4];
+    let mut report = vec![0u8; 23];
     report[0] = report_id::ATTRIBUTES;
     report[1..3].copy_from_slice(&attributes.lamp_count.to_le_bytes());
     report[3..7].copy_from_slice(&attributes.width_um.to_le_bytes());
     report[7..11].copy_from_slice(&attributes.height_um.to_le_bytes());
     report[11..15].copy_from_slice(&attributes.depth_um.to_le_bytes());
-    report[15] = attributes.array_kind;
-    report[16..20].copy_from_slice(&attributes.min_update_interval_us.to_le_bytes());
+    report[15..19].copy_from_slice(&u32::from(attributes.array_kind).to_le_bytes());
+    report[19..23].copy_from_slice(&attributes.min_update_interval_us.to_le_bytes());
     report
 }
 
 pub fn decode_array_attributes(report: &[u8]) -> Result<ArrayAttributes, ReportError> {
-    const NEEDED: usize = 20;
+    const NEEDED: usize = 23;
     if report.len() < NEEDED {
         return Err(ReportError::Truncated {
             id: report.first().copied().unwrap_or(0),
@@ -320,9 +308,9 @@ pub fn decode_array_attributes(report: &[u8]) -> Result<ArrayAttributes, ReportE
         width_um: u32::from_le_bytes([report[3], report[4], report[5], report[6]]),
         height_um: u32::from_le_bytes([report[7], report[8], report[9], report[10]]),
         depth_um: u32::from_le_bytes([report[11], report[12], report[13], report[14]]),
-        array_kind: report[15],
+        array_kind: u32::from_le_bytes([report[15], report[16], report[17], report[18]]) as u8,
         min_update_interval_us: u32::from_le_bytes([
-            report[16], report[17], report[18], report[19],
+            report[19], report[20], report[21], report[22],
         ]),
     })
 }
@@ -369,14 +357,14 @@ mod tests {
             complete: true,
         };
         let report = encode_multi_update(&update).unwrap();
+        assert_eq!(report.len(), MULTI_UPDATE_REPORT_BYTES);
         assert_eq!(report[0], report_id::MULTI_UPDATE);
-        assert_eq!(report[2], 2, "count");
-        // Parallel arrays: two ids, then two reds, greens, blues, intensities.
+        assert_eq!(report[1], 2, "count");
+        assert_eq!(report[2], 1, "complete");
+        // Fixed 8-slot layout: 8 LampIds (bytes 3..19), then interleaved RGBI[8] (19..51).
         assert_eq!(&report[3..7], &[0, 0, 5, 0], "lamp ids, 16-bit each");
-        assert_eq!(&report[7..9], &[255, 0], "red channel");
-        assert_eq!(&report[9..11], &[0, 128], "green channel");
-        assert_eq!(&report[11..13], &[0, 255], "blue channel");
-        assert_eq!(&report[13..15], &[255, 200], "intensity");
+        assert_eq!(&report[19..23], &[255, 0, 0, 255], "slot 0 RGBI");
+        assert_eq!(&report[23..27], &[0, 128, 255, 200], "slot 1 RGBI");
         let (decoded, kind) = decode_update(&report, 63).unwrap();
         assert_eq!(kind, UpdateKind::Multi);
         assert_eq!(decoded, update);
@@ -389,7 +377,7 @@ mod tests {
             complete: false,
         };
         let report = encode_multi_update(&update).unwrap();
-        assert_eq!(report[1], 0);
+        assert_eq!(report[2], 0);
         let (decoded, _) = decode_update(&report, 63).unwrap();
         assert!(!decoded.complete);
     }
@@ -404,7 +392,7 @@ mod tests {
         report.truncate(report.len() - 3);
         let error = decode_update(&report, 63).expect_err("the tail is missing");
         assert!(
-            matches!(error, ReportError::Truncated { needed: 15, .. }),
+            matches!(error, ReportError::Truncated { needed: 51, .. }),
             "{error:?}"
         );
     }
@@ -535,6 +523,6 @@ mod tests {
         };
         let report = encode_multi_update(&full).unwrap();
         assert_eq!(report.len(), MULTI_UPDATE_REPORT_BYTES);
-        assert_eq!(MULTI_UPDATE_REPORT_BYTES, 3 + 32 * 6);
+        assert_eq!(MULTI_UPDATE_REPORT_BYTES, 3 + 8 * 6);
     }
 }

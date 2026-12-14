@@ -164,6 +164,15 @@ static VOID AtkVlampVhfSetFeature(
             WdfSpinLockRelease(context->FrameLock);
             status = STATUS_SUCCESS;
         }
+    } else if (reportId == ATK_REPORT_ID_MULTI_UPDATE ||
+               reportId == ATK_REPORT_ID_RANGE_UPDATE ||
+               reportId == ATK_REPORT_ID_CONTROL) {
+        status = AtkVlampHandleOutputReport(
+            context,
+            HidTransferPacket->reportBuffer,
+            HidTransferPacket->reportBufferLen,
+            (atk_u32)reportId,
+            -1);
     }
 
     AtkVlampComplete(VhfOperationHandle, status);

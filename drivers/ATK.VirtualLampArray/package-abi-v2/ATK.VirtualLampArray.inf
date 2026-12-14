@@ -1,0 +1,117 @@
+; ATK.VirtualLampArray.inf  --  ATK FUZZY63 V2 (em dash) Chroma Bridge
+;
+; A software-only LampArray.  The device node is root-enumerated from the
+; hardware ID below; vhf.sys is loaded as a lower filter so this driver can
+; create the virtual HID device the LampArray usage page describes.
+;
+; Identity notes (see also driver\AtkLampArrayPublic.h):
+;   * ROOT\ATKChromaLampArray is this project's own identifier.  No Razer
+;     hardware ID, VID or PID appears anywhere in this package.
+;   * ContainerID pins the device to one container permanently: the value is
+;     written by the INF, so a reinstall, a reboot or a topology switch all
+;     resolve to the same container.  Without it Windows would mint a new
+;     container per install and per-device settings in Dynamic Lighting would
+;     be orphaned each time.
+;   * The virtual HID child gets the same vector through VHF_CONFIG.ContainerID,
+;     so the root node and the HID node share one container.
+
+[Version]
+Signature   = "$Windows NT$"
+Class       = ATKChromaBridge
+ClassGuid   = {B1D6F1A2-7C34-4E58-A9F1-3D8B5C2E7A90}
+Provider    = %ProviderName%
+CatalogFile = ATK.VirtualLampArray.cat
+DriverVer   = 12/13/2026,1.0.0.0
+PnpLockdown = 1
+
+[DestinationDirs]
+DefaultDestDir   = 13
+ATK_DriverFiles  = 13
+
+[SourceDisksNames]
+1 = %DiskName%,,,""
+
+[SourceDisksFiles]
+ATK.VirtualLampArray.sys = 1,,
+
+[Manufacturer]
+%ProviderName% = ATK,NTamd64.10.0...16299
+
+; ---------------------------------------------------------------------------
+; Model section
+; ---------------------------------------------------------------------------
+
+[ATK.NTamd64.10.0...16299]
+%DeviceDesc% = ATK_Install, ROOT\ATKChromaLampArray
+
+
+[ATK_Install.NT]
+CopyFiles = ATK_DriverFiles
+AddReg    = ATK_Parameters
+
+[ATK_Install.NT.Services]
+AddService = ATKVLamp,%SPSVCINST_ASSOCSERVICE%,ATK_ServiceInstall
+
+[ATK_Install.NT.HW]
+AddReg = ATK_Hardware
+
+; KMDF version.  Match this to the EWDK's WDF: wdfver.h has the pair, and a
+; value newer than the target OS makes the driver fail to start.
+[ATK_Install.NT.Wdf]
+KmdfService = ATKVLamp, ATK_Install_Wdf
+
+[ATK_Install_Wdf]
+KmdfLibraryVersion = 1.33
+
+; ---------------------------------------------------------------------------
+; Registry
+; ---------------------------------------------------------------------------
+
+[ATK_Hardware]
+; vhf.sys sits below this driver so VhfCreate can enumerate the HID child.
+HKR,,"LowerFilters",0x00010000,"vhf"
+; Fixed container: same GUID as ATK_VLAMP_CONTAINER_GUID in the driver.
+HKR,,"ContainerID",0x00000000,"{F3A2C7D1-5B84-4E96-8C27-6D1F9A3B5E02}"
+
+[ATK_Parameters]
+; Read by the driver with WdfDeviceOpenRegistryKey(PLUGPLAY_REGKEY_DEVICE).
+; Optional; the driver falls back to its build-time default (63).
+HKR,,LampCount,0x00010001,63
+
+; ---------------------------------------------------------------------------
+; Service
+; ---------------------------------------------------------------------------
+
+[ATK_ServiceInstall]
+DisplayName   = %ServiceDesc%
+ServiceType   = 1
+StartType     = 3
+ErrorControl  = 1
+ServiceBinary = %13%\ATK.VirtualLampArray.sys
+
+[ATK_DriverFiles]
+ATK.VirtualLampArray.sys,,,0x00000000
+
+; ---------------------------------------------------------------------------
+; Setup class
+; ---------------------------------------------------------------------------
+
+[ClassInstall32]
+AddReg = ATK_ClassInstall
+
+[ATK_ClassInstall]
+HKR,,,,%ClassName%
+HKR,,Icon,,"-5"
+
+; ---------------------------------------------------------------------------
+; Strings
+; ---------------------------------------------------------------------------
+
+[Strings]
+ProviderName = "ATK ChromaBridge Project"
+ClassName    = "ATK ChromaBridge"
+DeviceDesc   = "ATK FUZZY63 V2 — Chroma Bridge"
+ServiceDesc  = "ATK ChromaBridge Virtual LampArray"
+DiskName     = "ATK Virtual LampArray Installation Disk"
+; Standard WDK token: install this service and associate it with the device.
+SPSVCINST_ASSOCSERVICE = 0x00000002

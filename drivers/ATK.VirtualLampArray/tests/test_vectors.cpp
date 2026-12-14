@@ -237,11 +237,11 @@ void test_descriptor_array(const unsigned char* bytes, unsigned length, unsigned
     unsigned reportIdCount = 0;
     analyse_descriptor(bytes, length, shapes, 8, reportIds, &reportIdCount);
 
-    // Every report ID from protocol.rs appears exactly once.
-    CHECK_EQ(6, reportIdCount);
+    // Every report ID from protocol.rs (1..6) plus the auxiliary vendor output (7) appears once.
+    CHECK_EQ(7, reportIdCount);
     for (unsigned index = 0; index < reportIdCount; index++) {
         unsigned id = reportIds[index];
-        CHECK(id >= ATK_REPORT_ID_ATTRIBUTES && id <= ATK_REPORT_ID_CONTROL);
+        CHECK(id >= ATK_REPORT_ID_ATTRIBUTES && id <= 7u);
         unsigned occurrences = 0;
         for (unsigned scan = 0; scan < reportIdCount; scan++) {
             if (reportIds[scan] == id) {
@@ -259,20 +259,20 @@ void test_descriptor_array(const unsigned char* bytes, unsigned length, unsigned
     CHECK_EQ((ATK_ATTRIBUTES_RESPONSE_BYTES - 1u) * 8u,
              shape_bits(shapes, 8, ATK_REPORT_ID_ATTRIBUTES_RESPONSE, 0));
     CHECK_EQ((ATK_MULTI_UPDATE_REPORT_BYTES - 1u) * 8u,
-             shape_bits(shapes, 8, ATK_REPORT_ID_MULTI_UPDATE, 1));
+             shape_bits(shapes, 8, ATK_REPORT_ID_MULTI_UPDATE, 0));
     CHECK_EQ((ATK_RANGE_UPDATE_REPORT_BYTES - 1u) * 8u,
-             shape_bits(shapes, 8, ATK_REPORT_ID_RANGE_UPDATE, 1));
+             shape_bits(shapes, 8, ATK_REPORT_ID_RANGE_UPDATE, 0));
     CHECK_EQ((ATK_CONTROL_REPORT_BYTES - 1u) * 8u,
-             shape_bits(shapes, 8, ATK_REPORT_ID_CONTROL, 1));
+             shape_bits(shapes, 8, ATK_REPORT_ID_CONTROL, 0));
 
-    // protocol.rs's own test: 3 + 32 * 6.
-    CHECK_EQ(195u, ATK_MULTI_UPDATE_REPORT_BYTES);
-    CHECK_EQ(1552u, shape_bits(shapes, 8, ATK_REPORT_ID_MULTI_UPDATE, 1));
+    // MS reference 8-slot Feature report: 3 + 8 * 2 + 8 * 4 = 51 bytes (400 payload bits).
+    CHECK_EQ(51u, ATK_MULTI_UPDATE_REPORT_BYTES);
+    CHECK_EQ(400u, shape_bits(shapes, 8, ATK_REPORT_ID_MULTI_UPDATE, 0));
 
-    // Lighting only: no input reports and no keyboard usage page, which is what
-    // keeps this from enumerating as a keyboard.
+    // Lighting + Vendor auxiliary TLC only: no input reports and no keyboard usage page,
+    // which keeps this from enumerating as a keyboard while letting vhf.sys load.
     bool anyInputReport = false;
-    bool anyUsagePageOtherThanLighting = false;
+    bool anyUnexpectedUsagePage = false;
     unsigned usagePages = 0;
     {
         static const unsigned kMaxItems = 512;
@@ -283,8 +283,8 @@ void test_descriptor_array(const unsigned char* bytes, unsigned length, unsigned
             const Item& item = items[index];
             if (item.type == 1 && item.tag == 0x0) {
                 usagePages++;
-                if (item.data != ATK_HID_USAGE_PAGE_LIGHTING) {
-                    anyUsagePageOtherThanLighting = true;
+                if (item.data != ATK_HID_USAGE_PAGE_LIGHTING && item.data != 0xFF00u) {
+                    anyUnexpectedUsagePage = true;
                 }
             }
             if (item.type == 0 && item.tag == 0x8) {
@@ -292,9 +292,9 @@ void test_descriptor_array(const unsigned char* bytes, unsigned length, unsigned
             }
         }
     }
-    CHECK_EQ(1u, usagePages);
+    CHECK_EQ(2u, usagePages);
     CHECK(!anyInputReport);
-    CHECK(!anyUsagePageOtherThanLighting);
+    CHECK(!anyUnexpectedUsagePage);
 }
 
 // ---------------------------------------------------------------------------
@@ -367,7 +367,7 @@ void run_control_case(const ATK_TEST_CASE& test)
     std::memcpy(buffer, test.Report, test.ReportLen);
 
     int status = AtkDecodeOutputReport(buffer, test.ReportLen, ATK_REPORT_ID_CONTROL, 1,
-                                       test.LampCount, ATK_LAYOUT_INTERLEAVED, &decoded);
+                                       test.LampCount, ATK_LAYOUT_GROUPED, &decoded);
     std::printf("   %-40s -> %s\n", test.Name, status_name(status));
 
     CHECK_EQ(test.ExpectOk ? ATK_STATUS_OK : test.Error, status);
@@ -396,7 +396,7 @@ void test_vectors()
     // when the transport supplies the ID out of band.
     {
         ATK_LAMP_VALUE lamps[2];
-        unsigned char report[32];
+        unsigned char report[ATK_MULTI_UPDATE_REPORT_BYTES];
         lamps[0].LampId = 3;
         lamps[0].Red = 1;
         lamps[0].Green = 2;
@@ -405,15 +405,15 @@ void test_vectors()
         lamps[1] = lamps[0];
         lamps[1].LampId = 4;
         unsigned length = AtkBuildMultiUpdateReport(report, sizeof(report), lamps, 2, 1);
-        CHECK_EQ(3u + 2u * ATK_LAMP_ENTRY_BYTES, length);
+        CHECK_EQ(ATK_MULTI_UPDATE_REPORT_BYTES, length);
 
         ATK_REPORT_DECODED prefixed;
         ATK_REPORT_DECODED bare;
         CHECK_EQ(ATK_STATUS_OK,
-                 AtkDecodeOutputReport(report, length, 0, 1, 63, ATK_LAYOUT_INTERLEAVED, &prefixed));
+                 AtkDecodeOutputReport(report, length, 0, 1, 63, ATK_LAYOUT_GROUPED, &prefixed));
         CHECK_EQ(ATK_STATUS_OK,
                  AtkDecodeOutputReport(report + 1, length - 1, ATK_REPORT_ID_MULTI_UPDATE, 0, 63,
-                                       ATK_LAYOUT_INTERLEAVED, &bare));
+                                       ATK_LAYOUT_GROUPED, &bare));
         CHECK_EQ(prefixed.LampCount, bare.LampCount);
         CHECK_EQ(prefixed.Complete, bare.Complete);
         for (unsigned index = 0; index < prefixed.LampCount; index++) {
@@ -438,7 +438,7 @@ void test_vectors()
         unsigned length = AtkBuildMultiUpdateReport(report, sizeof(report), lamps, 4, 1);
         for (unsigned cut = 0; cut < length; cut++) {
             ATK_REPORT_DECODED decoded;
-            int status = AtkDecodeOutputReport(report, cut, 0, 1, 63, ATK_LAYOUT_INTERLEAVED,
+            int status = AtkDecodeOutputReport(report, cut, 0, 1, 63, ATK_LAYOUT_GROUPED,
                                               &decoded);
             if (cut == 0) {
                 // nothing at all: report.rs's ReportError::Empty
@@ -520,12 +520,13 @@ void test_feature_reports()
     CHECK_EQ(126, buffer[1] | (buffer[2] << 8));
     CHECK_EQ(315000, (unsigned)(buffer[3] | (buffer[4] << 8) | (buffer[5] << 16)
                                 | ((unsigned)buffer[6] << 24)));
-    CHECK_EQ(ATK_LAMP_ARRAY_KIND_KEYBOARD, buffer[15]);
-    CHECK_EQ(33333, (unsigned)(buffer[16] | (buffer[17] << 8)));
+    CHECK_EQ(ATK_LAMP_ARRAY_KIND_KEYBOARD, (unsigned)(buffer[15] | (buffer[16] << 8)
+                                                      | (buffer[17] << 16) | ((unsigned)buffer[18] << 24)));
+    CHECK_EQ(33333, (unsigned)(buffer[19] | (buffer[20] << 8)));
 
     unsigned padded = AtkBuildAttributesReport(buffer, sizeof(buffer), &attributes, 1);
     CHECK_EQ(ATK_ATTRIBUTES_REPORT_BYTES + 1u, padded);
-    CHECK_EQ(0u, buffer[20]);
+    CHECK_EQ(0u, buffer[23]);
 
     // Too small a buffer is refused, not overrun.
     unsigned char tiny[4];
@@ -539,8 +540,10 @@ void test_feature_reports()
         CHECK_EQ(ATK_REPORT_ID_ATTRIBUTES_RESPONSE, buffer[0]);
         CHECK_EQ(62, buffer[1] | (buffer[2] << 8));
         CHECK_EQ((unsigned)(lamp->X & 0xFF), (unsigned)buffer[3]);
-        CHECK_EQ(4000, (unsigned)(buffer[17] | (buffer[18] << 8)));
-        CHECK_EQ(lamp->InputBinding, (unsigned)(buffer[21] | (buffer[22] << 8)));
+        CHECK_EQ(4000, (unsigned)(buffer[15] | (buffer[16] << 8)));
+        CHECK_EQ(255u, (unsigned)buffer[23]);
+        CHECK_EQ(1u, (unsigned)buffer[27]);
+        CHECK_EQ((unsigned)(lamp->InputBinding & 0xFFu), (unsigned)buffer[28]);
     }
 
     // LampAttributesRequest: report ID 2 plus a 16-bit lamp id.
@@ -567,7 +570,7 @@ void test_feature_reports()
         CHECK_EQ(ATK_CONTROL_REPORT_BYTES, AtkBuildControlReport(control, sizeof(control), 1));
         ATK_REPORT_DECODED decoded;
         CHECK_EQ(ATK_STATUS_OK, AtkDecodeOutputReport(control, ATK_CONTROL_REPORT_BYTES, 0, 1, 63,
-                                                      ATK_LAYOUT_INTERLEAVED, &decoded));
+                                                      ATK_LAYOUT_GROUPED, &decoded));
         CHECK_EQ(1, decoded.Autonomous);
     }
 }
@@ -580,11 +583,11 @@ int main()
 
     test_descriptor_array(AtkLampArrayReportDescriptorPad,
                           ATK_LAMPARRAY_REPORT_DESCRIPTOR_PAD_LENGTH,
-                          ATK_DESCRIPTOR_PAD_FNV1A64, 20);
+                          ATK_DESCRIPTOR_PAD_FNV1A64, 23);
     std::printf("\n");
     test_descriptor_array(AtkLampArrayReportDescriptorNoPad,
                           ATK_LAMPARRAY_REPORT_DESCRIPTOR_NOPAD_LENGTH,
-                          ATK_DESCRIPTOR_NOPAD_FNV1A64, 19);
+                          ATK_DESCRIPTOR_NOPAD_FNV1A64, 22);
     std::printf("\n");
     test_vectors();
     std::printf("\n");
