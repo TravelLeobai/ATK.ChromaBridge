@@ -108,6 +108,19 @@ typedef struct _DEVICE_CONTEXT
     atk_u32 LastRejectedReportId;
     long    LastRejectedStatus;
 
+    /* VHF diagnostics: written from the callbacks, read through
+     * IOCTL_ATK_VLAMP_GET_DIAGNOSTICS.  Long, so InterlockedIncrement can use
+     * them; nothing here is guarded by FrameLock on purpose. */
+    volatile LONG VhfSequence;
+    volatile LONG VhfGetFeatureCount;
+    volatile LONG VhfSetFeatureCount;
+    volatile LONG VhfWriteReportCount;
+    LONG           VhfLastReportId;
+    LONG           VhfLastBufferLength;
+    LONG           VhfLastCompletionStatus;
+    LONG           VhfLastVhfReturnStatus;
+    LONG           VhfLastStage;
+
     /* Ring */
     atk_u32 Sequence;
     atk_u32 RingHead;

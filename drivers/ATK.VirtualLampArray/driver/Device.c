@@ -333,6 +333,42 @@ static NTSTATUS AtkVlampIoctlGetFrame(
     return STATUS_SUCCESS;
 }
 
+/* Read-only diagnostics for the VHF callbacks.  Deliberately does NOT take
+ * FrameLock: if a callback is stuck holding it, this query must still answer. */
+static NTSTATUS AtkVlampIoctlGetDiagnostics(
+    _In_ PDEVICE_CONTEXT Context,
+    _In_ WDFREQUEST Request,
+    _In_ size_t OutputBufferLength,
+    _Out_ size_t* Written)
+{
+    ATK_VLAMP_VHF_DIAGNOSTICS* diag = NULL;
+    PVOID buffer = NULL;
+    NTSTATUS status;
+
+    if (OutputBufferLength < sizeof(ATK_VLAMP_VHF_DIAGNOSTICS)) {
+        return STATUS_INVALID_PARAMETER;
+    }
+    status = WdfRequestRetrieveOutputBuffer(
+        Request, sizeof(ATK_VLAMP_VHF_DIAGNOSTICS), &buffer, NULL);
+    if (!NT_SUCCESS(status)) {
+        return status;
+    }
+    diag = (ATK_VLAMP_VHF_DIAGNOSTICS*)buffer;
+    RtlZeroMemory(diag, sizeof(*diag));
+    diag->Size = sizeof(ATK_VLAMP_VHF_DIAGNOSTICS);
+    diag->Sequence = (unsigned long)Context->VhfSequence;
+    diag->GetFeatureCount = (unsigned long)Context->VhfGetFeatureCount;
+    diag->SetFeatureCount = (unsigned long)Context->VhfSetFeatureCount;
+    diag->WriteReportCount = (unsigned long)Context->VhfWriteReportCount;
+    diag->LastReportId = (unsigned long)Context->VhfLastReportId;
+    diag->LastBufferLength = (unsigned long)Context->VhfLastBufferLength;
+    diag->LastCompletionStatus = Context->VhfLastCompletionStatus;
+    diag->LastVhfReturnStatus = Context->VhfLastVhfReturnStatus;
+    diag->LastStage = (unsigned long)Context->VhfLastStage;
+    *Written = sizeof(ATK_VLAMP_VHF_DIAGNOSTICS);
+    return STATUS_SUCCESS;
+}
+
 static NTSTATUS AtkVlampIoctlGetState(
     _In_ PDEVICE_CONTEXT Context,
     _In_ WDFREQUEST Request,
@@ -466,6 +502,10 @@ VOID EvtAtkIoDeviceControl(
 
     case IOCTL_ATK_VLAMP_SET_TOPOLOGY:
         status = AtkVlampIoctlSetTopology(context, Request, InputBufferLength);
+        break;
+
+    case IOCTL_ATK_VLAMP_GET_DIAGNOSTICS:
+        status = AtkVlampIoctlGetDiagnostics(context, Request, OutputBufferLength, &written);
         break;
 
     case IOCTL_ATK_VLAMP_GET_DESCRIPTOR:

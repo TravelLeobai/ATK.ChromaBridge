@@ -27,11 +27,22 @@
  * a committed frame to the controller, in microseconds. */
 #define ATK_VLAMP_UPDATE_LATENCY_US 1000u
 
-static VOID AtkVlampComplete(_In_ VHFOPERATIONHANDLE Operation, _In_ NTSTATUS Status)
+static VOID AtkVlampComplete(_In_ PDEVICE_CONTEXT Context, _In_ VHFOPERATIONHANDLE Operation, _In_ NTSTATUS Status)
 {
+    NTSTATUS completed;
+
+    if (Context != NULL) {
+        InterlockedExchange(&Context->VhfLastCompletionStatus, (LONG)Status);
+        InterlockedIncrement(&Context->VhfSequence);
+        InterlockedExchange(&Context->VhfLastStage, 2);
+    }
     /* VhfAsyncOperationComplete is the only way VHF learns the operation is
      * done; ignoring its return would hang the caller's IOCTL. */
-    (VOID)VhfAsyncOperationComplete(Operation, Status);
+    completed = VhfAsyncOperationComplete(Operation, Status);
+    if (Context != NULL) {
+        InterlockedExchange(&Context->VhfLastVhfReturnStatus, (LONG)completed);
+        InterlockedExchange(&Context->VhfLastStage, 3);
+    }
 }
 
 static UCHAR AtkVlampPacketReportId(_In_ PHID_XFER_PACKET Packet)
@@ -58,9 +69,20 @@ static VOID AtkVlampVhfGetFeature(
 
     UNREFERENCED_PARAMETER(VhfOperationContext);
 
+    if (context != NULL) {
+        InterlockedIncrement(&context->VhfGetFeatureCount);
+        if (HidTransferPacket != NULL) {
+            InterlockedExchange(&context->VhfLastReportId,
+                                 (LONG)AtkVlampPacketReportId(HidTransferPacket));
+            InterlockedExchange(&context->VhfLastBufferLength,
+                                 (LONG)HidTransferPacket->reportBufferLen);
+        }
+        InterlockedExchange(&context->VhfLastStage, 1);
+    }
+
     if (context == NULL || HidTransferPacket == NULL ||
         HidTransferPacket->reportBuffer == NULL || HidTransferPacket->reportBufferLen == 0u) {
-        AtkVlampComplete(VhfOperationHandle, STATUS_INVALID_PARAMETER);
+        AtkVlampComplete(context, VhfOperationHandle, STATUS_INVALID_PARAMETER);
         return;
     }
 
@@ -136,7 +158,7 @@ static VOID AtkVlampVhfGetFeature(
         break;
     }
 
-    AtkVlampComplete(VhfOperationHandle, status);
+    AtkVlampComplete(context, VhfOperationHandle, status);
 }
 
 /* SET_FEATURE: only LampAttributesRequest is writable, and all it says is
@@ -153,8 +175,19 @@ static VOID AtkVlampVhfSetFeature(
 
     UNREFERENCED_PARAMETER(VhfOperationContext);
 
+    if (context != NULL) {
+        InterlockedIncrement(&context->VhfSetFeatureCount);
+        if (HidTransferPacket != NULL) {
+            InterlockedExchange(&context->VhfLastReportId,
+                                 (LONG)AtkVlampPacketReportId(HidTransferPacket));
+            InterlockedExchange(&context->VhfLastBufferLength,
+                                 (LONG)HidTransferPacket->reportBufferLen);
+        }
+        InterlockedExchange(&context->VhfLastStage, 1);
+    }
+
     if (context == NULL || HidTransferPacket == NULL || HidTransferPacket->reportBuffer == NULL) {
-        AtkVlampComplete(VhfOperationHandle, STATUS_INVALID_PARAMETER);
+        AtkVlampComplete(context, VhfOperationHandle, STATUS_INVALID_PARAMETER);
         return;
     }
 
@@ -195,7 +228,7 @@ static VOID AtkVlampVhfSetFeature(
             -1);
     }
 
-    AtkVlampComplete(VhfOperationHandle, status);
+    AtkVlampComplete(context, VhfOperationHandle, status);
 }
 
 /* WRITE_REPORT: the colour update path.  Decode, apply, complete -- in that
@@ -211,8 +244,19 @@ static VOID AtkVlampVhfWriteReport(
 
     UNREFERENCED_PARAMETER(VhfOperationContext);
 
+    if (context != NULL) {
+        InterlockedIncrement(&context->VhfWriteReportCount);
+        if (HidTransferPacket != NULL) {
+            InterlockedExchange(&context->VhfLastReportId,
+                                 (LONG)AtkVlampPacketReportId(HidTransferPacket));
+            InterlockedExchange(&context->VhfLastBufferLength,
+                                 (LONG)HidTransferPacket->reportBufferLen);
+        }
+        InterlockedExchange(&context->VhfLastStage, 1);
+    }
+
     if (context == NULL || HidTransferPacket == NULL || HidTransferPacket->reportBuffer == NULL) {
-        AtkVlampComplete(VhfOperationHandle, STATUS_INVALID_PARAMETER);
+        AtkVlampComplete(context, VhfOperationHandle, STATUS_INVALID_PARAMETER);
         return;
     }
 
@@ -223,7 +267,7 @@ static VOID AtkVlampVhfWriteReport(
         (atk_u32)HidTransferPacket->reportId,
         -1);   /* decide from the packet itself whether the ID leads the buffer */
 
-    AtkVlampComplete(VhfOperationHandle, status);
+    AtkVlampComplete(context, VhfOperationHandle, status);
 }
 
 /* Called from inside VhfDelete; the handle is already being torn down, so only

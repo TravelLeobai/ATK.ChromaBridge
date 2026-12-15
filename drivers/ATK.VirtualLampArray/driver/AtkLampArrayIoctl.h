@@ -104,6 +104,20 @@ typedef struct _ATK_VLAMP_SET_TOPOLOGY
     unsigned long TopologyKind;             /* in: ATK_VLAMP_TOPOLOGY_* */
 } ATK_VLAMP_SET_TOPOLOGY;
 
+typedef struct _ATK_VLAMP_VHF_DIAGNOSTICS
+{
+    unsigned long Size;                /* out: sizeof(ATK_VLAMP_VHF_DIAGNOSTICS) */
+    unsigned long Sequence;            /* out: last operation sequence number */
+    unsigned long GetFeatureCount;     /* out: GetFeature callbacks entered */
+    unsigned long SetFeatureCount;     /* out: SetFeature callbacks entered */
+    unsigned long WriteReportCount;    /* out: WriteReport callbacks entered */
+    unsigned long LastReportId;        /* out: report id of the last callback */
+    unsigned long LastBufferLength;    /* out: buffer length of the last callback */
+    long          LastCompletionStatus;/* out: NTSTATUS the driver completed with */
+    long          LastVhfReturnStatus; /* out: NTSTATUS returned by VhfAsyncOperationComplete */
+    unsigned long LastStage;           /* out: 0 none, 1 entered, 2 completed */
+} ATK_VLAMP_VHF_DIAGNOSTICS;
+
 #ifdef __cplusplus
 }
 #endif

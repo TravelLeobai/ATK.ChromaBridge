@@ -102,6 +102,14 @@ static const GUID ATK_VLAMP_SETUP_CLASS_GUID =
 #define IOCTL_ATK_VLAMP_GET_DESCRIPTOR \
     CTL_CODE(ATK_VLAMP_DEVICE_TYPE, 0x805, METHOD_BUFFERED, FILE_READ_DATA)
 
+/* Out: ATK_VLAMP_VHF_DIAGNOSTICS.  Read-only counters from the VHF callbacks:
+ * how many GetFeature/SetFeature/WriteReport requests arrived, the last report
+ * id, buffer length and completion status.  Used to tell "the request never
+ * reached the driver" from "it arrived and got stuck".  Does not take
+ * FrameLock, so it still answers while a callback is stuck. */
+#define IOCTL_ATK_VLAMP_GET_DIAGNOSTICS \
+    CTL_CODE(ATK_VLAMP_DEVICE_TYPE, 0x806, METHOD_BUFFERED, FILE_READ_DATA)
+
 #ifdef __cplusplus
 }
 #endif
