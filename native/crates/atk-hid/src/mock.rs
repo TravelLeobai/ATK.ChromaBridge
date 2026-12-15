@@ -110,6 +110,10 @@ pub struct MockTransport {
     last_reports: Arc<Mutex<std::collections::VecDeque<Vec<u8>>>>,
     /// Injected faults, so tests and the UI can drive them on purpose.
     forced_disconnects: AtomicU64,
+    /// An identity a test can attach so the simulator answers the pre-write
+    /// identity check like a real handle would. `None` by default: the plain
+    /// simulator proves nothing about hardware.
+    identity: Option<crate::transport::DeviceIdentity>,
 }
 
 impl MockTransport {
@@ -164,7 +168,15 @@ impl MockTransport {
             read: AtomicU64::new(0),
             last_reports,
             forced_disconnects: AtomicU64::new(0),
+            identity: None,
         }
+    }
+
+    /// Attach an identity the simulated handle will report to the pre-write
+    /// identity check. Tests use this to exercise both the matching and the
+    /// mismatching case without any hardware.
+    pub fn set_identity(&mut self, identity: crate::transport::DeviceIdentity) {
+        self.identity = Some(identity);
     }
 
     /// Shared handle so a test or the UI can inspect what the "board" holds,
@@ -379,6 +391,10 @@ impl MockTransport {
 impl Transport for MockTransport {
     fn output_report_len(&self) -> u16 {
         self.config.output_report_len
+    }
+
+    fn identity(&self) -> Option<crate::transport::DeviceIdentity> {
+        self.identity
     }
 
     fn last_written_report(&self) -> Option<Vec<u8>> {

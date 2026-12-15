@@ -110,12 +110,12 @@ fn read_string(handle: HANDLE, read: ReadStringFn) -> Option<String> {
     }
 }
 
-struct Caps {
-    usage_page: u16,
-    usage: u16,
-    input_len: u16,
-    output_len: u16,
-    feature_len: u16,
+pub struct Caps {
+    pub usage_page: u16,
+    pub usage: u16,
+    pub input_len: u16,
+    pub output_len: u16,
+    pub feature_len: u16,
 }
 
 fn query_caps(handle: HANDLE) -> Option<Caps> {
@@ -344,6 +344,36 @@ impl HidDevice {
 
     pub fn output_report_len(&self) -> u16 {
         self.output_len
+    }
+
+    /// Re-read VID/PID/version from the *open* handle via `HidD_GetAttributes`.
+    ///
+    /// This is the live identity check a write path runs before sending: the
+    /// enumeration snapshot can be stale, but this answer comes from the handle
+    /// the frame would actually ride on.
+    pub fn attributes(&self) -> Result<(u16, u16, u16), TransportError> {
+        let mut attributes = HIDD_ATTRIBUTES {
+            Size: std::mem::size_of::<HIDD_ATTRIBUTES>() as u32,
+            ..Default::default()
+        };
+        // SAFETY: the handle is owned by self and valid; the struct is sized
+        // exactly as HidD_GetAttributes requires.
+        let ok = unsafe { HidD_GetAttributes(self.handle, &mut attributes) };
+        if ok == 0 {
+            return Err(TransportError::Os(
+                "HidD_GetAttributes failed on the open handle".into(),
+            ));
+        }
+        Ok((
+            attributes.VendorID,
+            attributes.ProductID,
+            attributes.VersionNumber,
+        ))
+    }
+
+    /// Re-query the collection capabilities from the open handle.
+    pub fn live_caps(&self) -> Option<Caps> {
+        query_caps(self.handle)
     }
 
     /// Write one report. `report[0]` is the report id (0 for the ATK collection).

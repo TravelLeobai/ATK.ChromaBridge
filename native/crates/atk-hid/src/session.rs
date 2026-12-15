@@ -419,6 +419,46 @@ impl AtkSession {
         self.transport.output_report_len()
     }
 
+    /// Re-verify, immediately before a real write, that the open handle still
+    /// points at the device this session was opened for, and that the endpoint
+    /// can carry a protocol frame.
+    ///
+    /// Fail closed: a transport that cannot report its identity is refused, not
+    /// trusted. The simulator has nothing to verify and passes; a real session
+    /// whose handle now reports a different VID/PID/usage is an error, and the
+    /// caller must stop rather than fall back to anything.
+    pub fn verify_target(&self) -> Result<(), TransportError> {
+        if self.info.simulated {
+            return Ok(());
+        }
+        let Some(identity) = self.transport.identity() else {
+            return Err(TransportError::Protocol(
+                "cannot re-verify device identity on this handle; refusing to write".into(),
+            ));
+        };
+        if identity.vendor_id != self.info.vendor_id || identity.product_id != self.info.product_id
+        {
+            return Err(TransportError::Protocol(format!(
+                "device identity changed: handle reports {:04x}:{:04x}, session opened {:04x}:{:04x}; refusing to write",
+                identity.vendor_id, identity.product_id, self.info.vendor_id, self.info.product_id
+            )));
+        }
+        if identity.usage_page != self.info.usage_page || identity.usage != self.info.usage {
+            return Err(TransportError::Protocol(format!(
+                "collection changed: handle reports usage {:04x}:{:04x}, session opened {:04x}:{:04x}; refusing to write",
+                identity.usage_page, identity.usage, self.info.usage_page, self.info.usage
+            )));
+        }
+        if (identity.output_report_len as usize) < proto::ATK_FRAME_LENGTH {
+            return Err(TransportError::Protocol(format!(
+                "endpoint output report is {} bytes, too small for a {}-byte protocol frame; refusing to write",
+                identity.output_report_len,
+                proto::ATK_FRAME_LENGTH
+            )));
+        }
+        Ok(())
+    }
+
     /// Send one batch colour report () with no reply expected.
     ///
     /// Rejects a frame the endpoint cannot carry *before* the write, so a bad
@@ -566,5 +606,188 @@ mod tests {
         let (sent, remainder) = session.write_leds(&[(0, proto::Rgb::WHITE)], 1);
         assert_eq!(sent, 0);
         assert_eq!(remainder.len(), 1);
+    }
+
+    // -----------------------------------------------------------------------
+    // pre-write identity re-verification (require-real support)
+    // -----------------------------------------------------------------------
+
+    use crate::transport::DeviceIdentity;
+
+    const REAL_VID: u16 = 0x373b;
+    const REAL_PID: u16 = 0x12a6;
+
+    fn real_info() -> SessionInfo {
+        SessionInfo {
+            vendor_id: REAL_VID,
+            product_id: REAL_PID,
+            usage_page: 0xff60,
+            usage: 0x0061,
+            simulated: false,
+            ..Default::default()
+        }
+    }
+
+    fn matching_identity() -> DeviceIdentity {
+        DeviceIdentity {
+            vendor_id: REAL_VID,
+            product_id: REAL_PID,
+            usage_page: 0xff60,
+            usage: 0x0061,
+            output_report_len: 385,
+        }
+    }
+
+    fn mock_with_identity(identity: Option<DeviceIdentity>) -> MockTransport {
+        let mut mock = MockTransport::new(MockConfig {
+            latency: Duration::from_micros(10),
+            jitter: Duration::ZERO,
+            ..Default::default()
+        });
+        if let Some(identity) = identity {
+            mock.set_identity(identity);
+        }
+        mock
+    }
+
+    #[test]
+    fn verify_target_accepts_a_matching_live_identity() {
+        let session = AtkSession::new(
+            Box::new(mock_with_identity(Some(matching_identity()))),
+            SafetyPolicy::default(),
+            real_info(),
+        );
+        assert!(session.verify_target().is_ok());
+    }
+
+    #[test]
+    fn verify_target_rejects_a_changed_vid_pid() {
+        let mut identity = matching_identity();
+        identity.product_id = 0x9999;
+        let session = AtkSession::new(
+            Box::new(mock_with_identity(Some(identity))),
+            SafetyPolicy::default(),
+            real_info(),
+        );
+        let error = session.verify_target().unwrap_err();
+        assert!(matches!(error, TransportError::Protocol(_)));
+        assert!(error.to_string().contains("identity changed"), "{error}");
+    }
+
+    #[test]
+    fn verify_target_rejects_a_changed_collection() {
+        let mut identity = matching_identity();
+        identity.usage_page = 0x0001;
+        identity.usage = 0x0006;
+        let session = AtkSession::new(
+            Box::new(mock_with_identity(Some(identity))),
+            SafetyPolicy::default(),
+            real_info(),
+        );
+        assert!(session.verify_target().is_err());
+    }
+
+    #[test]
+    fn verify_target_rejects_an_endpoint_that_cannot_carry_a_frame() {
+        let mut identity = matching_identity();
+        identity.output_report_len = 8;
+        let session = AtkSession::new(
+            Box::new(mock_with_identity(Some(identity))),
+            SafetyPolicy::default(),
+            real_info(),
+        );
+        assert!(session.verify_target().is_err());
+    }
+
+    #[test]
+    fn verify_target_fails_closed_when_identity_is_unavailable() {
+        // A real session whose transport cannot prove its identity must be
+        // refused, not trusted.
+        let session = AtkSession::new(
+            Box::new(mock_with_identity(None)),
+            SafetyPolicy::default(),
+            real_info(),
+        );
+        assert!(session.verify_target().is_err());
+    }
+
+    #[test]
+    fn verify_target_passes_for_the_simulator() {
+        let session = session();
+        assert!(session.info().simulated);
+        assert!(session.verify_target().is_ok());
+    }
+
+    // -----------------------------------------------------------------------
+    // mid-run disconnect stops output; nothing switches to a simulator
+    // -----------------------------------------------------------------------
+
+    /// A transport that pulls the plug after `k` successful exchanges, so a
+    /// test can watch a multi-LED write stop mid-frame.
+    struct DisconnectAfter {
+        inner: MockTransport,
+        handle: crate::mock::MockHandle,
+        remaining: usize,
+    }
+
+    impl Transport for DisconnectAfter {
+        fn exchange(
+            &mut self,
+            frame: &[u8],
+            timeout: Duration,
+        ) -> Result<[u8; proto::ATK_FRAME_LENGTH], TransportError> {
+            if self.remaining == 0 {
+                self.handle.set_connected(false);
+            }
+            let result = self.inner.exchange(frame, timeout);
+            if result.is_ok() {
+                self.remaining = self.remaining.saturating_sub(1);
+            }
+            result
+        }
+
+        fn describe(&self) -> String {
+            self.inner.describe()
+        }
+
+        fn reports_written(&self) -> u64 {
+            self.inner.reports_written()
+        }
+
+        fn reports_read(&self) -> u64 {
+            self.inner.reports_read()
+        }
+    }
+
+    #[test]
+    fn a_mid_frame_disconnect_stops_writes_and_keeps_the_rest_dirty() {
+        let mock = MockTransport::new(MockConfig {
+            latency: Duration::from_micros(10),
+            jitter: Duration::ZERO,
+            ..Default::default()
+        });
+        let handle = mock.handle();
+        let transport = DisconnectAfter {
+            inner: mock,
+            handle: handle.clone(),
+            remaining: 3,
+        };
+        let mut session = AtkSession::new(
+            Box::new(transport),
+            SafetyPolicy::default(),
+            SessionInfo::default(),
+        );
+        let leds: Vec<(u16, proto::Rgb)> = (0..10).map(|i| (i, proto::Rgb::WHITE)).collect();
+        let (sent, remainder) = session.write_leds(&leds, 100);
+        assert_eq!(sent, 3, "exactly the writes before the unplug may land");
+        assert_eq!(remainder.len(), 7);
+        assert_eq!(remainder[0].0, 3);
+        assert!(!handle.is_connected());
+        // The session is still the same session: no silent backend swap.
+        assert!(!session.info().simulated);
+        let written_after = session.stats().reports_written;
+        let (sent2, _) = session.write_leds(&leds, 100);
+        assert_eq!(sent2, 0, "a disconnected handle must not keep writing");
+        assert_eq!(session.stats().reports_written, written_after);
     }
 }

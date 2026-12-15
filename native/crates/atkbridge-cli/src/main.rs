@@ -6,8 +6,10 @@
 //!
 //! Nothing here requires the host process to be running.
 
+mod backend;
 mod lamparray_cmd;
 mod lamparray_test_cmd;
+mod restore;
 
 use atk_hid::error::TransportError;
 use atk_hid::record::Recording;
@@ -41,6 +43,14 @@ struct Options {
     frames: u64,
     frames_overridden: bool,
     ppm: Option<PathBuf>,
+    /// `--require-real`: real device or a clear error; never the simulator.
+    require_real: bool,
+    /// `--simulator`: the simulator, explicitly. The only way to reach it.
+    simulator: bool,
+    /// `--hold-ms` for the key-restore transaction (capped at 5000).
+    hold_ms: u64,
+    /// `--state-file` for the key-restore transaction's durable original state.
+    state_file: Option<PathBuf>,
 }
 
 impl Default for Options {
@@ -60,6 +70,10 @@ impl Default for Options {
             frames: 10,
             frames_overridden: false,
             ppm: None,
+            require_real: false,
+            simulator: false,
+            hold_ms: 5000,
+            state_file: None,
         }
     }
 }
@@ -109,7 +123,27 @@ fn main() {
                 index += 1;
                 options.record = args.get(index).map(PathBuf::from);
             }
-            "--mock" => options.mock_only = true,
+            "--mock" => {
+                // Legacy alias: --mock now means the explicit simulator flag.
+                options.mock_only = true;
+                options.simulator = true;
+            }
+            "--simulator" => {
+                options.simulator = true;
+                options.mock_only = true;
+            }
+            "--require-real" => options.require_real = true,
+            "--hold-ms" => {
+                index += 1;
+                options.hold_ms = args
+                    .get(index)
+                    .and_then(|value| value.parse().ok())
+                    .unwrap_or(5000);
+            }
+            "--state-file" => {
+                index += 1;
+                options.state_file = args.get(index).map(PathBuf::from);
+            }
             "--monitor" => {
                 index += 1;
                 options.monitor = args
@@ -162,6 +196,11 @@ fn main() {
         return;
     };
 
+    if options.require_real && options.simulator {
+        eprintln!("error: --require-real and --simulator are mutually exclusive; nothing was sent");
+        std::process::exit(2);
+    }
+
     let result = match command.as_str() {
         "devices" => cmd_devices(&options),
         "inspect" => cmd_inspect(&options, positional.first().map(String::as_str)),
@@ -172,6 +211,7 @@ fn main() {
         "benchmark" => cmd_benchmark(&options, &positional),
         "light" => cmd_light(&options, &positional),
         "key-light" => cmd_key_light(&options, &positional),
+        "key-restore" => cmd_key_restore(&options, &positional),
         "glow" => cmd_glow(&options, &positional),
         "models" => cmd_models(&options),
         "probe" => cmd_probe(&options),
@@ -380,9 +420,20 @@ fn print_help() {
       replay <file>     re-run a recorded session against the simulator\n\
       benchmark --mock  measure the pipeline with the simulator (never a hardware result)\n\
       light <led> <rrggbb> [--allow-write]\n\
-                        write one LED; refuses without --allow-write\n\
+                        write one LED; refuses without --allow-write.\n\
+                        Real device required unless --simulator is explicit;\n\
+                        never falls back to the simulator silently\n\
+      key-light <key>   read one key's stored colour (read-only, real device;\n\
+                        --simulator reads the simulator explicitly)\n\
+      key-restore [key] [rrggbb] [--allow-write]\n\
+                        single-key restore transaction: persist original state,\n\
+                        one test write, readback, hold <=5s, automatic restore\n\
+                        + readback + board-effect check. Defaults: key 0, 000040.\n\
+                        --hold-ms N --state-file PATH\n\
       glow <rrggbb> [--allow-write] [--budget N]\n\
-                        sweep every LED once; refuses without --allow-write\n\
+                        sweep every LED once; refuses without --allow-write.\n\
+                        Simulator only with --simulator; real runs stay behind\n\
+                        the write gate\n\
       capture [WxH]     sample the real screen on the GPU and print region colours\n\
       chroma            what the Razer stack on this machine can actually do\n\
       lamparray <cmd>   LampArray diagnostics and virtual-device M3 tests\n\n\
@@ -395,7 +446,17 @@ fn print_help() {
       --timeout-ms <n>       per-report timeout (default 900)\n\
       --record <file>        append every exchange to a JSONL recording\n\
       --mock-latency-us <n>  simulator round-trip time (default 900)\n\
-      --mock-drop <0..1>     simulator report loss rate (default 0)\n"
+      --mock-drop <0..1>     simulator report loss rate (default 0)\n\
+      --require-real         real device or a clear error + non-zero exit;\n\
+                             never the simulator (reads and writes alike)\n\
+      --simulator            target the simulator explicitly (alias: --mock);\n\
+                             skips HID enumeration entirely. Mutually exclusive\n\
+                             with --require-real\n\
+      --hold-ms <n>          key-restore hold time, capped at 5000 (default 5000)\n\
+      --state-file <path>    key-restore durable original-state file\n\
+                             (default key-restore-state.json in the cwd)\n\n\
+    Every --json result carries provenance: backend (real/simulator),\n\
+    simulated, device_present, vid, pid, firmware.\n"
     );
 }
 
@@ -502,10 +563,21 @@ fn cmd_devices(options: &Options) -> Result<(), Box<dyn std::error::Error>> {
                 })
             })
             .collect();
+        // Provenance: this command describes real enumeration only. It never
+        // opens the simulator, so backend is "real" and simulated is false;
+        // device_present says whether anything matched. firmware is null
+        // because enumeration does not read it (no session is opened).
+        let first = found.first();
         print_json(&serde_json::json!({
+            "backend": "real",
+            "simulated": false,
+            "device_present": !found.is_empty(),
+            "vid": first.map(|entry| entry.candidate.vendor_id),
+            "pid": first.map(|entry| entry.candidate.product_id),
+            "firmware": serde_json::Value::Null,
             "hardware": devices,
             "enumerationError": error,
-            "simulated": models.iter().filter(|m| m.is_mock()).count(),
+            "simulatedModels": models.iter().filter(|m| m.is_mock()).count(),
         }));
         return Ok(());
     }
@@ -542,36 +614,60 @@ fn cmd_inspect(
     model_id: Option<&str>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let models = load_models(options);
-    let (found, _error) = atk_hid::discovery::discover(&models);
+    // Explicit --simulator never touches the HID stack (see cmd_light).
+    let (found, _error) = if options.simulator {
+        (Vec::new(), None)
+    } else {
+        atk_hid::discovery::discover(&models)
+    };
+    let found: Vec<_> = found
+        .into_iter()
+        .filter(|entry| model_id.map(|id| entry.model_id == id).unwrap_or(true))
+        .collect();
+    let device_present = !found.is_empty();
 
-    let chosen = found
-        .iter()
-        .find(|entry| model_id.map(|id| entry.model_id == id).unwrap_or(true));
-
-    if let Some(entry) = chosen {
-        println!("Opening {} ...", entry.describe());
-        let mut session = hardware_session(&entry.candidate, options)?;
-        session
-            .identify()
-            .map_err(|error| format!("identification failed: {error}"))?;
-        report_session(&mut session, options, entry.matched_by_hint)?;
-        return Ok(());
-    }
-
-    // Nothing on USB: say so, then offer the simulator rather than pretending.
-    println!("No matching HID collection was found.");
-    let model = models
-        .iter()
-        .find(|model| model.is_mock())
-        .ok_or("no simulated device definition is available")?;
-    println!(
-        "Falling back to the simulated device [{}]. Every number below describes \
-         the simulator, not hardware.",
-        model.id
-    );
-    let mut session = mock_session(model, options);
-    session.identify()?;
-    report_session(&mut session, options, false)?;
+    // inspect keeps its legacy simulator fallback, but only when neither
+    // --require-real nor --simulator overrides it. With --require-real, no
+    // device (or a failed open/identify) is an error, never a simulation.
+    let choice = backend::select_backend(
+        options.require_real,
+        options.simulator,
+        true,
+        &found,
+        &models,
+    )?;
+    let matched_by_hint = match &choice {
+        backend::BackendChoice::Real(entry) => {
+            if !options.json {
+                println!("Opening {} ...", entry.describe());
+            }
+            entry.matched_by_hint
+        }
+        backend::BackendChoice::Simulator(model) => {
+            if !options.json {
+                if device_present {
+                    println!("--simulator: using the simulated device [{}] by explicit request.", model.id);
+                } else {
+                    println!("No matching HID collection was found.");
+                    println!(
+                        "Falling back to the simulated device [{}]. Every number below describes \
+                         the simulator, not hardware.",
+                        model.id
+                    );
+                }
+            }
+            false
+        }
+    };
+    let mut session = backend::open_backend(
+        choice,
+        |entry| hardware_session(&entry.candidate, options),
+        |model| mock_session(model, options),
+    )?;
+    session
+        .identify()
+        .map_err(|error| format!("identification failed: {error}"))?;
+    report_session(&mut session, options, matched_by_hint, device_present)?;
     Ok(())
 }
 
@@ -579,17 +675,22 @@ fn report_session(
     session: &mut AtkSession,
     options: &Options,
     matched_by_hint: bool,
+    device_present: bool,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let status = session.read_status();
     let info = session.info().clone();
 
     if options.json {
-        print_json(&serde_json::json!({
-            "session": info,
-            "status": status,
-            "stats": session.stats(),
-            "matchedByHint": matched_by_hint,
-        }));
+        print_json(&backend::merge_provenance(
+            serde_json::json!({
+                "session": info,
+                "status": status,
+                "stats": session.stats(),
+                "matchedByHint": matched_by_hint,
+            }),
+            &info,
+            device_present,
+        ));
         return Ok(());
     }
 
@@ -1104,23 +1205,48 @@ fn cmd_key_light(
         .map_err(|_| "the key index must be 0–255")?;
 
     let models = load_models(options);
-    let (found, _) = atk_hid::discovery::discover(&models);
-    let entry = found
-        .first()
-        .ok_or("no matching HID collection was found; nothing was read")?;
-    let mut session = hardware_session(&entry.candidate, options)?;
+    // Explicit --simulator never touches the HID stack: no enumeration, no
+    // handles, no frames. device_present is then false = "not detected".
+    let (found, _) = if options.simulator {
+        (Vec::new(), None)
+    } else {
+        atk_hid::discovery::discover(&models)
+    };
+    let device_present = !found.is_empty();
+    // Read-only, but still real-only unless --simulator is explicit: a
+    // simulator readback must never be mistaken for a hardware baseline.
+    let choice = backend::select_backend(
+        options.require_real,
+        options.simulator,
+        false,
+        &found,
+        &models,
+    )?;
+    let mut session = backend::open_backend(
+        choice,
+        |entry| hardware_session(&entry.candidate, options),
+        |model| mock_session(model, options),
+    )?;
     session.identify()?;
     let color = session.read_key_light(key)?;
+    let info = session.info().clone();
     if options.json {
-        print_json(&serde_json::json!({
-            "key": key,
-            "r": color.r, "g": color.g, "b": color.b,
-            "firmware": session.info().firmware,
-        }));
+        print_json(&backend::merge_provenance(
+            serde_json::json!({
+                "key": key,
+                "r": color.r, "g": color.g, "b": color.b,
+                "color_hex": format!("{:02x}{:02x}{:02x}", color.r, color.g, color.b),
+            }),
+            &info,
+            device_present,
+        ));
     } else {
         println!(
-            "key {key} = #{:02x}{:02x}{:02x} (read-only)",
-            color.r, color.g, color.b
+            "key {key} = #{:02x}{:02x}{:02x} (read-only; backend: {})",
+            color.r,
+            color.g,
+            color.b,
+            if info.simulated { "simulator" } else { "real" }
         );
     }
     Ok(())
@@ -1138,30 +1264,214 @@ fn cmd_light(options: &Options, positional: &[String]) -> Result<(), Box<dyn std
     let color = parse_color(positional.get(1).ok_or("light needs a colour")?)?;
 
     let models = load_models(options);
-    let (found, _) = atk_hid::discovery::discover(&models);
-    if let Some(entry) = found.first() {
-        let mut session = hardware_session(&entry.candidate, options)?;
-        session.identify()?;
-        session.write_led(led, color)?;
+    // Explicit --simulator never touches the HID stack: no enumeration, no
+    // handles, no frames. device_present is then false = "not detected".
+    let (found, _) = if options.simulator {
+        (Vec::new(), None)
+    } else {
+        atk_hid::discovery::discover(&models)
+    };
+    let device_present = !found.is_empty();
+    // No silent simulator fallback: without a real device this is an error
+    // with a non-zero exit. The simulator is reachable only via --simulator.
+    let choice = backend::select_backend(
+        options.require_real,
+        options.simulator,
+        false,
+        &found,
+        &models,
+    )?;
+    let mut session = backend::open_backend(
+        choice,
+        |entry| hardware_session(&entry.candidate, options),
+        |model| mock_session(model, options),
+    )?;
+    session.identify()?;
+    // Re-verify the open handle's identity and endpoint before the write.
+    session.verify_target()?;
+    session.write_led(led, color)?;
+    let info = session.info().clone();
+    if options.json {
+        let frame = proto::build_set_key_light(led, color)
+            .map(|frame| frame.iter().map(|byte| format!("{byte:02x}")).collect::<Vec<_>>().join(" "))
+            .unwrap_or_default();
+        print_json(&backend::merge_provenance(
+            serde_json::json!({
+                "led": led,
+                "r": color.r, "g": color.g, "b": color.b,
+                "color_hex": format!("{:02x}{:02x}{:02x}", color.r, color.g, color.b),
+                "write": "accepted",
+                "frame": frame,
+            }),
+            &info,
+            device_present,
+        ));
+    } else if info.simulated {
+        println!(
+            "simulator accepted LED {led} = #{:02x}{:02x}{:02x} (explicit --simulator; NOT a hardware result)",
+            color.r, color.g, color.b
+        );
+    } else {
         println!(
             "wrote LED {led} = #{:02x}{:02x}{:02x}",
             color.r, color.g, color.b
         );
-        return Ok(());
     }
-    let model = models
-        .iter()
-        .find(|model| model.is_mock())
-        .ok_or("no model")?;
-    println!("No hardware found; writing to the simulator instead.");
-    let mut session = mock_session(model, options);
-    session.identify()?;
-    session.write_led(led, color)?;
-    println!(
-        "simulator accepted LED {led} = #{:02x}{:02x}{:02x}",
-        color.r, color.g, color.b
-    );
     Ok(())
+}
+
+/// The single-key restore transaction (B-line calibration). Code path only
+/// this round: it is exercised against the simulator in tests, and on hardware
+/// only after the user authorises the real run.
+///
+///   atkbridge key-restore [key] [test-colour] --allow-write [--hold-ms N]
+///                         [--state-file PATH] [--require-real] [--json]
+///
+/// Defaults: key 0, test colour 000040, hold 5000 ms (capped), state file
+/// `key-restore-state.json` in the working directory.
+fn cmd_key_restore(
+    options: &Options,
+    positional: &[String],
+) -> Result<(), Box<dyn std::error::Error>> {
+    if !options.allow_write {
+        return Err("key-restore writes need --allow-write. Nothing was sent.".into());
+    }
+    let key: u8 = positional
+        .first()
+        .map(|value| value.parse())
+        .transpose()?
+        .unwrap_or(0);
+    let test_color = positional
+        .get(1)
+        .map(|value| parse_color(value))
+        .transpose()?
+        .unwrap_or(proto::Rgb::new(0, 0, 0x40));
+    let hold = restore::clamp_hold(Duration::from_millis(options.hold_ms));
+    let state_path = options
+        .state_file
+        .clone()
+        .unwrap_or_else(|| PathBuf::from("key-restore-state.json"));
+
+    let models = load_models(options);
+    // Explicit --simulator never touches the HID stack: no enumeration, no
+    // handles, no frames. device_present is then false = "not detected".
+    let (found, _) = if options.simulator {
+        (Vec::new(), None)
+    } else {
+        atk_hid::discovery::discover(&models)
+    };
+    let device_present = !found.is_empty();
+    let choice = backend::select_backend(
+        options.require_real,
+        options.simulator,
+        false,
+        &found,
+        &models,
+    )?;
+    let mut session = backend::open_backend(
+        choice,
+        |entry| hardware_session(&entry.candidate, options),
+        |model| mock_session(model, options),
+    )?;
+    session.identify()?;
+
+    // Ctrl+C must trigger the restore, not kill the process mid-test-colour.
+    restore::cancel::install();
+
+    let params = restore::RestoreParams {
+        key,
+        test_color,
+        hold,
+        state_path,
+        device_present,
+    };
+    let report = restore::run_transaction(
+        &mut session,
+        &params,
+        &restore::cancel::CANCELLED,
+        std::thread::sleep,
+    );
+    let info = session.info().clone();
+
+    if options.json {
+        print_json(&backend::merge_provenance(
+            serde_json::to_value(&report)?,
+            &info,
+            device_present,
+        ));
+    } else {
+        println!(
+            "key-restore transaction (backend: {})",
+            if info.simulated { "simulator" } else { "real" }
+        );
+        if let Some(original) = report.original_color_hex.as_deref() {
+            println!("original key {key} colour: #{original}");
+        }
+        if report.state_persisted {
+            println!("original state persisted to {}", report.state_file);
+        }
+        if report.write_attempted {
+            println!(
+                "test write 03 96 4B {key:02x} {:02x} {:02x} {:02x}: {}",
+                test_color.r,
+                test_color.g,
+                test_color.b,
+                if report.write_ok { "accepted" } else { "FAILED" }
+            );
+        }
+        println!(
+            "Per-key color configuration: {}",
+            if report.per_key_config_verified {
+                "VERIFIED"
+            } else {
+                "NOT VERIFIED"
+            }
+        );
+        println!(
+            "Physical LED illumination: {} (requires human visual confirmation; \
+             the key{key} -> physical-key mapping is not established)",
+            report.physical_led_illumination
+        );
+        if report.cancelled {
+            println!("hold cancelled by user; restoring immediately");
+        }
+        if report.restore_attempted {
+            println!(
+                "restore write: {}; readback: {}",
+                if report.restore_write_ok { "accepted" } else { "FAILED" },
+                report
+                    .restore_readback_color
+                    .map(|c| format!("#{:06x}", c.to_u32()))
+                    .unwrap_or_else(|| "unavailable".into())
+            );
+            println!(
+                "board effect unchanged: {}",
+                report.board_effect_unchanged
+            );
+            if report.restore_status == "restored" {
+                println!("Restore: COMPLETE (original colour verified by readback)");
+            } else {
+                println!(
+                    "Restore: INCOMPLETE — 恢复未完成: {}",
+                    report.errors.join("; ")
+                );
+            }
+        }
+        for error in &report.errors {
+            eprintln!("  ! {error}");
+        }
+    }
+
+    if report.fully_ok() {
+        Ok(())
+    } else {
+        Err(format!(
+            "key-restore transaction did not close cleanly (restore_status={}); \
+             see the report above. Nothing was switched to the simulator.",
+            report.restore_status
+        )
+        .into())
+    }
 }
 
 fn cmd_glow(options: &Options, positional: &[String]) -> Result<(), Box<dyn std::error::Error>> {
@@ -1172,14 +1482,43 @@ fn cmd_glow(options: &Options, positional: &[String]) -> Result<(), Box<dyn std:
     let budget: usize = options.budget.unwrap_or(usize::MAX);
 
     let models = load_models(options);
-    let model = models
-        .iter()
-        .find(|model| model.is_mock())
-        .or_else(|| models.first())
-        .ok_or("no model")?;
+    // Explicit --simulator never touches the HID stack: no enumeration, no
+    // handles, no frames. device_present is then false = "not detected".
+    let (found, _) = if options.simulator {
+        (Vec::new(), None)
+    } else {
+        atk_hid::discovery::discover(&models)
+    };
+    let device_present = !found.is_empty();
+    // glow used to run on the simulator unconditionally. Now the simulator is
+    // reached only through --simulator; otherwise a real device is required,
+    // and a mid-run disconnect stops the sweep instead of switching backends.
+    let choice = backend::select_backend(
+        options.require_real,
+        options.simulator,
+        false,
+        &found,
+        &models,
+    )?;
+    let model = match &choice {
+        backend::BackendChoice::Real(entry) => models
+            .iter()
+            .find(|model| model.id == entry.model_id)
+            .ok_or("the matched device has no loaded model")?
+            .clone(),
+        backend::BackendChoice::Simulator(model) => model.clone(),
+    };
+
+    let mut session = backend::open_backend(
+        choice,
+        |entry| hardware_session(&entry.candidate, options),
+        |model| mock_session(model, options),
+    )?;
+    session.identify()?;
+    session.verify_target()?;
 
     // The sweep is driven through the bridge so it exercises the real path:
-    // static source, mapper, diff, budget.
+    // static source, mapper, diff, budget, and the write gate.
     let mut settings = Settings::default();
     settings.device.model_id = model.id.clone();
     settings.source.kind = bridge_core::SourceKind::Static;
@@ -1188,28 +1527,61 @@ fn cmd_glow(options: &Options, positional: &[String]) -> Result<(), Box<dyn std:
     settings.lighting.target_fps = lighting_engine::TargetFps::Fps60;
 
     let mut bridge = bridge_core::engine::Bridge::new(model.clone(), settings);
-    bridge.set_session(Some(mock_session(model, options)));
+    bridge.set_session(Some(session));
 
     let mut written = 0usize;
+    let mut stop_reason: Option<String> = None;
     for _ in 0..200 {
         let now = Instant::now();
-        if let bridge_core::TickOutcome::Sent { leds } = bridge.tick(now) {
-            written += leds;
-            if written >= model.lighting.led_count as usize {
+        match bridge.tick(now) {
+            bridge_core::TickOutcome::Sent { leds } => {
+                written += leds;
+                if written >= model.lighting.led_count as usize {
+                    break;
+                }
+            }
+            bridge_core::TickOutcome::OutputDisabled { reason } => {
+                stop_reason = Some(format!("the write gate refused output: {reason}"));
                 break;
             }
+            bridge_core::TickOutcome::Deferred { reason } => {
+                // Includes a mid-run disconnect: stop, never switch backends.
+                stop_reason = Some(format!("output stopped: {reason}"));
+                break;
+            }
+            bridge_core::TickOutcome::NoDevice => {
+                stop_reason = Some("no device session".into());
+                break;
+            }
+            bridge_core::TickOutcome::Idle => {}
         }
         std::thread::sleep(Duration::from_micros(200));
     }
-    println!(
-        "{written} of {} LEDs written ({})",
-        model.lighting.led_count,
-        if model.is_mock() {
-            "simulated"
-        } else {
-            "hardware"
-        }
-    );
+
+    let info = bridge
+        .status()
+        .session
+        .unwrap_or_default();
+    if options.json {
+        print_json(&backend::merge_provenance(
+            serde_json::json!({
+                "leds_written": written,
+                "led_count": model.lighting.led_count,
+                "stopped": stop_reason,
+            }),
+            &info,
+            device_present,
+        ));
+    } else {
+        println!(
+            "{written} of {} LEDs written ({})",
+            model.lighting.led_count,
+            if info.simulated { "simulated" } else { "hardware" }
+        );
+    }
+    if let Some(reason) = stop_reason {
+        return Err(format!("{reason}. Nothing was written to the simulator as a fallback.").into());
+    }
     Ok(())
 }
 

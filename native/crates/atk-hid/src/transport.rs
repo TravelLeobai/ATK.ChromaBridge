@@ -9,6 +9,20 @@ use crate::error::TransportError;
 use atk_protocol::{reply_matches, ATK_FRAME_LENGTH};
 use std::time::{Duration, Instant};
 
+/// What an *open* handle says about the device behind it, re-read live rather
+/// than copied from enumeration. A write path compares this against the
+/// identity the session was opened with, so a handle that now points at a
+/// different device (re-enumeration, a swapped board) is caught before the
+/// frame goes out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct DeviceIdentity {
+    pub vendor_id: u16,
+    pub product_id: u16,
+    pub usage_page: u16,
+    pub usage: u16,
+    pub output_report_len: u16,
+}
+
 /// One request/response channel to a keyboard.
 pub trait Transport: Send {
     /// Send one report and wait for its matching reply.
@@ -24,6 +38,16 @@ pub trait Transport: Send {
     /// True when no USB traffic leaves the process.
     fn is_simulated(&self) -> bool {
         false
+    }
+
+    /// The identity of the device behind the *open* handle, re-read live.
+    ///
+    /// `None` means this transport cannot prove what it is attached to. A real
+    /// write path must treat that as a refusal (fail closed), never as a pass.
+    /// The simulator returns `None` by default; a test may attach an identity
+    /// with [`crate::mock::MockTransport::set_identity`] to exercise the check.
+    fn identity(&self) -> Option<DeviceIdentity> {
+        None
     }
 
     /// Reports written so far, for the diagnostics counters.
@@ -144,6 +168,22 @@ mod real {
     impl Transport for RealTransport {
         fn output_report_len(&self) -> u16 {
             self.device.output_report_len()
+        }
+
+        fn identity(&self) -> Option<DeviceIdentity> {
+            // Re-read VID/PID and collection caps from the open handle, not
+            // from the enumeration snapshot: this is the pre-write identity
+            // check. Any failure yields None, which the session treats as a
+            // refusal to write.
+            let (vendor_id, product_id, _version) = self.device.attributes().ok()?;
+            let caps = self.device.live_caps()?;
+            Some(DeviceIdentity {
+                vendor_id,
+                product_id,
+                usage_page: caps.usage_page,
+                usage: caps.usage,
+                output_report_len: caps.output_len,
+            })
         }
 
         fn write_report(&mut self, frame: &[u8]) -> Result<(), TransportError> {
