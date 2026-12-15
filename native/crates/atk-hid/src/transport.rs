@@ -80,6 +80,11 @@ mod real {
         device: HidDevice,
         /// True when the collection uses a one-byte report id prefix.
         report_id_prefix: bool,
+        /// The id that prefix byte carries. Measured with HidP_GetValueCaps on a
+        /// FUZZY63 V2 (MI_01, FF60:0061): both the input and output reports use
+        /// id 1. Zero is not a valid id for this collection: sending 0 is what
+        /// made WriteFile fail with ERROR_INVALID_PARAMETER.
+        report_id: u8,
         path: String,
     }
 
@@ -92,6 +97,7 @@ mod real {
             Ok(Self {
                 device,
                 report_id_prefix,
+                report_id: 0,
                 path: candidate.path.clone(),
             })
         }
@@ -134,6 +140,7 @@ mod real {
 
             if self.report_id_prefix {
                 let mut with_id = [0u8; ATK_FRAME_LENGTH + 1];
+                with_id[0] = self.report_id;
                 with_id[1..].copy_from_slice(&payload);
                 self.device.write_report(&with_id, timeout)?;
             } else {
