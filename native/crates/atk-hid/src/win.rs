@@ -349,6 +349,13 @@ impl HidDevice {
     /// The buffer must be exactly as long as the collection's output report
     /// length, which is why the caller pads to 32 bytes and we do not.
     pub fn write_report(&mut self, report: &[u8], timeout: Duration) -> Result<(), TransportError> {
+        if std::env::var_os("ATK_DEBUG_WRITE").is_some() {
+            eprintln!(
+                "write_report len={} first=0x{:02X}",
+                report.len(),
+                report.first().copied().unwrap_or(0)
+            );
+        }
         // SAFETY: the event is created and closed within the call; the
         // OVERLAPPED struct lives on the stack for the whole operation.
         unsafe {
@@ -359,11 +366,13 @@ impl HidDevice {
                 ..Default::default()
             };
 
-            let mut written = 0u32;
+            // The bytes-written pointer must be NULL for an overlapped write:
+            // the count belongs to GetOverlappedResult, not to the call that
+            // started the I/O.
             let result = WriteFile(
                 self.handle,
                 Some(report),
-                Some(&mut written),
+                None,
                 Some(&mut overlapped),
             );
 

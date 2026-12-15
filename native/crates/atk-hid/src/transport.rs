@@ -81,9 +81,9 @@ mod real {
         /// True when the collection uses a one-byte report id prefix.
         report_id_prefix: bool,
         /// The id that prefix byte carries. Measured with HidP_GetValueCaps on a
-        /// FUZZY63 V2 (MI_01, FF60:0061): both the input and output reports use
-        /// id 1. Zero is not a valid id for this collection: sending 0 is what
-        /// made WriteFile fail with ERROR_INVALID_PARAMETER.
+        /// FUZZY63 V2 (MI_01, FF60:0061), decoded against hidpi.h: ReportID=0
+        /// (unnumbered collection), BitSize=8, ReportCount=384. Windows still
+        /// reserves the leading id byte, so the buffer is [0x00][384 payload].
         report_id: u8,
         path: String,
     }
@@ -91,8 +91,10 @@ mod real {
     impl RealTransport {
         pub fn open(candidate: &crate::win::HidCandidate) -> Result<Self, TransportError> {
             let device = HidDevice::open(candidate)?;
-            // A 32-byte collection reports OutputReportByteLength 32 and takes
-            // the frame verbatim. A 33-byte one prefixes the report id.
+            // Windows HID requires the write buffer to be exactly
+            // OutputReportByteLength bytes. When the endpoint is larger than a
+            // bare protocol frame (FUZZY63 V2: 385 = id byte + 384 payload), the
+            // frame rides zero-padded after the report-id byte.
             let report_id_prefix = device.output_report_len() > ATK_FRAME_LENGTH as u16;
             Ok(Self {
                 device,
@@ -102,9 +104,15 @@ mod real {
             })
         }
 
-        fn normalize_input(report: &[u8]) -> [u8; ATK_FRAME_LENGTH] {
+        fn normalize_input(&self, report: &[u8]) -> [u8; ATK_FRAME_LENGTH] {
             let mut out = [0u8; ATK_FRAME_LENGTH];
+            let in_len = self.device.input_report_len() as usize;
+            // Windows delivers [report id][payload]. Strip the id byte for a
+            // 33-byte report, and also for a larger endpoint (FUZZY63 V2: 385)
+            // whose payload still starts right after the id byte.
             let source = if report.len() == ATK_FRAME_LENGTH + 1 {
+                &report[1..]
+            } else if in_len > ATK_FRAME_LENGTH && report.len() == in_len {
                 &report[1..]
             } else {
                 report
@@ -112,6 +120,24 @@ mod real {
             let take = source.len().min(ATK_FRAME_LENGTH);
             out[..take].copy_from_slice(&source[..take]);
             out
+        }
+
+        /// Build the exact-length output buffer Windows HID requires:
+        /// [report id][payload zero-padded to OutputReportByteLength].
+        fn pad_output(&self, payload: &[u8]) -> Vec<u8> {
+            let out_len = self.device.output_report_len() as usize;
+            if self.report_id_prefix {
+                let mut buf = vec![0u8; out_len.max(payload.len() + 1)];
+                buf[0] = self.report_id;
+                let take = payload.len().min(buf.len() - 1);
+                buf[1..1 + take].copy_from_slice(&payload[..take]);
+                buf
+            } else {
+                let mut buf = vec![0u8; out_len.max(payload.len())];
+                let take = payload.len().min(buf.len());
+                buf[..take].copy_from_slice(&payload[..take]);
+                buf
+            }
         }
     }
 
@@ -122,8 +148,10 @@ mod real {
 
         fn write_report(&mut self, frame: &[u8]) -> Result<(), TransportError> {
             // A colour report is fire-and-forget; a generous timeout only covers
-            // the kernel queueing it, not the device acknowledging it.
-            self.device.write_report(frame, Duration::from_millis(250))
+            // the kernel queueing it, not the device acknowledging it. The frame
+            // arrives without the report-id byte; pad it to the endpoint length.
+            let buf = self.pad_output(frame);
+            self.device.write_report(&buf, Duration::from_millis(250))
         }
 
         fn exchange(
@@ -138,14 +166,12 @@ mod real {
             // Anything already queued belongs to a previous exchange.
             self.device.drain();
 
-            if self.report_id_prefix {
-                let mut with_id = [0u8; ATK_FRAME_LENGTH + 1];
-                with_id[0] = self.report_id;
-                with_id[1..].copy_from_slice(&payload);
-                self.device.write_report(&with_id, timeout)?;
-            } else {
-                self.device.write_report(&payload, timeout)?;
-            }
+            // Windows HID requires the buffer to be exactly OutputReportByteLength
+            // bytes; a 32-byte protocol frame rides zero-padded inside the
+            // FUZZY63 V2's 385-byte report. Sending only 33 bytes fails with
+            // ERROR_INVALID_PARAMETER (measured 2026-12-15).
+            let buf = self.pad_output(&payload);
+            self.device.write_report(&buf, timeout)?;
 
             let deadline = Instant::now() + timeout;
             loop {
@@ -157,7 +183,12 @@ mod real {
                     });
                 }
                 let report = self.device.read_report(remaining)?;
-                let reply = Self::normalize_input(&report);
+                if std::env::var_os("ATK_DEBUG_WRITE").is_some() {
+                    let head: Vec<String> =
+                        report.iter().take(8).map(|b| format!("{b:02X}")).collect();
+                    eprintln!("read_report len={} head=[{}]", report.len(), head.join(" "));
+                }
+                let reply = self.normalize_input(&report);
                 if reply_matches(frame, &reply) {
                     return Ok(reply);
                 }

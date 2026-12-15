@@ -756,6 +756,13 @@ fn cmd_probe(options: &Options) -> Result<(), Box<dyn std::error::Error>> {
     let candidates = atk_hid::win::enumerate()?;
     let mut tried = 0;
     for candidate in &candidates {
+        // Only ATK hardware (VID 0x373B) may receive ATK private-protocol
+        // frames. Other vendors' collections — Razer included, which is a
+        // compatibility-test subject, not a probe target — are skipped before
+        // any write, rather than relying on WriteFile to reject them.
+        if candidate.vendor_id != 0x373B {
+            continue;
+        }
         if candidate.usage_page < 0xff00 || candidate.output_report_len == 0 {
             continue;
         }
