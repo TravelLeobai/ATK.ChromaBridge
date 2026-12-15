@@ -171,6 +171,7 @@ fn main() {
         "validate" => cmd_validate(&options),
         "benchmark" => cmd_benchmark(&options, &positional),
         "light" => cmd_light(&options, &positional),
+        "key-light" => cmd_key_light(&options, &positional),
         "glow" => cmd_glow(&options, &positional),
         "models" => cmd_models(&options),
         "probe" => cmd_probe(&options),
@@ -1087,6 +1088,41 @@ fn cmd_benchmark(
          hardware measurement and must not be quoted as one.",
         options.mock_latency_us as f64
     );
+    Ok(())
+}
+
+fn cmd_key_light(
+    options: &Options,
+    positional: &[String],
+) -> Result<(), Box<dyn std::error::Error>> {
+    // Read-only: query one key's current colour via getKeyboardValue 0x02 /
+    // custom id 0x96 / channel 0x4B. No write is sent, so WriteGate stays locked.
+    let key: u8 = positional
+        .first()
+        .ok_or("key-light needs a key index")?
+        .parse()
+        .map_err(|_| "the key index must be 0–255")?;
+
+    let models = load_models(options);
+    let (found, _) = atk_hid::discovery::discover(&models);
+    let entry = found
+        .first()
+        .ok_or("no matching HID collection was found; nothing was read")?;
+    let mut session = hardware_session(&entry.candidate, options)?;
+    session.identify()?;
+    let color = session.read_key_light(key)?;
+    if options.json {
+        print_json(&serde_json::json!({
+            "key": key,
+            "r": color.r, "g": color.g, "b": color.b,
+            "firmware": session.info().firmware,
+        }));
+    } else {
+        println!(
+            "key {key} = #{:02x}{:02x}{:02x} (read-only)",
+            color.r, color.g, color.b
+        );
+    }
     Ok(())
 }
 
