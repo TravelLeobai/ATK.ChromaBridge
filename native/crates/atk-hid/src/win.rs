@@ -36,7 +36,9 @@ use windows::Win32::Storage::FileSystem::{
     FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
 };
 use windows::Win32::System::Threading::{CreateEventW, WaitForSingleObject};
-use windows::Win32::System::IO::{DeviceIoControl, GetOverlappedResult, OVERLAPPED};
+use windows::Win32::System::IO::{
+    CancelIoEx, DeviceIoControl, GetOverlappedResult, OVERLAPPED,
+};
 
 const FILE_FLAG_OVERLAPPED: u32 = 0x4000_0000;
 
@@ -386,6 +388,12 @@ impl HidDevice {
                                 TransportError::Os(format!("GetOverlappedResult: {error}"))
                             })
                     } else {
+                        // Cancel the pending write and wait for the cancellation
+                        // before the stack OVERLAPPED/event are destroyed.
+                        let _ = CancelIoEx(self.handle, Some(&overlapped));
+                        let mut transferred = 0u32;
+                        let _ =
+                            GetOverlappedResult(self.handle, &overlapped, &mut transferred, true);
                         Err(TransportError::Timeout {
                             command: *report.first().unwrap_or(&0),
                             timeout_ms: timeout.as_millis() as u64,
@@ -434,6 +442,13 @@ impl HidDevice {
                                 TransportError::Os(format!("GetOverlappedResult: {error}"))
                             })
                     } else {
+                        // Cancel the pending read so its IRP does not linger on
+                        // the handle, and wait for the cancellation to complete
+                        // before the stack OVERLAPPED/event are destroyed.
+                        let _ = CancelIoEx(self.handle, Some(&overlapped));
+                        let mut transferred = 0u32;
+                        let _ =
+                            GetOverlappedResult(self.handle, &overlapped, &mut transferred, true);
                         Err(TransportError::Timeout {
                             command: 0,
                             timeout_ms: timeout.as_millis() as u64,

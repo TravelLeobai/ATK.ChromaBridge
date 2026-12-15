@@ -756,14 +756,19 @@ fn cmd_probe(options: &Options) -> Result<(), Box<dyn std::error::Error>> {
     let candidates = atk_hid::win::enumerate()?;
     let mut tried = 0;
     for candidate in &candidates {
-        // Only ATK hardware (VID 0x373B) may receive ATK private-protocol
-        // frames. Other vendors' collections — Razer included, which is a
-        // compatibility-test subject, not a probe target — are skipped before
-        // any write, rather than relying on WriteFile to reject them.
-        if candidate.vendor_id != 0x373B {
-            continue;
-        }
-        if candidate.usage_page < 0xff00 || candidate.output_report_len == 0 {
+        // Only the verified FUZZY63 V2 configuration collection may receive ATK
+        // private-protocol frames: VID 0x373B, PID 0x12A6, usage page 0xFF60 /
+        // usage 0x0061, 385-byte input and output reports. Matching on VID alone
+        // is not enough — other ATK models need their own verified protocol
+        // config, and other vendors (Razer included) are compatibility-test
+        // subjects, never probe targets. Skip before any write.
+        let verified_fuzzy63_v2 = candidate.vendor_id == 0x373B
+            && candidate.product_id == 0x12A6
+            && candidate.usage_page == 0xFF60
+            && candidate.usage == 0x0061
+            && candidate.input_report_len == 385
+            && candidate.output_report_len == 385;
+        if !verified_fuzzy63_v2 {
             continue;
         }
         tried += 1;
@@ -799,7 +804,10 @@ fn cmd_probe(options: &Options) -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
             Err(TransportError::Timeout { .. }) => {
-                println!("  no reply (not an ATK configuration collection)")
+                println!(
+                    "  HID output succeeded; no response to unverified VIA protocol query. \
+                     Device protocol remains unconfirmed."
+                )
             }
             Err(error) => println!("  {error}"),
         }
