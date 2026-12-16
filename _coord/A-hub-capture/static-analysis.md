@@ -90,6 +90,19 @@ ChatGPT 担心 HUB 走 `sendReport(0,[0,32,1,…])` 会产生**双 0**（`00 00 
   物理板 63 键×2=126 是项目假定，固件是否暴露 140 位待真机/画布溯源。拓扑未验证前全帧写入门控保持关闭。
 - A 线状态判定（ChatGPT 认可）：protocol-source-verified / framing-verified / **topology-unverified** / hardware-write-unverified。
 
+## 0e. deviceBlocks 溯源：HUB 实际发 140 色，项目 126(2×63) 假定被矩阵证伪（2026-12-16 17:25）
+追 getRGBCommendIds 的上游调用（bundle @2892057）：
+`m = this.deviceBlocks.map(({rowIndex,colIndex,x,y,rect}) => ({...,rgb:h}))` → `getRGBCommendIds(m, versionCode)`。
+**色数组长度 = deviceBlocks.length**。deviceBlocks 构造（@2889502）：`this.deviceBlocks=[...v,...g]`：
+- `v` = 主键矩阵块：嵌套 forEach 遍历 matrix 每行每键，`opacity:K?0:1`（K=hide，隐藏键只是 opacity 0），
+  **但 `v.push(...)` 对每个键都执行（含隐藏/空填充键）** → v.length = matrix.flat().length = **140**。
+- `g` = surround 装饰灯块（来自 f 数组，edge:top/bottom/left/right）；FUZZY63 V2 无 surround → g.length=0。
+- 故 **deviceBlocks = 140**，全白帧 → 140 色 → getRGBCommands 切 **125+15 两包**，pkt1 row=9 col=0 count=15（§0d 已实跑）。
+- **结论**：HUB 矩阵是 **2 平面 × 70 = 140 位**，不是项目假定的 2×63=126。每平面 70 位含 7 个填充位
+  （空 {h:.5}、拆分的 Space 等）。固件是否真点亮这 14 个填充位、物理 LED 究竟 126 还是 140，**仍需真机验证**；
+  但「HUB 按 140 位编码发包」已是源码+离线实跑双重坐实。本仓库 FrameLayout(2×63=126) 与 HUB 矩阵不符，
+  拓扑验证前不得据此开全帧写入。row/col 寻址逻辑（行内 x、矩阵 y）已坐实，LED 总数与填充位语义待真机。
+
 ## 1. 本仓库 rgb_stream.rs 的 0x20 主张
 - 文件：native/crates/atk-protocol/src/rgb_stream.rs
 - `COMMAND_LIGHT_BUFFER: u8 = 0x20`（L26），帧 `[0x20, mode, row, col, count, R,G,B…]`（L8-17），
