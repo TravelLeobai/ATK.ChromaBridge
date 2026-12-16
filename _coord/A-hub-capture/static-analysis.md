@@ -49,6 +49,26 @@ PID/VID/usage 与本机实测完全一致。尚未向真机发过 0x20 帧，故
    风险：固件可能 cap count≤125，count=126 或被拒/异常。真机全帧写前宜先按 HUB 切 125+1，或受控 probe 验 count=126。
    注：单键测试走 0x03 0x96 0x4B（非 0x20），不受此条阻塞。
 
+## 0c. 写入链逐字坐实：前导 0 是 report id 占位，被 slice(1) 剥掉（2026-12-16 14:35，回应 ChatGPT「必须核对这一个字节」）
+ChatGPT 担心 HUB 走 `sendReport(0,[0,32,1,…])` 会产生**双 0**（`00 00 20 01 …`），与本仓库单 0 不符。
+追完整调用链后**证伪双 0**，本仓库 framing 正确：
+- RGB 包发送入口：`getRGBCommendIds → writeColors(w) → deviceConnection.write(packet)`
+  （assets/static_useDevice-DCF5R_1-.js @2891168 writeColors、@3199380/@3872600 `hid.write(g[h])`）。
+- **决定性**：`wrapWebHid(t){return{write(e){const a=e[0]??0; return t.sendReport(a, new Uint8Array(e.slice(1)))}}}`
+  （@3202549）。即 **reportId = packet[0]，data = packet.slice(1)——前导 0 被剥掉当 reportId 用**。
+  故 batch colour `[0,32,1,row,col,count,…RGB]` → `sendReport(0,[32,1,row,col,count,…RGB])`
+  → Windows 缓冲 `[0(reportId),32,1,row,col,count,…RGB]` = **单 0** `00 20 01 row col count …RGB`。
+  与本仓库 encode()+transport(report_id=0) **逐字节一致，无需改 framing**。
+- 旁证：单键 VIA 命令类 `xd` SIZE=384/baseOffset=1，commandId 在 raw[0]，`transferForResultAsync(toUint8Array(),0)`
+  整缓冲作 data、reportId=0 → 同样单 0 `00 03 96 4B …`，与本仓库单键路径一致（解释了单键读为何能通）。
+- 早先看到的双 0 隐患来自 **OTA/bootloader 类**的 `sendReport@235322`（`zY(t,n)` 不剥首字节、整包作 data），
+  那是另一条固件升级通道，**不是 RGB 写入路径**，不能拿来推 RGB framing。
+- **col 寻址（仍未定论，ChatGPT 不认可线性直接定论）**：getRGBCommands 的 RGB888_0x20 分支
+  `a.forEach((g,h)=>{_=g[0]?.y??h; C=g[0]?.x??0; g.forEach(D=>{c.push({...D,y:_,x:C++})})})`
+  → **y=矩阵行、x=行内逐灯递增（C++）**，buildPacket(row=h.y,col=h.x,count)。col 是**矩阵 x 坐标**而非纯线性 0→125。
+  e57c44f 的 125 上限正确，但「第二包 col=125 线性」假设需真机 matrix 布局核实；63 键/126 灯/6×15 矩阵映射待 P2 收尾。
+- 证据落盘：D:\lab\hub-callers{,2,3,4,5,6}.txt（extract-callers*.py 提取）。全程未发任何 HID 命令。
+
 ## 1. 本仓库 rgb_stream.rs 的 0x20 主张
 - 文件：native/crates/atk-protocol/src/rgb_stream.rs
 - `COMMAND_LIGHT_BUFFER: u8 = 0x20`（L26），帧 `[0x20, mode, row, col, count, R,G,B…]`（L8-17），
