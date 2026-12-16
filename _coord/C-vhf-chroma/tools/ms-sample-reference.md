@@ -40,6 +40,20 @@ ChatGPT 指定 P0 对照：`Windows-universal-samples/Samples/LampArray`。已 s
 - **主对照 V1/V2 已就绪**（lamp-probe.exe，359bc00）：V2 已用官方 GetDeviceSelector+MTA，足以检验 apartment 假设；
   V1 主线程实测 CO_E_NOTINITIALIZED（首次 WinRT 调用自动初始化），host count=0 正常完成（无设备不触发 FromIdAsync 挂起）。
 
+## ★ 关键实测：V1 主线程是隐式 MTA，STA 死锁假设被削弱（2026-12-16 17:28）
+V1 补记三处 apartment（GetDeviceSelector 前/后、FromIdAsync 前）+ qualifier 解码后，宿主冒烟实测：
+```
+before any WinRT call : CoGetApartmentType failed CO_E_NOTINITIALIZED(0x800401F0)
+after GetDeviceSelector: apartment=MTA(1) qualifier=IMPLICIT_MTA(1)
+before FromIdAsync     : apartment=MTA(1) qualifier=IMPLICIT_MTA(1)
+```
+**主线程首次 WinRT 调用后被系统隐式初始化为 MTA（CoIncrementMTAUsage 机制），不是 STA。**
+→ 经典「STA 无消息泵 → join() 自阻塞」假设在宿主上**不成立**（MTA 不需要消息泵）。
+→ 按 ChatGPT 决策表「隐式 MTA」分支：重点比较 V1 隐式 MTA 与 V2 显式 MTA 的行为差异；
+   若 VM 里两者均 MTA 且均挂，则问题不在 apartment，更可能在 LampArray 管理器服务/会话/设备初始化层，需 V3（异语言异异步）区分 Rust 投影 vs 系统。
+→ 仍非定论：宿主无设备不触发 FromIdAsync 挂起；guest 交互会话的 apartment 与挂起表现待 UAC 后实测。
+windows-core/windows-future 均 0.101.0；join() 的等待实现（是否泵消息）待核，但 apartment 实测已先排除 STA。
+
 ## 本仓库探针 vs 官方模式（2026-12-16 17:40 离线核对）
 `native/crates/lamp-probe/src/main.rs` 已用**官方枚举链路**：`LampArray::GetDeviceSelector()` →
 `DeviceInformation::FindAllAsyncAqsFilter(&selector).join()` → `LampArray::FromIdAsync(&id).join()`。

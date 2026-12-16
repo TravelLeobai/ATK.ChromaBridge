@@ -92,14 +92,27 @@ mod imp {
         }
     }
 
+    fn qualifier_name(q: APTTYPEQUALIFIER) -> &'static str {
+        match q.0 {
+            0 => "NONE",
+            1 => "IMPLICIT_MTA",
+            2 => "NA_ON_STA",
+            3 => "NA_ON_MTA",
+            4 => "NA_ON_MAINSTA",
+            5 => "APPLICATION_STA",
+            _ => "other",
+        }
+    }
+
     fn record_apartment(label: &str) {
         let mut apt = APTTYPE::default();
         let mut qual = APTTYPEQUALIFIER::default();
         match unsafe { CoGetApartmentType(&mut apt, &mut qual) } {
             Ok(()) => log(&format!(
-                "{label}: apartment={} ({}) qualifier={}",
+                "{label}: apartment={} ({}) qualifier={} ({})",
                 apartment_name(apt),
                 apt.0,
+                qualifier_name(qual),
                 qual.0
             )),
             Err(e) => log(&format!("{label}: CoGetApartmentType failed: {e}")),
@@ -141,6 +154,10 @@ mod imp {
         let selector: HSTRING = LampArray::GetDeviceSelector()
             .map_err(|e| format!("GetDeviceSelector failed: {e}"))?;
         log(&format!("selector={}", selector.to_string_lossy()));
+        // ChatGPT 2026-12-16: record the apartment AFTER the first WinRT call too —
+        // CO_E_NOTINITIALIZED before the call does not prove STA; WinRT may auto-init
+        // an implicit MTA (APTTYPEQUALIFIER_IMPLICIT_MTA). Don't assume STA.
+        record_apartment("after GetDeviceSelector (post first WinRT call)");
 
         log("Device enumeration start (FindAllAsyncAqsFilter)");
         let op = DeviceInformation::FindAllAsyncAqsFilter(&selector)
@@ -149,6 +166,7 @@ mod imp {
         let collection = op.join().map_err(|e| format!("FindAllAsync did not complete: {e}"))?;
         let count = collection.Size().unwrap_or(0);
         log(&format!("Device enumeration completed: count={count}"));
+        record_apartment("before FromIdAsync");
 
         for index in 0..count {
             let info = collection
