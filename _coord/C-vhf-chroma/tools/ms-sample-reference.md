@@ -54,6 +54,22 @@ before FromIdAsync     : apartment=MTA(1) qualifier=IMPLICIT_MTA(1)
 → 仍非定论：宿主无设备不触发 FromIdAsync 挂起；guest 交互会话的 apartment 与挂起表现待 UAC 后实测。
 windows-core/windows-future 均 0.101.0；join() 的等待实现（是否泵消息）待核，但 apartment 实测已先排除 STA。
 
+## UAC 批准前核验（2026-12-16 17:35，ChatGPT 唯一前置项，已通过）
+ChatGPT 提醒：待批提权请求发起于多轮脚本更新之前，批准前须确认它跑的是最新脚本（V1/V2/V3）而非旧 V1-only。
+实测核验：待批提权进程 PID 3752 命令行 `-Verb RunAs` + `-File …\C-vhf-chroma\tools\Invoke-CVmForeground.ps1`；
+该脚本以 `-File <路径>` 方式调用，elevated pwsh 在用户点「是」后才启动并**从磁盘 fresh 读取**该路径 →
+读到的是最新版（af7284c，含 V1/V2/V3 + 330s 扩展）。磁盘脚本实测含 lamp-probe.exe(V1/V2)、V3DesktopAsyncProbe.exe、
+--mta、330、wrapper done；两个探针二进制均在（lamp-probe.exe 0.2MB 17:29:55 含 apartment 补记；V3 93MB 17:32:23）。
+**结论：待批提权将执行最新三探针实验，无需重新发起提权（也不重复弹）。**
+
+## 冻结状态（ChatGPT 2026-12-16 17:34 最终指令）
+认可冻结，无新增离线开发。保留三探针/实验脚本/日志准备。UAC 授权后确认跑最新脚本依次 V1/V2/V3：
+- 若成功打开虚拟 LampArray → 直接推进标准灯光写入 / VHF 帧接收 / Rust Host 验证。
+- 若全失败 → 按实际日志重新定位，不预先认定系统服务或虚拟驱动缺陷（仍需 Windows 设置 + 正常 LampArray 设备对照）。
+判读决策表（隐式 MTA 实测后修正）：V1败V2成V3成→WinRT初始化/线程上下文差异；V1败V2败V3成→Rust投影/同步等待/枚举时序；
+V1败V2败V3败→系统组件/用户会话/虚拟设备兼容性；V1成V2成V3成→此前实验环境/会话状态异常。
+用户授权前保持待机：不增 Agent、不重复调研、不新增代码、不反复提权；中继无状态变化时仅简短报告等待授权。
+
 ## 本仓库探针 vs 官方模式（2026-12-16 17:40 离线核对）
 `native/crates/lamp-probe/src/main.rs` 已用**官方枚举链路**：`LampArray::GetDeviceSelector()` →
 `DeviceInformation::FindAllAsyncAqsFilter(&selector).join()` → `LampArray::FromIdAsync(&id).join()`。
