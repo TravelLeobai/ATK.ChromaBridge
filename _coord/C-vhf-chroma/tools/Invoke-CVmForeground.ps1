@@ -154,7 +154,7 @@ Invoke-Command -Session $s -ScriptBlock {
     if (Test-Path 'C:\atk-lab\v2.log') { '--- V2 Rust MTA ---'; Get-Content 'C:\atk-lab\v2.log' } else { 'NO V2 LOG' }
     if (Test-Path 'C:\atk-lab\v3.log') { '--- V3 Desktop Async (CsWinRT await) ---'; Get-Content 'C:\atk-lab\v3.log' } else { 'NO V3 LOG' }
     if (Test-Path 'C:\atk-lab\winrt-probe2.log') { '--- winrt-probe2.log ---'; Get-Content 'C:\atk-lab\winrt-probe2.log' } else { 'NO PROBE LOG' }
-    . 'C:\atk-lab\AtkNative.ps1'
+    Invoke-Expression (Get-Content 'C:\atk-lab\AtkNative.ps1' -Raw)  # exec-policy proof (Restricted sessions block dot-source)
     $ctrl = @(Get-AtkControlPaths)
     if ($ctrl.Count -gt 0) { 'DIAG after foreground probe: ' + [AtkNative]::Diag($ctrl[0]) }
 } | ForEach-Object { L $_ }

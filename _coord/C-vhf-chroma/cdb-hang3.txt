@@ -1,0 +1,184 @@
+
+************* Preparing the environment for Debugger Extensions Gallery repositories **************
+   ExtensionRepository : Implicit
+   UseExperimentalFeatureForNugetShare : true
+   AllowNugetExeUpdate : true
+   NonInteractiveNuget : true
+   AllowNugetMSCredentialProviderInstall : true
+   AllowParallelInitializationOfLocalRepositories : true
+
+   EnableRedirectToV8JsProvider : false
+
+   -- Configuring repositories
+      ----> Repository : LocalInstalled, Enabled: true
+      ----> Repository : UserExtensions, Enabled: true
+
+>>>>>>>>>>>>> Preparing the environment for Debugger Extensions Gallery repositories completed, duration 0.000 seconds
+
+************* Waiting for Debugger Extensions Gallery to Initialize **************
+
+>>>>>>>>>>>>> Waiting for Debugger Extensions Gallery to Initialize completed, duration 0.250 seconds
+   ----> Repository : UserExtensions, Enabled: true, Packages count: 0
+   ----> Repository : LocalInstalled, Enabled: true, Packages count: 29
+
+Microsoft (R) Windows Debugger Version 10.0.26100.6584 AMD64
+Copyright (c) Microsoft Corporation. All rights reserved.
+
+
+Loading Dump File [D:\lab\lamp-probe-hang.dmp]
+Comment: '
+*** "C:\atk-lab\procdump64.exe" -accepteula -mm 2600 C:\atk-lab\lamp-probe-hang.dmp
+*** Manual dump'
+User Mini Dump File: Only registers, stack and portions of memory are available
+
+
+************* Path validation summary **************
+Response                         Time (ms)     Location
+Deferred                                       srv*D:\lab\symbols*https://msdl.microsoft.com/download/symbols
+Symbol search path is: srv*D:\lab\symbols*https://msdl.microsoft.com/download/symbols
+Executable search path is: 
+Windows 10 Version 26300 MP (4 procs) Free x64
+Product: WinNt, suite: SingleUserTS
+Edition build lab: 26100.1.amd64fre.ge_release.240331-1435
+Debug session time: Tue Dec 15 08:10:13.000 2026 (UTC + 8:00)
+System Uptime: 0 days 0:48:04.820
+Process Uptime: 0 days 0:00:07.000
+....................................
+
++------------------------------------------------------------------------+
+| This target supports Hardware-enforced Stack Protection. A HW based    |
+| "Shadow Stack" may be available to assist in debugging and analysis.   |
+| See aka.ms/userhsp for more info.                                      |
+|                                                                        |
+| dps @ssp                                                               |
+|                                                                        |
++------------------------------------------------------------------------+
+
+For analysis of this file, run !analyze -v
+ntdll!NtWaitForSingleObject+0x14:
+00007ffc`ea9f6474 c3              ret
+0:000> cdb: Reading initial command '~* kb; q'
+
+.  0  Id: a28.12b0 Suspend: 0 Teb: 00000018`dee36000 Unfrozen "main"
+RetAddr               : Args to Child                                                           : Call Site
+00007ffc`e7dd427f     : 00000142`5dee9170 00007ff7`b04c6c10 41e95b6e`c54c95d9 00b5948f`d62d8da2 : ntdll!NtWaitForSingleObject+0x14
+*** WARNING: Unable to verify timestamp for lamp-probe.exe
+00007ff7`b04c6702     : 00000018`df0ff550 00000018`df0ff550 00000142`00000000 00000000`000002cc : KERNELBASE!WaitForSingleObjectEx+0xaf
+00000018`df0ff550     : 00000018`df0ff550 00000142`00000000 00000000`000002cc 00000142`00000000 : lamp_probe+0x6702
+00000018`df0ff550     : 00000142`00000000 00000000`000002cc 00000142`00000000 00007ff7`b04c6c10 : 0x00000018`df0ff550
+00000142`00000000     : 00000000`000002cc 00000142`00000000 00007ff7`b04c6c10 00000000`00000000 : 0x00000018`df0ff550
+00000000`000002cc     : 00000142`00000000 00007ff7`b04c6c10 00000000`00000000 00000000`000002cc : 0x00000142`00000000
+00000142`00000000     : 00007ff7`b04c6c10 00000000`00000000 00000000`000002cc 00000000`000002cc : 0x2cc
+00007ff7`b04c6c10     : 00000000`00000000 00000000`000002cc 00000000`000002cc 00000018`df0ff650 : 0x00000142`00000000
+00000000`00000000     : 00000000`000002cc 00000000`000002cc 00000018`df0ff650 00000000`00000000 : lamp_probe+0x6c10
+
+   1  Id: a28.bd8 Suspend: 0 Teb: 00000018`dee38000 Unfrozen
+RetAddr               : Args to Child                                                           : Call Site
+00007ffc`ea8b4d0e     : 00000000`00000000 00000000`00000000 00007ffc`ea8b3420 00000142`5dea88d0 : ntdll!NtWaitForWorkViaWorkerFactory+0x14
+00007ffc`e988dda7     : 00000000`00000000 00000000`00000000 00000000`00000000 00000000`00000000 : ntdll!TppWorkerThread+0x37e
+00007ffc`ea959c6c     : 00000000`00000000 00000000`00000000 000004f0`fffffb30 000004d0`fffffb30 : kernel32!BaseThreadInitThunk+0x17
+00000000`00000000     : 00000000`00000000 00000000`00000000 00000000`00000000 00000000`00000000 : ntdll!RtlUserThreadStart+0x2c
+
+   2  Id: a28.bb4 Suspend: 0 Teb: 00000018`dee3a000 Unfrozen
+RetAddr               : Args to Child                                                           : Call Site
+00007ffc`ea8b4d0e     : 00000000`00000000 00000000`00000000 00007ffc`ea8b3420 00000142`5dea88d0 : ntdll!NtWaitForWorkViaWorkerFactory+0x14
+00007ffc`e988dda7     : 00000000`00000000 00000000`00000000 00000000`00000000 00000000`00000000 : ntdll!TppWorkerThread+0x37e
+00007ffc`ea959c6c     : 00000000`00000000 00000000`00000000 000004f0`fffffb30 000004d0`fffffb30 : kernel32!BaseThreadInitThunk+0x17
+00000000`00000000     : 00000000`00000000 00000000`00000000 00000000`00000000 00000000`00000000 : ntdll!RtlUserThreadStart+0x2c
+
+   3  Id: a28.1050 Suspend: 0 Teb: 00000018`dee3c000 Unfrozen
+RetAddr               : Args to Child                                                           : Call Site
+00007ffc`ea8b4d0e     : 00000000`00000000 00000000`00000000 00007ffc`ea8b3420 00000142`5dea88d0 : ntdll!NtWaitForWorkViaWorkerFactory+0x14
+00007ffc`e988dda7     : 00000000`00000000 00000000`00000000 00000000`00000000 00000000`00000000 : ntdll!TppWorkerThread+0x37e
+00007ffc`ea959c6c     : 00000000`00000000 00000000`00000000 000004f0`fffffb30 000004d0`fffffb30 : kernel32!BaseThreadInitThunk+0x17
+00000000`00000000     : 00000000`00000000 00000000`00000000 00000000`00000000 00000000`00000000 : ntdll!RtlUserThreadStart+0x2c
+
+   4  Id: a28.1f84 Suspend: 0 Teb: 00000018`dee3e000 Unfrozen
+RetAddr               : Args to Child                                                           : Call Site
+00007ffc`e7ddab53     : 00000000`00000000 00000000`00000000 00000000`00000000 00000000`00000000 : ntdll!NtWaitForMultipleObjects+0x14
+00007ffc`e94974fe     : 00000000`00000250 00000000`00000000 00000000`00000250 00000000`00000000 : KERNELBASE!WaitForMultipleObjectsEx+0x123
+(Inline Function)     : --------`-------- --------`-------- --------`-------- --------`-------- : combase!WaitCoalesced+0x79
+00007ffc`e95564fb     : 00000142`5dea77f0 00000000`00000000 00000142`5dedf3f0 00000000`00000000 : combase!CROIDTable::WorkerThreadLoop+0xae
+00007ffc`e955629f     : 00000000`00000000 00000000`00000000 00000142`5dedf3f0 00000000`00000000 : combase!CRpcThread::WorkerLoop+0x1c7
+00007ffc`e988dda7     : 00000142`5dedf3f0 00000000`00000000 00000000`00000000 00000000`00000000 : combase!CRpcThreadCache::RpcWorkerThreadEntry+0x4f
+00007ffc`ea959c6c     : 00000000`00000000 00000000`00000000 000004f0`fffffb30 000004d0`fffffb30 : kernel32!BaseThreadInitThunk+0x17
+00000000`00000000     : 00000000`00000000 00000000`00000000 00000000`00000000 00000000`00000000 : ntdll!RtlUserThreadStart+0x2c
+
+   5  Id: a28.1938 Suspend: 0 Teb: 00000018`dee40000 Unfrozen
+RetAddr               : Args to Child                                                           : Call Site
+00007ffc`ea8b4d0e     : 00000000`00000004 00000000`00000000 00007ffc`ea8b4150 00000142`5ded8250 : ntdll!NtWaitForWorkViaWorkerFactory+0x14
+00007ffc`e988dda7     : 00000000`00000000 00000000`00000000 00000000`00000000 00000000`00000000 : ntdll!TppWorkerThread+0x37e
+00007ffc`ea959c6c     : 00000000`00000000 00000000`00000000 000004f0`fffffb30 000004d0`fffffb30 : kernel32!BaseThreadInitThunk+0x17
+00000000`00000000     : 00000000`00000000 00000000`00000000 00000000`00000000 00000000`00000000 : ntdll!RtlUserThreadStart+0x2c
+
+   6  Id: a28.1a58 Suspend: 0 Teb: 00000018`dee42000 Unfrozen
+RetAddr               : Args to Child                                                           : Call Site
+00007ffc`ea8b4d0e     : 00000142`5ded8250 00000018`dee35000 00000000`00000000 00000142`5ded8250 : ntdll!NtWaitForWorkViaWorkerFactory+0x14
+00007ffc`e988dda7     : 00000000`00000000 00000000`00000000 00000000`00000000 00000000`00000000 : ntdll!TppWorkerThread+0x37e
+00007ffc`ea959c6c     : 00000000`00000000 00000000`00000000 000004f0`fffffb30 000004d0`fffffb30 : kernel32!BaseThreadInitThunk+0x17
+00000000`00000000     : 00000000`00000000 00000000`00000000 00000000`00000000 00000000`00000000 : ntdll!RtlUserThreadStart+0x2c
+
+   7  Id: a28.119c Suspend: 0 Teb: 00000018`dee44000 Unfrozen
+RetAddr               : Args to Child                                                           : Call Site
+00007ffc`ea8b4d0e     : 00000000`00000000 00000000`00000000 00007ffc`ea8b3420 00000142`5dea1a80 : ntdll!NtWaitForWorkViaWorkerFactory+0x14
+00007ffc`e988dda7     : 00000000`00000000 00000000`00000000 00000000`00000000 00000000`00000000 : ntdll!TppWorkerThread+0x37e
+00007ffc`ea959c6c     : 00000000`00000000 00000000`00000000 000004f0`fffffb30 000004d0`fffffb30 : kernel32!BaseThreadInitThunk+0x17
+00000000`00000000     : 00000000`00000000 00000000`00000000 00000000`00000000 00000000`00000000 : ntdll!RtlUserThreadStart+0x2c
+
+   8  Id: a28.148c Suspend: 0 Teb: 00000018`dee46000 Unfrozen
+RetAddr               : Args to Child                                                           : Call Site
+00007ffc`ea8b4d0e     : 00000000`00010003 00000018`dee35001 00000000`00000000 00000142`5dea1a80 : ntdll!NtWaitForWorkViaWorkerFactory+0x14
+00007ffc`e988dda7     : 00000000`00000000 00000000`00000000 00000000`00000000 00000000`00000000 : ntdll!TppWorkerThread+0x37e
+00007ffc`ea959c6c     : 00000000`00000000 00000000`00000000 000004f0`fffffb30 000004d0`fffffb30 : kernel32!BaseThreadInitThunk+0x17
+00000000`00000000     : 00000000`00000000 00000000`00000000 00000000`00000000 00000000`00000000 : ntdll!RtlUserThreadStart+0x2c
+
+   9  Id: a28.860 Suspend: 0 Teb: 00000018`dee48000 Unfrozen
+RetAddr               : Args to Child                                                           : Call Site
+00007ffc`ea9631a4     : 00000000`00000000 00000000`00000000 00000000`00000000 00000000`00000000 : ntdll!NtDelayExecution+0x14
+00007ffc`e7e4ccc1     : 00000000`00000000 00000000`00000000 00000018`df9ff849 00000000`00000000 : ntdll!RtlDelayExecution+0x34
+00007ffc`96563d93     : 00000142`5f235090 00000000`00000000 ffffffff`ffd9da60 00000142`5f2350c8 : KERNELBASE!SleepEx+0x91
+00007ffc`965539b6     : 00000142`5f235090 00000142`5dee9a10 00000142`5ded5fd0 00000142`5ded5fb8 : Windows_Devices_Lights!LampArrayDeviceManager::FindLampArray+0xab
+00007ffc`96544dc0     : 00000142`5ded5f80 00000018`df9ffa98 00000000`00000000 00000000`00000000 : Windows_Devices_Lights!Windows::Devices::Lights::LampArray::RuntimeClassInitialize+0x66
+00007ffc`96545a79     : 00000142`5ded5f80 00000142`5dee8048 00000142`5dee8048 00000000`00000000 : Windows_Devices_Lights!Microsoft::WRL::Details::MakeAndInitialize<Windows::Devices::Lights::LampArray,Windows::Devices::Lights::LampArray,HSTRING__ * __ptr64,enum Windows::Devices::Lights::Internal::LampArrayCreationOptions const & __ptr64>+0x60
+00007ffc`96547ce3     : 00000000`00000000 00000142`5f2389a0 00000142`5dee9a10 00000000`00000000 : Windows_Devices_Lights!<lambda_ebc12ce678393101bbdf966c0380c968>::operator()+0x4d
+00007ffc`965481b9     : 00000000`00000000 00000000`00000000 00000000`00000000 00000000`00000000 : Windows_Devices_Lights!Windows::Internal::COperationLambdaVar<0,<lambda_ebc12ce678393101bbdf966c0380c968>,Windows::Internal::CMarshaledInterfaceResult<Windows::Devices::Lights::ILampArray> >::Run+0x23
+00007ffc`96547ca8     : 00000142`5f238a70 00000018`df9ffa98 00000000`00000000 00007ffc`e9090390 : Windows_Devices_Lights!Windows::Internal::AsyncOperation<Windows::Foundation::IAsyncOperation<Windows::Devices::Lights::LampArray * __ptr64>,Windows::Foundation::IAsyncOperationCompletedHandler<Windows::Devices::Lights::LampArray * __ptr64>,Windows::Internal::CMarshaledInterfaceResult<Windows::Devices::Lights::ILampArray>,Windows::Internal::ComTaskPoolHandler,Windows::Internal::INilDelegate,Microsoft::WRL::AsyncOptions<-1,0,&GUID_CAUSALITY_WINDOWS_PLATFORM_ID,2> >::_Run+0xd9
+00007ffc`e9005d75     : 00000000`00000000 00000000`00000000 00000000`00000000 00000000`00000000 : Windows_Devices_Lights!Windows::Internal::AsyncOperation<Windows::Foundation::IAsyncOperation<Windows::Devices::Lights::LampArray * __ptr64>,Windows::Foundation::IAsyncOperationCompletedHandler<Windows::Devices::Lights::LampArray * __ptr64>,Windows::Internal::CMarshaledInterfaceResult<Windows::Devices::Lights::ILampArray>,Windows::Internal::ComTaskPoolHandler,Windows::Internal::INilDelegate,Microsoft::WRL::AsyncOptions<-1,0,&GUID_CAUSALITY_WINDOWS_PLATFORM_ID,2> >::Run+0x68
+00007ffc`e90065dd     : 00000142`5f23a858 00000142`5f23a701 00000018`df9ffb00 00007ffc`e901b122 : SHCore!WorkThreadManager::CThread::RunCurrentTaskUnderLock+0x71
+00007ffc`e8ff8027     : 00000000`00000001 00000142`5f23a750 00000000`00000000 00000000`00000000 : SHCore!WorkThreadManager::CThread::ThreadProc+0x14d
+00007ffc`e8ff7fc1     : 00000142`5f23a750 00000000`00000000 00000000`00000000 00000000`00000000 : SHCore!WorkThreadManager::CThread::s_ExecuteThreadProc+0x4b
+00007ffc`e988dda7     : 00000000`00000000 00000000`00000000 00000000`00000000 00000000`00000000 : SHCore!<lambda_9844335fc14345151eefcc3593dd6895>::<lambda_invoker_cdecl>+0x11
+00007ffc`ea959c6c     : 00000000`00000000 00000000`00000000 000004f0`fffffb30 000004d0`fffffb30 : kernel32!BaseThreadInitThunk+0x17
+00000000`00000000     : 00000000`00000000 00000000`00000000 00000000`00000000 00000000`00000000 : ntdll!RtlUserThreadStart+0x2c
+
+  10  Id: a28.1c44 Suspend: 0 Teb: 00000018`dee4c000 Unfrozen
+RetAddr               : Args to Child                                                           : Call Site
+00007ffc`e7ddab53     : 00000142`5dee8d00 00000000`00000000 00000142`5f23b410 00000142`5f244501 : ntdll!NtWaitForMultipleObjects+0x14
+00007ffc`e443caf8     : 00000142`5f23ffc0 00000000`00000000 00000142`5f23ffc0 00000000`00000000 : KERNELBASE!WaitForMultipleObjectsEx+0x123
+00007ffc`e443c7d3     : 00000142`5ddb0000 00000000`00000000 00000000`00000000 00000142`5ded5170 : CoreMessaging!Microsoft::CoreUI::Dispatch::WaitController::Callback_WaitAny+0xc8
+00007ffc`e443c42e     : 00000142`5f22bfa0 00000142`5f22bfa0 00000142`5f239700 00007ffc`ffffffff : CoreMessaging!Microsoft::CoreUI::Dispatch::Win32EventLoopBridge::Callback_DoWait+0x123
+00007ffc`e443b47c     : 00000000`00000000 00000142`5f22bfa0 00000018`dfbff8b9 00000142`5f239700 : CoreMessaging!Microsoft::CoreUI::Dispatch::Win32EventLoopBridge::Callback_Wait+0x5e
+00007ffc`e443aa07     : 00000142`5f22bfa0 00000142`00000000 00000000`00000000 00000000`00000000 : CoreMessaging!Microsoft::CoreUI::Dispatch::WaitCollection::Callback_DoGeneralWait+0x1ec
+00007ffc`e440f734     : 00000000`00000000 00000142`5f2396e0 00000142`5f23a540 00000142`5ded5170 : CoreMessaging!Microsoft::CoreUI::Dispatch::WaitController::Callback_OnDispatch+0xf7
+00007ffc`e440f2cd     : 00000142`5f23c6c0 00000000`00000000 00000142`5dee6a90 00000142`5dec75a0 : CoreMessaging!Microsoft::CoreUI::Dispatch::Dispatcher::Callback_DispatchLoop+0x334
+00007ffc`e440e8d8     : 00000142`5dee6a90 00000142`00000002 00000142`00000000 00000142`5f23c6c0 : CoreMessaging!Microsoft::CoreUI::Dispatch::EventLoop::Callback_RunCoreLoop+0x11d
+00007ffc`e447b2d6     : 00000142`5f22bfa0 00007ffc`00000001 00000000`00000001 00000142`5dee7100 : CoreMessaging!Microsoft::CoreUI::Dispatch::Win32EventLoopBridge::Callback_Run+0xd8
+00007ffc`e4473caf     : 00000142`5dec75a0 00000142`5dec75a0 00000142`5dee71e0 00000000`00000000 : CoreMessaging!Microsoft::CoreUI::Dispatch::EventLoop::Callback_Run+0x156
+00007ffc`e444d75b     : 00000142`5dec75a0 00000000`00000000 00000000`00000000 00000142`5decade0 : CoreMessaging!Microsoft::CoreUI::Messaging::MessageSession::Microsoft_CoreUI_IExportMessageSession_Run$+0x33
+00007ffc`9656384a     : 00000142`5f23c6c0 00000142`5f23ffc0 00000142`5dee8ec0 00000000`00000000 : CoreMessaging!Microsoft::CoreUI::IExportMessageSession::ExportAdapter$::Run+0x5b
+00007ffc`965638ae     : 00000000`00000000 00000000`00000000 00000000`00000000 00000000`00000000 : Windows_Devices_Lights!LampArrayDeviceManager::AmbientThreadProc+0xc2
+00007ffc`e988dda7     : 00000000`00000000 00000000`00000000 00000000`00000000 00000000`00000000 : Windows_Devices_Lights!LampArrayDeviceManager::AmbientThreadProcThunk+0xe
+00007ffc`ea959c6c     : 00000000`00000000 00000000`00000000 000004f0`fffffb30 000004d0`fffffb30 : kernel32!BaseThreadInitThunk+0x17
+00000000`00000000     : 00000000`00000000 00000000`00000000 00000000`00000000 00000000`00000000 : ntdll!RtlUserThreadStart+0x2c
+quit:
+NatVis script unloaded from 'F:\Program Files\Windows Kits\10\Debuggers\x64\Visualizers\atlmfc.natvis'
+NatVis script unloaded from 'F:\Program Files\Windows Kits\10\Debuggers\x64\Visualizers\ObjectiveC.natvis'
+NatVis script unloaded from 'F:\Program Files\Windows Kits\10\Debuggers\x64\Visualizers\concurrency.natvis'
+NatVis script unloaded from 'F:\Program Files\Windows Kits\10\Debuggers\x64\Visualizers\cpp_rest.natvis'
+NatVis script unloaded from 'F:\Program Files\Windows Kits\10\Debuggers\x64\Visualizers\stl.natvis'
+NatVis script unloaded from 'F:\Program Files\Windows Kits\10\Debuggers\x64\Visualizers\Windows.Data.Json.natvis'
+NatVis script unloaded from 'F:\Program Files\Windows Kits\10\Debuggers\x64\Visualizers\Windows.Devices.Geolocation.natvis'
+NatVis script unloaded from 'F:\Program Files\Windows Kits\10\Debuggers\x64\Visualizers\Windows.Devices.Sensors.natvis'
+NatVis script unloaded from 'F:\Program Files\Windows Kits\10\Debuggers\x64\Visualizers\Windows.Media.natvis'
+NatVis script unloaded from 'F:\Program Files\Windows Kits\10\Debuggers\x64\Visualizers\windows.natvis'
+NatVis script unloaded from 'F:\Program Files\Windows Kits\10\Debuggers\x64\Visualizers\winrt.natvis'
