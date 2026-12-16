@@ -1,0 +1,30 @@
+# 微软官方 LampArray 示例——C 线阳性对照准备（2026-12-16 17:20）
+
+ChatGPT 指定 P0 对照：`Windows-universal-samples/Samples/LampArray`。已 sparse-fetch 到
+`D:\lab\ms-lamparray-sample\Samples\LampArray\`（cs/ 与 cppwinrt/ 两版，depth 1，仅该目录）。
+构建需 UWP  workload（cs 版用 .NET/UWP；cppwinrt 版用 C++/WinRT），运行需部署进 VM——待 UAC 放行后做。
+
+## 官方打开设备的标准链路（cs/Scenario1_Basics.xaml.cs，逐字核对）
+1. `DeviceInformation.CreateWatcher(LampArray.GetDeviceSelector())` —— **用官方 `LampArray.GetDeviceSelector()`，不要手拼 AQS**。
+2. `m_deviceWatcher.Added += Watcher_Added; .Start()`。
+3. `Watcher_Added`（后台线程）里 `await LampArray.FromIdAsync(args.Id)`，再 `Dispatcher.RunAsync` 回 UI 线程。
+4. **`FromIdAsync` 返回 null = Windows 无法初始化该设备（device error）**，官方 UI 报 "Problem with LampArray {name}"。
+   —— 我们的 Rust 探针是**挂起超时**而非返回 null，与官方失败模式不同；对照时重点看官方是 null 还是也挂。
+5. `lampArray.AvailabilityChanged += ...`；`IsAvailable` 表示**本进程是否拿到 RGB 控制权**。
+   虚拟设备可能枚举得到但 IsAvailable=false（动态照明服务/他进程占用）——探针应读 IsAvailable 与 AvailabilityChanged。
+6. 写色：`SetColor(Colors.Green)` 整板；`SetColorsForIndices(colors, indices)` 按索引；`SetColorsForKeys(colors, virtualKeys)` 按键（需 SupportsVirtualKeys）。
+7. **BoundingBox / LampInfo.Position 单位是米**（line 164 注释明示），描述符里是微米，投影返回米——与既有结论一致。
+
+## 对照实验判读（ChatGPT 决策表）
+- Rust 探针挂 / 官方示例成 → 查 Rust WinRT 初始化、异步调用、应用身份、线程模型（尤其是否用 GetDeviceSelector + DeviceWatcher 而非手拼 AQS 直接 FromIdAsync）。
+- 两者都挂 / 设置页能显示设备 → 查 WinRT 调用环境与设备打开流程。
+- 两者都挂 / 设置页也不显示 → 查 Windows LampArray 管理组件、设备接口属性、服务状态。
+- 已知正常实体 LampArray 在同 VM 也挂 → 优先 guest build 26300 系统/组件环境。
+- 实体成 / 虚拟挂 → 优先 VHF 实现、描述符语义、设备身份属性。
+- **暂不深入逆向 SIPC/ALPC**（成本高），先用对照缩小范围。raw HidD_GetFeature 成功只证明部分 HID 路径正常，不等于满足 LampArray 管理器全部初始化要求。
+
+## 待 UAC 放行后的执行顺序
+1. 交互会话前台跑 Rust 探针（Invoke-CVmForeground.ps1，已修正设置 URI 为 ms-settings:personalization-lighting）。
+2. 构建/部署官方 cs 示例进 VM，跑 Scenario1_Basics，看 FromIdAsync 是 null 还是挂、IsAvailable 真假。
+3. 开 ms-settings:personalization-lighting 看设备是否显示。
+4. 按上表判读，再决定是否查 SIPC。
