@@ -28,3 +28,14 @@ ChatGPT 指定 P0 对照：`Windows-universal-samples/Samples/LampArray`。已 s
 2. 构建/部署官方 cs 示例进 VM，跑 Scenario1_Basics，看 FromIdAsync 是 null 还是挂、IsAvailable 真假。
 3. 开 ms-settings:personalization-lighting 看设备是否显示。
 4. 按上表判读，再决定是否查 SIPC。
+
+## 本仓库探针 vs 官方模式（2026-12-16 17:40 离线核对）
+`native/crates/lamp-probe/src/main.rs` 已用**官方枚举链路**：`LampArray::GetDeviceSelector()` →
+`DeviceInformation::FindAllAsyncAqsFilter(&selector).join()` → `LampArray::FromIdAsync(&id).join()`。
+**AQS 不是 bug**（用的是官方 GetDeviceSelector，非手拼）。差异在**线程模型**：
+- 官方：DeviceWatcher.Added 后台线程 `await FromIdAsync`，再 Dispatcher.RunAsync 回 UI；全程异步不阻塞调用线程。
+- 本探针：主线程对 IAsyncOperation 直接 `.join()`（阻塞 GetResults）。若主线程是 STA 且异步完成需回投该线程，
+  join() 阻塞消息泵 → 死锁挂起（经典 WinRT STA 自阻塞）。这是「Rust 挂/官方成」时的头号嫌疑。
+- 待对照实验坐实后再改（不先验改码）：若官方成而探针挂，把 FromIdAsync 放独立 MTA 线程跑、或改 DeviceWatcher+await
+  模式、或显式 RoInitialize(MTA) 并用 MsgWaitForMultipleObjects 泵消息。lamparray_cmd.rs 另用手拼 AQS（@252 声称与
+  GetDeviceSelector 逐字一致），对照时以 lamp-probe 的官方 GetDeviceSelector 为准。
