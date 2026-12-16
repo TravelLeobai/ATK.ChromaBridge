@@ -33,6 +33,16 @@ pub const COMMAND_LIGHT_BUFFER: u8 = 0x20;
 /// zero-padded. [`ReportLengths`] carries the uncertainty instead of hiding it.
 pub const VENDOR_REPORT_BYTES: usize = 384;
 
+/// Maximum LEDs the vendor puts in one `0x20` packet.
+///
+/// ATK HUB 3.2.36 `RGB888_0x20.lightsPerPacket = 125` (useDevice bundle,
+/// `getRGBCommands` chunks by this). The 384-byte endpoint mathematically fits
+/// 126 (`capacity`), but the shipping driver caps a packet at 125, so a 126-LED
+/// board goes out as 125 + 1. We match the vendor rather than gamble that the
+/// firmware accepts `count = 126`; an extra report is harmless, a rejected
+/// count is not. `capacity` stays the true endpoint room for `encode` validation.
+pub const VENDOR_LIGHTS_PER_PACKET: usize = 125;
+
 /// Bytes of header before the first colour triple.
 pub const HEADER_BYTES: usize = 5;
 
@@ -146,11 +156,13 @@ impl ColorFrame {
 
     /// Split a board-sized frame into runs that each fit one report.
     ///
-    /// The vendor sends 75 points for this board in a single packet; a larger
-    /// board, or a smaller endpoint, needs the run split. `row`/`col` advance so
-    /// the device can place each run.
+    /// Each run is capped at both the endpoint room and the vendor's
+    /// `VENDOR_LIGHTS_PER_PACKET` (125), matching ATK HUB's chunking. `row`/`col`
+    /// advance linearly so the device can place each run.
     pub fn split(&self, report_bytes: usize) -> Vec<ColorFrame> {
-        let room = capacity(report_bytes).max(1);
+        let room = capacity(report_bytes)
+            .min(VENDOR_LIGHTS_PER_PACKET)
+            .max(1);
         if self.colors.len() <= room {
             return vec![self.clone()];
         }
@@ -278,5 +290,24 @@ mod tests {
     fn a_frame_that_already_fits_is_not_split() {
         let frames = ColorFrame::board(ramp(75)).split(VENDOR_REPORT_BYTES);
         assert_eq!(frames.len(), 1);
+    }
+
+    #[test]
+    fn a_full_board_matches_the_vendor_125_led_packet_cap() {
+        // 126 LEDs (2 planes x 63) must go out as 125 + 1, exactly as ATK HUB
+        // chunks by lightsPerPacket = 125, not as a single count = 126 report.
+        let colors = ramp(126);
+        let frames = ColorFrame::stream(colors.clone()).split(VENDOR_REPORT_BYTES);
+        assert_eq!(frames.len(), 2, "126 LEDs at the vendor 125 cap");
+        assert_eq!(frames[0].colors.len(), 125);
+        assert_eq!(frames[1].colors.len(), 1);
+        let columns: Vec<u8> = frames.iter().map(|f| f.col).collect();
+        assert_eq!(columns, vec![0, 125], "second run starts at linear index 125");
+        let rebuilt: Vec<[u8; 3]> = frames.iter().flat_map(|f| f.colors.clone()).collect();
+        assert_eq!(rebuilt, colors, "splitting must be lossless and ordered");
+        for frame in &frames {
+            let bytes = frame.encode(VENDOR_REPORT_BYTES).expect("each part fits");
+            assert!(bytes[4] as usize <= VENDOR_LIGHTS_PER_PACKET, "count <= 125");
+        }
     }
 }

@@ -1050,7 +1050,7 @@ mod tests {
     }
 
     #[test]
-    fn one_changed_frame_produces_exactly_one_batch_report() {
+    fn one_changed_frame_produces_the_vendor_two_report_split() {
         let mut bridge = simulated_bridge();
         let before = bridge.status().metrics.reports_sent;
         let before_leds = bridge.status().metrics.leds_written;
@@ -1061,10 +1061,14 @@ mod tests {
         let reports = metrics.reports_sent - before;
         let leds = metrics.leds_written - before_leds;
         assert!(reports > 0, "frames were sent");
+        // ATK HUB caps a 0x20 packet at 125 LEDs, so a 126-LED board goes out as
+        // 125 + 1: two reports per frame, never one count=126 report.
+        assert_eq!(leds % 126, 0, "whole boards written, got {leds} LEDs");
+        let frames = leds / 126;
         assert_eq!(
-            leds / reports,
-            126,
-            "every report must carry exactly the 126 physical LEDs"
+            reports,
+            frames * 2,
+            "each 126-LED board is the vendor 125+1 split"
         );
     }
 
@@ -1087,11 +1091,13 @@ mod tests {
             .expect("a report reached the transport");
         assert_eq!(report[0], 0x20, "command byte");
         assert_eq!(report[1], 1, "streaming mode");
-        assert_eq!(report[4], 126, "one report carries the whole board");
+        // The vendor caps a packet at 125 LEDs, so the board ships as 125 + 1
+        // and the last report is the 1-LED tail, not a count=126 whole board.
+        assert_eq!(report[4], 1, "the tail report carries the 126th LED");
         assert_eq!(report.len(), proto::rgb_stream::VENDOR_REPORT_BYTES);
 
         let metrics = &bridge.status().metrics;
-        assert!(metrics.reports_sent > 0, "reports are counted");
+        assert!(metrics.reports_sent >= 2, "125+1 means at least two reports");
         assert!(
             metrics.leds_written >= 126,
             "at least one full board was written, got {}",
