@@ -1,0 +1,17 @@
+{
+  "b": 64,
+  "backend": "simulator",
+  "color_hex": "000040",
+  "device_present": false,
+  "firmware": "2.10",
+  "frame": "03 96 4b 00 00 00 40 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+  "g": 0,
+  "led": 0,
+  "pid": 0,
+  "pid_hex": "0000",
+  "r": 0,
+  "simulated": true,
+  "vid": 0,
+  "vid_hex": "0000",
+  "write": "accepted"
+}

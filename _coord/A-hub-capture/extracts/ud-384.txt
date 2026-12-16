@@ -1,0 +1,73 @@
+﻿=== ud-384 :: '384' @ char 17017 ===
+de: ${this.commandId}, commandId: ${this.commandId}`}toStringRx(){return`requestCode: ${this.commandId}, commandId: ${this.commandId}`}};ae(xd,"SIZE",384);ae(xd,"baseOffset",1);Sr();po();go();Es();Ig();X3();eu();ln();En();Zo();gr();var De=HP();Tg();sa();var G2={short:241,double:242,long:243};function H2(t){return[32257,32258,32260].includes(t)}function T_(t){if(!Number.isInteger(t)||t<0||t>65535)retu
+
+=== ud-384 :: '384' @ char 175299 ===
+t",t[t.SlavesSame=1]="SlavesSame",t})({}),xY=(()=>{const t=new Uint32Array(256);for(let e=0;e<256;e++){let a=e;for(let n=0;n<8;n++)a=a&1?a>>>1^3988292384:a>>>1;t[e]=a>>>0}return t})();function AF(t){let e=4294967295;for(let a=0;a<t.length;a++)e=(xY[(e^t[a])&255]^e>>>8)>>>0;return(e^4294967295)>>>0}function SY(t){let e=0;for(let a=0;a<t.length;a++)e=e+t[a]>>>0;return 1431655765-e>>>0}function DY(t,e){
+
+=== ud-384 :: '384' @ char 346005 ===
+st n=Math.ceil(6.9818181818181815),i=[];for(let s=0;s<4;s++){let u=s*512+this.configIndex*os.KeyActionsOffset;const c=[];for(let v=0;v<n;v++){const f=384-c.length,g=o1.get(u,f>=55?55:f,!0),{data:h}=await this.transferForResult(g);g.setRaw(h),u+=g.buffer.byteLength,c.push(...Array.from(new Uint8Array(g.buffer.buffer)))}const d=(0,De.map)((0,De.chunk)(c,3),v=>ov.fromDataView(new DataView(new Uint8Array
+
+=== ud-384 :: '384' @ char 346744 ===
+st n=Math.ceil(6.9818181818181815),i=[];for(let r=0;r<4;r++){let s=r*512+this.configIndex*os.KeyActionsOffset;const u=[];for(let d=0;d<n;d++){const v=384-u.length,f=o1.get(s,v>=55?55:v,!1),g=await this.transferForResult(f);f.setRaw(g.data),s+=f.buffer.byteLength,u.push(...Array.from(new Uint8Array(f.buffer.buffer)))}const c=(0,De.map)((0,De.chunk)(u,3),d=>ov.fromDataView(new DataView(new Uint8Array(d
+
+=== ud-384 :: '384' @ char 353088 ===
+nc getAllKeysCustomLed(){const n=Math.ceil(6.9818181818181815);let i=this.configIndex*os.CustomLightingOffset;const r=[];for(let u=0;u<n;u++){const c=384-r.length,d=SR.get(i,c>=55?55:c),{data:v}=await this.transferForResult(d);d.setRaw(v),i+=d.buffer.byteLength,r.push(...Array.from(new Uint8Array(d.buffer.buffer)))}const s=(0,De.map)((0,De.chunk)(r,3));return this.result(!0,(0,De.chunk)(s,16))}async 
+
+=== ud-384 :: '384' @ char 729043 ===
+ew Uint8Array(s),n*this._maxdataLen,!1))}return await this.resetFnKeyMatrix(),this.result()}async getLedMatrix(){await this.startCorrespond();const t=384,e=new DataView(new ArrayBuffer(t)),a=Math.ceil(t/this._maxdataLen);for(let n=0;n<a;n++){let i=n*this._maxdataLen;const r=i+this._maxdataLen>t?t-i:this._maxdataLen,s=await this.transferForResult(new Bte().create(i,r)),u=n*this._maxdataLen;for(let c=0
+
+=== ud-384 :: '384' @ char 811262 ===
+885 28.6722 10.796 28.4868 10.9542C25.5165 13.4408 17.6544 20.6971 12.2879 31.8731C12.1703 32.1127 11.8312 31.9771 11.9036 31.7194C13.1288 27.2933 15.3848 18.4637 15.9454 11.7906C15.959 11.6278 16.1262 11.5374 16.2573 11.6278H16.2483Z"></path><path d="M12.315 20.3719C11.4198 19.7616 8.21442 18.3284 0.289014 21.4253C0.0674822 21.5112 -0.108839 21.2038 0.0765243 21.0456C3.04686 18.5635 10.9135 11.3027 
+
+=== ud-384 :: '384' @ char 1511949 ===
+E_REPORT_LENGTH",121);ae(Ul,"FEATURE_REPORT_DATA_LENGTH",116);var obe=class{constructor(){ae(this,"table",new Array(256)),ae(this,"polynomial",3988292384),ae(this,"isTableInitialized",!1),this.initCrc32Table()}initCrc32Table(){if(!this.isTableInitialized){for(let t=0;t<256;t++){let e=t;for(let a=0;a<8;a++)(e&1)===1?e=e>>>1^this.polynomial:e>>>=1;this.table[t]=e}this.isTableInitialized=!0}}compute(t,e
+
+=== ud-384 :: '384' @ char 1541542 ===
+uctId:4191,usage:146,usagePage:65308,custom:{connectType:2,title:"ATK V100",productName:"ATK V100",cover:"v100",skin:F1}},{vendorId:14139,productId:12384,usage:146,usagePage:65308,custom:{connectType:0,title:"ATK V100 Pro",productName:"ATK V100 Pro 2.4G Dongle",cover:"v100",skin:F1}},{vendorId:14139,productId:4192,usage:146,usagePage:65308,custom:{connectType:2,title:"ATK V100 Pro",productName:"ATK V
+
+=== ud-384 :: '384' @ char 1643039 ===
+P",t[t.SWITCH_FLASH=47]="SWITCH_FLASH",t})({}),lm=class{static makeTable(){const t=[];for(let e=0;e<256;e++){let a=e;for(let n=0;n<8;n++)a=a&1?3988292384^a>>>1:a>>>1;t[e]=a>>>0}return t}static calculate(t,e=0,a){this.table||(this.table=this.makeTable());const n=a??t.length-e;let i=4294967295;for(let r=0;r<n;r++){const s=t[e+r];i=i>>>8^this.table[(i^s)&255]}return(i^4294967295)>>>0}};ae(lm,"table",nul
+
+=== ud-384 :: '384' @ char 1938132 ===
+top:"^",center:"6",y:48,x:288,code:"Digit6",keyCode:xa.KC_6},{top:"&",center:"7",y:48,x:336,code:"Digit7",keyCode:xa.KC_7},{top:"*",center:"8",y:48,x:384,code:"Digit8",keyCode:xa.KC_8},{top:"(",center:"9",y:48,x:432,code:"Digit9",keyCode:xa.KC_9},{top:")",center:"0",y:48,x:480,code:"Digit0",keyCode:xa.KC_0},{top:"—",center:"-",y:48,x:528,code:"Minus",keyCode:xa.KC_MINUS},{top:"+",center:"=",y:48,x:57
+
+=== ud-384 :: '384' @ char 2109829 ===
+66.4435 9.31303L64.9188 4.68697C64.7837 4.277 64.4007 4 63.9691 4H40.0309C39.5993 4 39.2163 4.277 39.0812 4.68697L37.5565 9.31303C37.4214 9.72301 37.0384 10 36.6068 10H1C0.447715 10 0 9.55229 0 9V1C0 0.447715 0.447715 0 1 0H71C71.5523 0 72 0.447715 72 1V9Z"/>
+    </mask>
+    <path id="Subtract" d="M71 0H1C0.447715 0 0 0.447716 0 1V9C0 9.55228 0.447715 10 1 10H36.6068C37.0384 10 37.4214 9.723 37.5565 
+
+=== ud-384 :: '384' @ char 2110053 ===
+71C71.5523 0 72 0.447715 72 1V9Z"/>
+    </mask>
+    <path id="Subtract" d="M71 0H1C0.447715 0 0 0.447716 0 1V9C0 9.55228 0.447715 10 1 10H36.6068C37.0384 10 37.4214 9.723 37.5565 9.31303L39.0812 4.68697C39.2163 4.277 39.5993 4 40.0309 4H63.9691C64.4007 4 64.7837 4.277 64.9188 4.68697L66.4435 9.31303C66.5786 9.723 66.9616 10 67.3932 10H71C71.5523 10 72 9.55228 72 9V1C72 0.447715 71.5523 0 71 0Z" strok
+
+=== ud-384 :: '384' @ char 2381717 ===
+cting")},startCollecting:async function(t={}){Qv=!0,Gd=null,localStorage.setItem(Tw,"1");const e={gravity:20,volume:.7,resolution:64,fft_resolution:16384,...t};return await nn("musicRhythm_startCollecting",e)},updateVolume:async function(t){return await nn("musicRhythm_updateVolume",t)},createApp:async function(){try{const t=JSON.parse(localStorage.getItem(oBe)||"{}");if(!(t!=null&&t.app))return cons
+
+=== ud-384 :: '384' @ char 2480718 ===
+CC"},{id:17,name:"禾金-昆仑磁轴",color:"#9999FF"},{id:18,name:"禾金-定制轴",color:"#F57AC0"},{id:19,name:"华诺-欧米茄轴",color:"#663399"},{id:20,name:"Owlab",color:"#93847A",image:"ow",textColor:"#C9C9C9"},{id:21,name:"狼轴",color:"#6865B0",image:"wolf",textColor:"#F6F6F6"},{id:22,name:"磁玉Ultra轴",color:"#008615"},{id:23,name:"利维坦Ultra轴",image:"leviathanUltra",color:"#97A9F0",textColor:"#E0E0E0"},{id:24,name:"雪刃轴",color
+
+=== ud-384 :: '385' @ char 1416822 ===
+xRihB9Uq+UltXlP7MED/J3zoQI0G82ceABTdAmejHZoLPvDuzBBTMh7V1BHMyQE8apNNTe7kHlOg9cf5tFnwVjjJnJmXS17swh/ooArOLAAvBXMgGGCeoXAVJbGF9OCuILdYaTtGWRd+iSCHLlQ+6K385QKVtgoV05JhjJFMdR3U94EAt/l9mhLF5ZgzExRuWsPMYNfAC5jLNqJsUmlmZukzQWaFBQ3tzht1X8ctCGyfDtgbfaW8Uh+bZDDEMagEInLyqfjYZaXK5GcxrQInwbmtLbtaOvk1zVEzQ+P6fZPRJepu6NPPWnnD8QVfyAuUxog3qQKvkiw9Y3UG3tIdpwmWd9RZWlIXMCB9twunNNEN3bTDNbhnD4ALMSYFE6gTsVSEFpyI4bSNqpvs6XA
+
+=== ud-384 :: '385' @ char 1850244 ===
+db:102.4},{f:224,db:101.76},{f:250,db:101.185},{f:280,db:100.58},{f:315,db:100.02},{f:355,db:99.475},{f:400,db:99.035},{f:450,db:98.685},{f:500,db:98.385},{f:560,db:98.135},{f:630,db:97.985},{f:710,db:97.96},{f:800,db:98.165},{f:900,db:98.735},{f:1e3,db:99.57},{f:1120,db:100.68},{f:1250,db:101.8},{f:1400,db:102.965},{f:1600,db:104.52},{f:1800,db:106.425},{f:2e3,db:108.67},{f:2240,db:111.645},{f:2500,
+
+=== ud-384 :: '385' @ char 2386391 ===
+et:3500},{hex:83,target:3550},{hex:84,target:3600},{hex:85,target:3650},{hex:87,target:3700},{hex:88,target:3750},{hex:89,target:3800},{hex:90,target:3850},{hex:91,target:3900},{hex:92,target:3950},{hex:94,target:4e3},{hex:95,target:4050},{hex:96,target:4100},{hex:97,target:4150},{hex:98,target:4200},{hex:99,target:4250},{hex:101,target:4300},{hex:102,target:4350},{hex:103,target:4400},{hex:104,targe
+
+=== ud-384 :: '385' @ char 2737949 ===
+xRihB9Uq+UltXlP7MED/J3zoQI0G82ceABTdAmejHZoLPvDuzBBTMh7V1BHMyQE8apNNTe7kHlOg9cf5tFnwVjjJnJmXS17swh/ooArOLAAvBXMgGGCeoXAVJbGF9OCuILdYaTtGWRd+iSCHLlQ+6K385QKVtgoV05JhjJFMdR3U94EAt/l9mhLF5ZgzExRuWsPMYNfAC5jLNqJsUmlmZukzQWaFBQ3tzht1X8ctCGyfDtgbfaW8Uh+bZDDEMagEInLyqfjYZaXK5GcxrQInwbmtLbtaOvk1zVEzQ+P6fZPRJepu6NPPWnnD8QVfyAuUxog3qQKvkiw9Y3UG3tIdpwmWd9RZWlIXMCB9twunNNEN3bTDNbhnD4ALMSYFE6gTsVSEFpyI4bSNqpvs6XA
+
+=== ud-384 :: '385' @ char 3016785 ===
+xRihB9Uq+UltXlP7MED/J3zoQI0G82ceABTdAmejHZoLPvDuzBBTMh7V1BHMyQE8apNNTe7kHlOg9cf5tFnwVjjJnJmXS17swh/ooArOLAAvBXMgGGCeoXAVJbGF9OCuILdYaTtGWRd+iSCHLlQ+6K385QKVtgoV05JhjJFMdR3U94EAt/l9mhLF5ZgzExRuWsPMYNfAC5jLNqJsUmlmZukzQWaFBQ3tzht1X8ctCGyfDtgbfaW8Uh+bZDDEMagEInLyqfjYZaXK5GcxrQInwbmtLbtaOvk1zVEzQ+P6fZPRJepu6NPPWnnD8QVfyAuUxog3qQKvkiw9Y3UG3tIdpwmWd9RZWlIXMCB9twunNNEN3bTDNbhnD4ALMSYFE6gTsVSEFpyI4bSNqpvs6XA
+
+=== ud-384 :: '385' @ char 4400995 ===
+%2034.1398%2042.7154C34.1398%2044.72%200.729353%2044.72%200.729352%2046.7246C0.729352%2048.7292%2034.1398%2048.7292%2034.1398%2050.7339C34.1398%2052.7385%200.729352%2052.7385%200.729352%2054.7431C0.729352%2056.7478%2034.1398%2056.7478%2034.1398%2058.7524C34.1398%2060.757%200.729352%2060.757%200.729352%2062.7616C0.729352%2064.7663%2034.1398%2064.7663%2034.1398%2066.7709C34.1398%2068.7755%200.729351%20
+
+=== ud-384 :: '385' @ char 4401016 ===
+34.1398%2044.72%200.729353%2044.72%200.729352%2046.7246C0.729352%2048.7292%2034.1398%2048.7292%2034.1398%2050.7339C34.1398%2052.7385%200.729352%2052.7385%200.729352%2054.7431C0.729352%2056.7478%2034.1398%2056.7478%2034.1398%2058.7524C34.1398%2060.757%200.729352%2060.757%200.729352%2062.7616C0.729352%2064.7663%2034.1398%2064.7663%2034.1398%2066.7709C34.1398%2068.7755%200.729351%2068.7755%200.729351%20
+
+=== ud-384 :: '385' @ char 4403984 ===
+x1='41.1323'%20y1='4.57054'%20x2='-11.2175'%20y2='71.8774'%20gradientUnits='userSpaceOnUse'%3e%3cstop%20stop-color='%23666666'/%3e%3cstop%20offset='0.385211'%20stop-color='%23A3A3A3'/%3e%3cstop%20offset='0.600307'%20stop-color='%23A3A3A3'/%3e%3cstop%20offset='1'%20stop-color='%23414141'/%3e%3c/linearGradient%3e%3cclipPath%20id='clip0_679_47579'%3e%3crect%20width='68.1378'%20height='34.8998'%20fill='w
+

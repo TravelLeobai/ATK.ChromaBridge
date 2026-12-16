@@ -1,0 +1,2002 @@
+=== 2026-12-15T20:58:49.7249033+08:00 === host Chroma capability (read-only)
+{
+  "bestRoute": "experimental-shared-memory",
+  "capability": {
+    "best_route": "experimental-shared-memory",
+    "can_read_ambient": false,
+    "can_read_chromalink": false,
+    "can_read_keyboard_matrix": true,
+    "can_read_keyboard_matrix_decoded": false,
+    "can_write_effects": true,
+    "connect_sdk_installed": true,
+    "inspected_paths": [
+      [
+        "C:\\WINDOWS\\System32\\RzChromaSDK64.dll",
+        true
+      ],
+      [
+        "C:\\WINDOWS\\System32\\RzChromatic64.dll",
+        true
+      ],
+      [
+        "C:\\WINDOWS\\System32\\RzChromaStreamPlugin64.dll",
+        true
+      ],
+      [
+        "C:\\WINDOWS\\System32\\RzChromaConnectAPI64.dll",
+        true
+      ],
+      [
+        "C:\\WINDOWS\\System32\\RzChromaBroadcastAPI64.dll",
+        true
+      ],
+      [
+        "C:\\WINDOWS\\System32\\RzChromaBroadcastManager64.dll",
+        true
+      ],
+      [
+        "C:\\WINDOWS\\SysWOW64\\RzChromaSDK64.dll",
+        false
+      ],
+      [
+        "C:\\WINDOWS\\SysWOW64\\RzChromatic64.dll",
+        false
+      ],
+      [
+        "C:\\WINDOWS\\SysWOW64\\RzChromaStreamPlugin64.dll",
+        false
+      ],
+      [
+        "C:\\Program Files\\Razer Chroma SDK\\bin\\RzChromaSDK64.dll",
+        true
+      ],
+      [
+        "C:\\Program Files\\Razer Chroma SDK\\bin\\RzChromatic64.dll",
+        true
+      ],
+      [
+        "C:\\Program Files\\Razer Chroma SDK\\bin\\RzChromaStreamPlugin64.dll",
+        true
+      ],
+      [
+        "C:\\Program Files (x86)\\Razer Chroma SDK\\bin\\RzChromaSDK64.dll",
+        false
+      ],
+      [
+        "C:\\Program Files (x86)\\Razer Chroma SDK\\bin\\RzChromatic64.dll",
+        false
+      ],
+      [
+        "C:\\Program Files (x86)\\Razer Chroma SDK\\bin\\RzChromaStreamPlugin64.dll",
+        false
+      ],
+      [
+        "C:\\Program Files (x86)\\Razer\\ChromaBroadcast\\bin\\RzChromaConnectAPI64.dll",
+        false
+      ],
+      [
+        "C:\\Program Files (x86)\\Razer\\ChromaBroadcast\\bin\\RzChromaBroadcastAPI64.dll",
+        false
+      ],
+      [
+        "C:\\Program Files (x86)\\Razer\\ChromaBroadcast\\bin\\RzChromaBroadcastManager64.dll",
+        false
+      ],
+      [
+        "C:\\Program Files (x86)\\Razer\\ChromaBroadcast\\broadcast.dat",
+        true
+      ]
+    ],
+    "notes": [
+      "Razer's AppID whitelist is present at C:\\Program Files (x86)\\Razer\\ChromaBroadcast\\broadcast.dat. An AppID has to be issued by Razer for it; this build never invents or borrows one.",
+      "The Chroma 4.x keyboard ring opened (29688 bytes). This is reverse-engineered and reads what applications asked the service to render, not Synapse's own composite.",
+      "Colour fields are obfuscated per record and no keystream is loaded (ATK_CHROMA_KEYSTREAM), so the ring is readable but its colours are not usable. No colour from this route reaches a keyboard."
+    ],
+    "sdk_installed": true,
+    "service_running": true,
+    "synapse_running": true
+  },
+  "knownSections": [
+    [
+      "keyboard",
+      "74164FAD-E73C-4FA1-A9AA-70813315ED9C"
+    ],
+    [
+      "mouse",
+      "8AE08F8C-BE3E-4248-AB01-0B595960EC3E"
+    ],
+    [
+      "control",
+      "96264859-7FDE-4DA1-A433-BB5109D17DB2"
+    ],
+    [
+      "applicationRegistry",
+      "D4E1A960-872F-4BF8-B09A-9E54F646D7CE"
+    ],
+    [
+      "clientRegistry",
+      "D41D8537-2D95-4AD2-8A77-51DC00946366"
+    ],
+    [
+      "session",
+      "821AA2A2-8215-4A16-BE9D-7CD8CEBDC398"
+    ]
+  ],
+  "notes": [
+    "Razer's AppID whitelist is present at C:\\Program Files (x86)\\Razer\\ChromaBroadcast\\broadcast.dat. An AppID has to be issued by Razer for it; this build never invents or borrows one.",
+    "The Chroma 4.x keyboard ring opened (29688 bytes). This is reverse-engineered and reads what applications asked the service to render, not Synapse's own composite.",
+    "Colour fields are obfuscated per record and no keystream is loaded (ATK_CHROMA_KEYSTREAM), so the ring is readable but its colours are not usable. No colour from this route reaches a keyboard."
+  ]
+}
+exit=0
+
+--- Razer services ---
+
+ Status Name                                DisplayName
+ ------ ----                                -----------
+Running Razer Chroma SDK Diagnostic Service Razer Chroma SDK Diagnostic Service
+Running Razer Chroma SDK Server             Razer Chroma SDK Server
+Running Razer Chroma SDK Service            Razer Chroma SDK Service
+Stopped Razer Chroma Stream Server          Razer Chroma Stream Server
+Running Razer Elevation Service             Razer Elevation Service
+Running Razer Game Manager Service 3        Razer Game Manager Service 3
+Running RazerExperienceService              Razer Experience Service
+
+
+
+--- Razer processes ---
+razer_elevation_service x1
+RazerAppEngine x10
+RazerExperienceService x2
+razerwdl x1
+RzAppManager x1
+RzBTLEManager x1
+RzChromaConnectManager x1
+RzChromaConnectServer x1
+RZDEVICEMANAGER x1
+RzDeviceManagerEx x1
+RzDiagnosticService x1
+RzEngineMon x1
+RzIoTDeviceManager x1
+RzSDKServer x1
+RzSDKService x1
+RZSMARTLIGHTINGDEVICEMANAGER x1
+RzWDLDeviceManager x1
+
+--- Razer registry roots ---
+HKLM:\SOFTWARE\Razer = True
+  Services
+HKLM:\SOFTWARE\WOW6432Node\Razer = True
+  ChromaBroadcast
+  InterHaptics
+  PID00e5Drv
+  PID02a7Drv
+  PID0c02Drv
+  RazerAppEngine
+  RazerAppEngine_synapse_drivers
+  RazerExperienceService
+  RunningGames
+  RzComDriver
+  Services
+  Synapse3
+  Synapse4
+HKCU:\SOFTWARE\Razer = True
+  LwiPromotion
+  RazerAppEngine
+  RazerAppEngine_product
+  Synapse3
+
+--- Chroma SDK dirs ---
+C:\Program Files\Razer Chroma SDK = True
+C:\Program Files (x86)\Razer\ChromaBroadcast = True
+C:\Program Files\Razer = True
+C:\ProgramData\Razer = True
+
+--- Razer PnP devices (VID_1532) ---
+
+Status  Class        FriendlyName                          InstanceId
+------  -----        ------------                          ----------
+Unknown HIDClass     符合 HID 标准的用户控制设备           HID\VID_1532&PID_02A7&MI_01&COL02\9&323B1C8E&0&0001
+OK      HIDClass     符合 HID 标准的系统控制器             HID\VID_1532&PID_00E6&MI_00&COL03&COL02\A&1F29A0A7&0&0001
+Unknown HIDClass     符合 HID 标准的系统控制器             HID\VID_1532&PID_00E6&MI_00&COL03&COL02\A&31E3514C&1&0001
+Unknown HIDClass     USB Input Device                      RZVIRTUAL\VID_1532&PID_02A7&MI_00&COL02\9&323B1C8E&0&01
+Unknown HIDClass     USB Input Device                      RZVIRTUAL\VID_1532&PID_02A7&MI_00&COL02\9&323B1C8E&0&03
+Unknown HIDClass     HID-compliant device                  HID\VID_1532&PID_02A7&MI_01&COL07\9&323B1C8E&0&0006
+OK      HIDClass     HID-compliant device                  HID\VID_1532&PID_0C02&MI_01&COL04\9&37D86784&0&0003
+Unknown HIDClass     符合 HID 标准的系统控制器             HID\VID_1532&PID_02A7&MI_00&COL03&COL02\A&22A10D09&0&0001
+OK      HIDClass     符合 HID 标准的用户控制设备           HID\VID_1532&PID_00E6&MI_01&COL03\9&39C78181&0&0002
+OK      USB          USB Composite Device                  USB\VID_1532&PID_00E6\PM2635U198159260000000
+Unknown HIDClass     HID-compliant game controller         HID\VID_1532&PID_02A7&MI_00&COL02\A&6224A3D&0&0000
+Unknown HIDClass     USB 输入设备                          USB\VID_1532&PID_02A7&MI_00\8&1294C207&1&0000
+OK      HIDClass     HID-compliant consumer control device RZVIRTUAL\VID_1532&PID_00E6&MI_00&COL03\9&39C78181&0&01
+Unknown HIDClass     HID-compliant consumer control device RZVIRTUAL\VID_1532&PID_00E6&MI_00&COL03\9&39C78181&0&02
+Unknown HIDClass     USB 输入设备                          USB\VID_1532&PID_02A7&MI_05\8&1294C207&1&0005
+Unknown Keyboard     Razer Huntsman V3 Pro Tenkeyless      HID\VID_1532&PID_02A7&MI_00\9&3A9E4F7B&0&0000
+Unknown HIDClass     USB Input Device                      RZVIRTUAL\VID_1532&PID_02A7&MI_00&COL02\9&F415C74&0&01
+Unknown Razer Device Razer Control Device                  RZCONTROL\VID_1532&PID_02A7&MI_00\A&254EE5C0&0
+Unknown HIDClass     符合 HID 标准的供应商定义设备         HID\VID_1532&PID_02A7&MI_05\9&21871073&0&0000
+OK      Mouse        Razer Viper V4 Pro                    HID\VID_1532&PID_00E6&MI_00\9&2203F53C&0&0000
+Unknown HIDClass     USB 输入设备                          USB\VID_1532&PID_02A7&MI_05\8&24EE9E&4&0005
+OK      HIDClass     USB Input Device                      USB\VID_1532&PID_00E6&MI_00\8&2B08956D&0&0000
+OK      HIDClass     符合 HID 标准的供应商定义设备         HID\VID_1532&PID_00E6&MI_04\9&31BE37C5&0&0000
+Unknown HIDClass     符合 HID 标准的系统控制器             HID\VID_1532&PID_02A7&MI_00&COL03&COL02\A&38C875C6&0&0001
+Unknown USB          USB Composite Device                  USB\VID_1532&PID_02A7\7&191A8E94&0&3
+Unknown USB          USB Composite Device                  USB\VID_1532&PID_02A7\7&191A8E94&0&4
+OK      Mouse        Razer Goliathus Chroma                HID\VID_1532&PID_0C02&MI_00\9&2271E29&0&0000
+Unknown HIDClass     符合 HID 标准的系统控制器             HID\VID_1532&PID_02A7&MI_01&COL03\9&323B1C8E&0&0002
+Unknown HIDClass     Razer Huntsman V3 Pro Tenkeyless      USB\VID_1532&PID_02A7&MI_02\8&24EE9E&4&0002
+Unknown Mouse        HID-compliant mouse                   HID\VID_1532&PID_02A7&MI_02\9&2FA9638F&0&0000
+Unknown Keyboard     Razer Huntsman V3 Pro Tenkeyless      HID\VID_1532&PID_02A7&MI_00\9&32B811A2&0&0000
+OK      HIDClass     HID-compliant device                  HID\VID_1532&PID_0C02&MI_01&COL05\9&37D86784&0&0004
+OK      HIDClass     符合 HID 标准的系统控制器             HID\VID_1532&PID_00E6&MI_01&COL04\9&39C78181&0&0003
+OK      HIDClass     Razer Goliathus Chroma                USB\VID_1532&PID_0C02&MI_02\8&BAB7183&0&0002
+Unknown HIDClass     USB Input Device                      USB\VID_1532&PID_02A7&MI_01\8&1294C207&1&0001
+OK      HIDClass     USB 输入设备                          USB\VID_1532&PID_0C02&MI_01\8&BAB7183&0&0001
+OK      HIDClass     USB 输入设备                          USB\VID_1532&PID_0C02&MI_00\8&BAB7183&0&0000
+Unknown HIDClass     HID-compliant consumer control device RZVIRTUAL\VID_1532&PID_02A7&MI_00&COL03\9&323B1C8E&0&02
+Unknown HIDClass     HID-compliant consumer control device RZVIRTUAL\VID_1532&PID_02A7&MI_00&COL03\9&323B1C8E&0&04
+OK      Keyboard     HID Keyboard Device                   HID\VID_1532&PID_0C02&MI_02\9&24A84B46&0&0000
+OK      Razer Device Razer Control Device                  RZCONTROL\VID_1532&PID_0C02&MI_00\A&327F416C&1
+OK      HIDClass     Razer Viper V4 Pro                    USB\VID_1532&PID_00E6&MI_01\8&2B08956D&0&0001
+Unknown Mouse        HID-compliant mouse                   HID\VID_1532&PID_02A7&MI_02\9&E63DECC&0&0000
+Unknown HIDClass     HID-compliant game controller         HID\VID_1532&PID_02A7&MI_00&COL02\A&1C49B2FA&0&0000
+Unknown HIDClass     HID-compliant device                  HID\VID_1532&PID_02A7&MI_01&COL04\9&323B1C8E&0&0003
+Unknown HIDClass     HID-compliant device                  HID\VID_1532&PID_02A7&MI_03\9&26276B11&0&0000
+OK      Keyboard     HID Keyboard Device                   HID\VID_1532&PID_0C02&MI_01&COL01\9&37D86784&0&0000
+OK      HIDClass     HID-compliant device                  HID\VID_1532&PID_00E6&MI_01&COL05\9&39C78181&0&0004
+Unknown HIDClass     HID-compliant device                  HID\VID_1532&PID_02A7&MI_01&COL07\9&F415C74&0&0006
+Unknown HIDClass     Razer Huntsman V3 Pro Tenkeyless      USB\VID_1532&PID_02A7&MI_02\8&1294C207&1&0002
+Unknown HIDClass     HID-compliant device                  HID\VID_1532&PID_02A7&MI_01&COL06\9&F415C74&0&0005
+Unknown HIDClass     HID-compliant device                  HID\VID_1532&PID_02A7&MI_01&COL05\9&F415C74&0&0004
+Unknown HIDClass     USB 输入设备                          USB\VID_1532&PID_02A7&MI_03\8&24EE9E&4&0003
+Unknown HIDClass     HID-compliant device                  HID\VID_1532&PID_02A7&MI_03\9&1A364860&0&0000
+Unknown HIDClass     HID-compliant device                  HID\VID_1532&PID_02A7&MI_01&COL04\9&F415C74&0&0003
+Unknown HIDClass     HID-compliant device                  HID\VID_1532&PID_02A7&MI_04\9&2502D4F&0&0000
+Unknown HIDClass     符合 HID 标准的系统控制器             HID\VID_1532&PID_02A7&MI_01&COL03\9&F415C74&0&0002
+OK      HIDClass     USB 输入设备                          USB\VID_1532&PID_00E6&MI_02\8&2B08956D&0&0002
+Unknown HIDClass     符合 HID 标准的用户控制设备           HID\VID_1532&PID_02A7&MI_01&COL02\9&F415C74&0&0001
+Unknown Keyboard     HID Keyboard Device                   HID\VID_1532&PID_02A7&MI_01&COL01\9&F415C74&0&0000
+Unknown Razer Device Razer Control Device                  RZCONTROL\VID_1532&PID_02A7&MI_00\A&2B4F6002&0
+Unknown HIDClass     USB 输入设备                          USB\VID_1532&PID_02A7&MI_00\8&24EE9E&4&0000
+Unknown HIDClass     HID-compliant device                  HID\VID_1532&PID_02A7&MI_01&COL05\9&323B1C8E&0&0004
+Unknown HIDClass     HID-compliant device                  HID\VID_1532&PID_02A7&MI_04\9&24B477A3&0&0000
+OK      HIDClass     符合 HID 标准的用户控制设备           HID\VID_1532&PID_0C02&MI_01&COL02\9&37D86784&0&0001
+OK      Razer Device Razer Control Device                  RZCONTROL\VID_1532&PID_00E6&MI_00\A&1EF47AC5&0
+OK      Keyboard     HID Keyboard Device                   HID\VID_1532&PID_00E6&MI_01&COL01\9&39C78181&0&0000
+OK      HIDClass     HID-compliant device                  HID\VID_1532&PID_00E6&MI_01&COL06\9&39C78181&0&0005
+Unknown HIDClass     HID-compliant consumer control device RZVIRTUAL\VID_1532&PID_02A7&MI_00&COL03\9&F415C74&0&02
+OK      Keyboard     HID Keyboard Device                   HID\VID_1532&PID_00E6&MI_02\9&15F043BF&0&0000
+Unknown HIDClass     USB 输入设备                          USB\VID_1532&PID_02A7&MI_03\8&1294C207&1&0003
+Unknown HIDClass     符合 HID 标准的用户控制设备           HID\VID_1532&PID_02A7&MI_00&COL03&COL01\A&1A470EB9&0&0000
+OK      HIDClass     USB 输入设备                          USB\VID_1532&PID_00E6&MI_03\8&2B08956D&0&0003
+OK      USB          USB Composite Device                  USB\VID_1532&PID_0C02\7&191A8E94&0&2
+Unknown Keyboard     HID Keyboard Device                   HID\VID_1532&PID_02A7&MI_01&COL01\9&323B1C8E&0&0000
+OK      HIDClass     符合 HID 标准的用户控制设备           HID\VID_1532&PID_00E6&MI_00&COL03&COL01\A&1F29A0A7&0&0000
+Unknown HIDClass     符合 HID 标准的用户控制设备           HID\VID_1532&PID_00E6&MI_00&COL03&COL01\A&31E3514C&1&0000
+OK      HIDClass     符合 HID 标准的用户控制设备           HID\VID_1532&PID_00E6&MI_03\9&DE6FA03&0&0000
+Unknown HIDClass     HID-compliant device                  HID\VID_1532&PID_02A7&MI_01&COL06\9&323B1C8E&0&0005
+OK      HIDClass     符合 HID 标准的系统控制器             HID\VID_1532&PID_0C02&MI_01&COL03\9&37D86784&0&0002
+Unknown HIDClass     USB 输入设备                          USB\VID_1532&PID_02A7&MI_04\8&24EE9E&4&0004
+Unknown HIDClass     符合 HID 标准的用户控制设备           HID\VID_1532&PID_02A7&MI_00&COL03&COL01\A&22A10D09&0&0000
+OK      Mouse        HID-compliant mouse                   HID\VID_1532&PID_00E6&MI_01&COL02\9&39C78181&0&0001
+Unknown HIDClass     USB 输入设备                          USB\VID_1532&PID_02A7&MI_04\8&1294C207&1&0004
+Unknown HIDClass     符合 HID 标准的系统控制器             HID\VID_1532&PID_02A7&MI_00&COL03&COL02\A&1A470EB9&0&0001
+Unknown HIDClass     USB Input Device                      USB\VID_1532&PID_02A7&MI_01\8&24EE9E&4&0001
+Unknown HIDClass     HID-compliant game controller         HID\VID_1532&PID_02A7&MI_00&COL02\A&20836826&0&0000
+Unknown HIDClass     符合 HID 标准的用户控制设备           HID\VID_1532&PID_02A7&MI_00&COL03&COL01\A&38C875C6&0&0000
+OK      HIDClass     USB 输入设备                          USB\VID_1532&PID_00E6&MI_04\8&2B08956D&0&0004
+Unknown HIDClass     符合 HID 标准的供应商定义设备         HID\VID_1532&PID_02A7&MI_05\9&252B344C&0&0000
+
+
+
+--- synapse_drivers key ---
+Dependencies
+
+--- PID02a7Drv ---
+
+MajorVer     : 1638400
+MinorVer     : 65536
+InstallDir   : C:\Program Files (x86)\Razer\PID02a7Drv
+PSPath       : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Razer\PID02a7Drv
+PSParentPath : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Razer
+PSChildName  : PID02a7Drv
+PSDrive      : HKLM
+PSProvider   : Microsoft.PowerShell.Core\Registry
+
+
+
+--- Razer process paths ---
+
+Name                         Path
+----                         ----
+RazerAppEngine               C:\Program Files\Razer\RazerAppEngine\app-4.0.896\RazerAppEngine.exe
+RazerExperienceService       
+razerwdl                     C:\Users\黎翱白Leobai\AppData\Local\Razer\RazerAppEngine\User Data\Apps\Common\LampArray\r…
+razer_elevation_service      
+RzAppManager                 
+RzBTLEManager                
+RzChromaConnectManager       
+RzChromaConnectServer        
+RZDEVICEMANAGER              
+RzDeviceManagerEx            
+RzDiagnosticService          
+RzEngineMon                  C:\Program Files\Razer\RazerAppEngine\app-4.0.896\CommonDLL\RzEngineMon.exe
+RzIoTDeviceManager           
+RzSDKServer                  
+RzSDKService                 
+RZSMARTLIGHTINGDEVICEMANAGER 
+RzWDLDeviceManager           
+
+
+
+--- Razer process executable paths (CIM) ---
+
+Name                         ProcessId ExecutablePath
+----                         --------- --------------
+RzDiagnosticService.exe           8944 
+RzSDKService.exe                  8980 
+RazerExperienceService.exe        8996 
+RzSDKServer.exe                   9096 
+RazerExperienceService.exe        9232 
+RzAppManager                     10476 
+RzBTLEManager                    10556 
+RzChromaConnectManager           10636 
+RzChromaConnectServer            10748 
+RZDEVICEMANAGER                  10848 
+RzDeviceManagerEx                10940 
+RzIoTDeviceManager               11036 
+RZSMARTLIGHTINGDEVICEMANAGER     11212 
+RzWDLDeviceManager               21776 
+RazerAppEngine.exe               15928 C:\Program Files\Razer\RazerAppEngine\app-4.0.896\RazerAppEngine.exe
+RazerAppEngine.exe               28716 C:\Program Files\Razer\RazerAppEngine\app-4.0.896\RazerAppEngine.exe
+RazerAppEngine.exe               28748 C:\Program Files\Razer\RazerAppEngine\app-4.0.896\RazerAppEngine.exe
+RazerAppEngine.exe               29376 C:\Program Files\Razer\RazerAppEngine\app-4.0.896\RazerAppEngine.exe
+RzEngineMon.exe                  29432 C:\Program Files\Razer\RazerAppEngine\app-4.0.896\CommonDLL\RzEngineMon.exe
+razer_elevation_service.exe      29792 
+RazerAppEngine.exe               30136 C:\Program Files\Razer\RazerAppEngine\app-4.0.896\RazerAppEngine.exe
+RazerAppEngine.exe               30144 C:\Program Files\Razer\RazerAppEngine\app-4.0.896\RazerAppEngine.exe
+RazerAppEngine.exe               21116 C:\Program Files\Razer\RazerAppEngine\app-4.0.896\RazerAppEngine.exe
+RazerAppEngine.exe                4952 C:\Program Files\Razer\RazerAppEngine\app-4.0.896\RazerAppEngine.exe
+RazerAppEngine.exe                8696 C:\Program Files\Razer\RazerAppEngine\app-4.0.896\RazerAppEngine.exe
+RazerAppEngine.exe               15116 C:\Program Files\Razer\RazerAppEngine\app-4.0.896\RazerAppEngine.exe
+razerwdl.exe                     31676 C:\Users\黎翱白Leobai\AppData\Local\Razer\RazerAppEngine\User Data\Apps\Common\LampArray\razerwdl.exe
+
+
+
+--- LampArray app folder ---
+
+FullName                                                                                                              Length
+--------                                                                                                              ------
+C:\Users\黎翱白Leobai\AppData\Local\Razer\RazerAppEngine\User Data\Apps\Common\LampArray\razerwdl.exe                4237512
+C:\Users\黎翱白Leobai\AppData\Local\Razer\RazerAppEngine\User Data\Apps\Common\LampArray\rz_lamp_array_v1.0.46.0.dll 1853640
+
+
+
+--- find RzWDLDeviceManager / device managers on disk ---
+
+
+--- Synapse4 registry ---
+RazerAppEngine cpuz
+RazerAppEngine-InterHaptics
+RazerExperienceService
+Dependencies
+RazerSynapse
+RGSUpdater
+
+--- HKCU RazerAppEngine values ---
+
+lastMachineRebootTime : 2026-12-13T19:01:32
+PSPath                : Microsoft.PowerShell.Core\Registry::HKEY_CURRENT_USER\SOFTWARE\Razer\RazerAppEngine
+PSParentPath          : Microsoft.PowerShell.Core\Registry::HKEY_CURRENT_USER\SOFTWARE\Razer
+PSChildName           : RazerAppEngine
+PSDrive               : HKCU
+PSProvider            : Microsoft.PowerShell.Core\Registry
+
+
+
+--- Microsoft Lighting registry (WDL) ---
+KEY HKLM:\SOFTWARE\Microsoft\Lighting
+
+  SUB Backlight
+
+  SUB Inbox
+
+  SUB Providers
+
+absent: HKLM:\SOFTWARE\Microsoft\Lighting\Devices
+KEY HKLM:\SOFTWARE\Microsoft\Lighting\Providers
+
+  SUB Unattend
+
+KEY HKLM:\SOFTWARE\WOW6432Node\Microsoft\Lighting
+
+  SUB Inbox
+
+  SUB Providers
+
+KEY HKCU:\SOFTWARE\Microsoft\Lighting
+
+AmbientLightingEnabled    : 0
+EffectType                : 0
+Brightness                : 100
+Speed                     : 7
+UseSystemAccentColor      : 1
+EffectMode                : 0
+Color2                    : 4278190080
+EffectDefaultsApplied     : 1
+Color                     : 4287658340
+ControlledByForegroundApp : 0
+PSPath                    : Microsoft.PowerShell.Core\Registry::HKEY_CURRENT_USER\SOFTWARE\Microsoft\Lighting
+PSParentPath              : Microsoft.PowerShell.Core\Registry::HKEY_CURRENT_USER\SOFTWARE\Microsoft
+PSChildName               : Lighting
+PSDrive                   : HKCU
+PSProvider                : Microsoft.PowerShell.Core\Registry
+
+
+  SUB Devices
+
+  SUB Providers
+
+1            : RazerDynamicLighting_qemfkr3nbbywc
+2            : WindowsLighting
+PSPath       : Microsoft.PowerShell.Core\Registry::HKEY_CURRENT_USER\SOFTWARE\Microsoft\Lighting\Providers
+PSParentPath : Microsoft.PowerShell.Core\Registry::HKEY_CURRENT_USER\SOFTWARE\Microsoft\Lighting
+PSChildName  : Providers
+PSProvider   : Microsoft.PowerShell.Core\Registry
+
+
+KEY HKCU:\SOFTWARE\Microsoft\Lighting\Devices
+
+  SUB HID#VID_1532&PID_02A7&MI_04#8&3ab112d8&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}
+
+AmbientLightingEnabled    : 0
+EffectType                : 0
+Brightness                : 100
+Speed                     : 7
+UseSystemAccentColor      : 1
+EffectMode                : 0
+Color                     : 4287658340
+Color2                    : 4278190080
+ToastInvoked              : 1
+ControlledByForegroundApp : 0
+PSPath                    : Microsoft.PowerShell.Core\Registry::HKEY_CURRENT_USER\SOFTWARE\Microsoft\Lighting\Devices\HID#VID_1532&PID_02A7&MI_04#8&3ab112d8&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}
+PSParentPath              : Microsoft.PowerShell.Core\Registry::HKEY_CURRENT_USER\SOFTWARE\Microsoft\Lighting\Devices
+PSChildName               : HID#VID_1532&PID_02A7&MI_04#8&3ab112d8&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}
+PSProvider                : Microsoft.PowerShell.Core\Registry
+
+
+  SUB HID#VID_1532&PID_02A7&MI_04#9&1d811d1e&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}
+
+AmbientLightingEnabled    : 0
+EffectType                : 0
+Brightness                : 100
+Speed                     : 7
+UseSystemAccentColor      : 1
+EffectMode                : 0
+Color                     : 4287658340
+Color2                    : 4278190080
+ToastInvoked              : 1
+ControlledByForegroundApp : 0
+PSPath                    : Microsoft.PowerShell.Core\Registry::HKEY_CURRENT_USER\SOFTWARE\Microsoft\Lighting\Devices\HID#VID_1532&PID_02A7&MI_04#9&1d811d1e&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}
+PSParentPath              : Microsoft.PowerShell.Core\Registry::HKEY_CURRENT_USER\SOFTWARE\Microsoft\Lighting\Devices
+PSChildName               : HID#VID_1532&PID_02A7&MI_04#9&1d811d1e&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}
+PSProvider                : Microsoft.PowerShell.Core\Registry
+
+
+  SUB HID#VID_1532&PID_02A7&MI_04#9&2b60dda6&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}
+
+AmbientLightingEnabled    : 0
+EffectType                : 0
+Brightness                : 100
+Speed                     : 7
+UseSystemAccentColor      : 1
+EffectMode                : 0
+Color                     : 4287658340
+Color2                    : 4278190080
+ToastInvoked              : 1
+ControlledByForegroundApp : 0
+PSPath                    : Microsoft.PowerShell.Core\Registry::HKEY_CURRENT_USER\SOFTWARE\Microsoft\Lighting\Devices\HID#VID_1532&PID_02A7&MI_04#9&2b60dda6&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}
+PSParentPath              : Microsoft.PowerShell.Core\Registry::HKEY_CURRENT_USER\SOFTWARE\Microsoft\Lighting\Devices
+PSChildName               : HID#VID_1532&PID_02A7&MI_04#9&2b60dda6&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}
+PSProvider                : Microsoft.PowerShell.Core\Registry
+
+
+  SUB HID#VID_1532&PID_02A7&MI_04#9&3b498a7f&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}
+
+AmbientLightingEnabled    : 0
+EffectType                : 0
+Brightness                : 100
+Speed                     : 7
+UseSystemAccentColor      : 1
+EffectMode                : 0
+Color                     : 4287658340
+Color2                    : 4278190080
+ToastInvoked              : 1
+ControlledByForegroundApp : 0
+PSPath                    : Microsoft.PowerShell.Core\Registry::HKEY_CURRENT_USER\SOFTWARE\Microsoft\Lighting\Devices\HID#VID_1532&PID_02A7&MI_04#9&3b498a7f&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}
+PSParentPath              : Microsoft.PowerShell.Core\Registry::HKEY_CURRENT_USER\SOFTWARE\Microsoft\Lighting\Devices
+PSChildName               : HID#VID_1532&PID_02A7&MI_04#9&3b498a7f&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}
+PSProvider                : Microsoft.PowerShell.Core\Registry
+
+
+KEY HKCU:\SOFTWARE\Microsoft\Lighting\Providers
+
+1            : RazerDynamicLighting_qemfkr3nbbywc
+2            : WindowsLighting
+PSPath       : Microsoft.PowerShell.Core\Registry::HKEY_CURRENT_USER\SOFTWARE\Microsoft\Lighting\Providers
+PSParentPath : Microsoft.PowerShell.Core\Registry::HKEY_CURRENT_USER\SOFTWARE\Microsoft\Lighting
+PSChildName  : Providers
+PSDrive      : HKCU
+PSProvider   : Microsoft.PowerShell.Core\Registry
+
+
+absent: HKCU:\SOFTWARE\WOW6432Node\Microsoft\Lighting
+
+--- razerwdl / rz_lamp_array logs ---
+
+Name              Length LastWriteTime
+----              ------ -------------
+razerwdl.log      568858 2026/12/13 19:03:56
+rz_lamp_array.log 170825 2026/11/29 19:29:13
+
+
+
+=== razerwdl.log (tail 60) ===
+[2026-12-11 16:42:43.893][26228][26232] [lamp_devices] [info] After StopWatcher Device watcher status=Stopping (3)
+[2026-12-11 16:46:35.298][28396][28400] [razerwdl] [info]  [DLL_PROCESS_ATTACH] Exe Version:1.0.46.0
+[2026-12-11 16:46:35.298][28396][28400] [razerwdl] [info] InstallUwpPackage
+[2026-12-11 16:46:35.499][21772][28460] [razerwdl] [info]  [DLL_PROCESS_ATTACH] Exe Version:1.0.46.0
+[2026-12-11 16:46:35.499][21772][28460] [razerwdl] [info] Running RazerWDL RPC service with parent process 21916 (0x559C), session ID 920932A6A756FDDA
+[2026-12-11 16:46:35.499][21772][28460] [razerwdl] [info] RunWdlServer
+[2026-12-11 16:46:35.509][21772][28480] [razerwdl.rpc] [info] Starting the RPC server
+[2026-12-11 16:46:35.855][21772][14064] [lamp_devices] [info] Before StartWatcher Device watcher status=Created (0)
+[2026-12-11 16:46:35.860][21772][14064] [lamp_devices] [info] After StartWatcher Device watcher status=Started (1)
+[2026-12-11 16:46:35.882][21772][3136] [lamp_devices] [info] Device added: "\\?\HID#VID_1532&PID_02A7&MI_04#9&2502d4f&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}" (Razer Huntsman V3 Pro TKL) vid=5426 pid=679 containerId={D3D9001E-EBD9-11F1-A56D-44AF282F9062}
+[2026-12-11 16:46:35.882][21772][3136] [razerwdl.api] [info] OnDeviceAdded: "\\?\HID#VID_1532&PID_02A7&MI_04#9&2502d4f&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}" (Razer Huntsman V3 Pro TKL) vid=5426 pid=679 containerId={D3D9001E-EBD9-11F1-A56D-44AF282F9062}
+[2026-12-11 16:46:36.632][21772][28528] [lamp_devices] [info] rzlamp::LampDevices::Impl::AllDevices
+[2026-12-11 16:46:36.632][21772][28528] [razerwdl.api] [info] wdlrpc::LampArrayApi::Device_GetAll
+[2026-12-11 16:46:36.632][21772][28528] [razerwdl.api] [info] JsonApi data:{"action":"device_get_all"}  r->"{"devices":[{"containerId":"{D3D9001E-EBD9-11F1-A56D-44AF282F9062}","enabled":true,"id":"\\\\?\\HID#VID_1532&PID_02A7&MI_04#9&2502d4f&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}","name":"Razer Huntsman V3 Pro TKL","product_id":679,"vendor_id":5426}],"succeeded":true}"
+[2026-12-11 16:46:36.657][21772][28528] [lamp_devices] [info] rzlamp::LampDevices::Impl::AllDevices
+[2026-12-11 16:46:36.657][21772][28528] [razerwdl.api] [info] wdlrpc::LampArrayApi::Device_GetAll
+[2026-12-11 16:46:36.657][21772][28528] [razerwdl.api] [info] JsonApi data:{"action":"device_get_all"}  r->"{"devices":[{"containerId":"{D3D9001E-EBD9-11F1-A56D-44AF282F9062}","enabled":true,"id":"\\\\?\\HID#VID_1532&PID_02A7&MI_04#9&2502d4f&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}","name":"Razer Huntsman V3 Pro TKL","product_id":679,"vendor_id":5426}],"succeeded":true}"
+[2026-12-11 16:46:37.130][21772][28528] [lamp_devices] [info] rzlamp::LampDevices::Impl::AllDevices
+[2026-12-11 16:46:37.130][21772][28528] [razerwdl.api] [info] wdlrpc::LampArrayApi::Device_GetAll
+[2026-12-11 16:46:37.130][21772][28528] [razerwdl.api] [info] JsonApi data:{"action":"device_get_all"}  r->"{"devices":[{"containerId":"{D3D9001E-EBD9-11F1-A56D-44AF282F9062}","enabled":true,"id":"\\\\?\\HID#VID_1532&PID_02A7&MI_04#9&2502d4f&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}","name":"Razer Huntsman V3 Pro TKL","product_id":679,"vendor_id":5426}],"succeeded":true}"
+[2026-12-11 16:46:37.951][21772][28528] [lamp_devices] [info] rzlamp::LampDevices::Impl::AllDevices
+[2026-12-11 16:46:37.951][21772][28528] [razerwdl.api] [info] wdlrpc::LampArrayApi::Device_GetAll
+[2026-12-11 16:46:37.951][21772][28528] [razerwdl.api] [info] JsonApi data:{"action":"device_get_all"}  r->"{"devices":[{"containerId":"{D3D9001E-EBD9-11F1-A56D-44AF282F9062}","enabled":true,"id":"\\\\?\\HID#VID_1532&PID_02A7&MI_04#9&2502d4f&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}","name":"Razer Huntsman V3 Pro TKL","product_id":679,"vendor_id":5426}],"succeeded":true}"
+[2026-12-11 16:46:43.948][21772][28528] [lamp_devices] [info] rzlamp::LampDevices::Impl::AllDevices
+[2026-12-11 16:46:43.948][21772][28528] [razerwdl.api] [info] wdlrpc::LampArrayApi::Device_GetAll
+[2026-12-11 16:46:43.948][21772][28528] [razerwdl.api] [info] JsonApi data:{"action":"device_get_all"}  r->"{"devices":[{"containerId":"{D3D9001E-EBD9-11F1-A56D-44AF282F9062}","enabled":true,"id":"\\\\?\\HID#VID_1532&PID_02A7&MI_04#9&2502d4f&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}","name":"Razer Huntsman V3 Pro TKL","product_id":679,"vendor_id":5426}],"succeeded":true}"
+[2026-12-13 19:01:11.327][21772][12412] [razerwdl] [info] Parent process 21916 (0x559C) has finished, breaking out of the WDL loop...
+[2026-12-13 19:01:11.407][21772][28460] [razerwdl] [info] WDL message loop finished. Cleaning up...
+[2026-12-13 19:01:11.408][21772][28460] [razerwdl] [info] Done cleaning up, exiting now
+[2026-12-13 19:01:11.416][21772][28460] [lamp_devices] [info] Before StopWatcher Device watcher status=EnumerationCompleted (2)
+[2026-12-13 19:01:11.417][21772][28460] [lamp_devices] [info] After StopWatcher Device watcher status=Stopping (3)
+[2026-12-13 19:01:11.417][21772][28460] [lamp_devices] [info] Before StopWatcher Device watcher status=Stopped (4)
+[2026-12-13 19:01:11.417][21772][28460] [lamp_devices] [info] After StopWatcher Device watcher status=Stopped (4)
+[2026-12-13 19:03:56.730][31628][31632] [razerwdl] [info]  [DLL_PROCESS_ATTACH] Exe Version:1.0.46.0
+[2026-12-13 19:03:56.730][31628][31632] [razerwdl] [info] InstallUwpPackage
+[2026-12-13 19:03:56.987][31676][31680] [razerwdl] [info]  [DLL_PROCESS_ATTACH] Exe Version:1.0.46.0
+[2026-12-13 19:03:56.987][31676][31680] [razerwdl] [info] Running RazerWDL RPC service with parent process 15928 (0x3E38), session ID 920932A6A756FDDA
+[2026-12-13 19:03:56.987][31676][31680] [razerwdl] [info] RunWdlServer
+[2026-12-13 19:03:56.999][31676][31728] [razerwdl.rpc] [info] Starting the RPC server
+[2026-12-13 19:03:57.314][31676][31736] [lamp_devices] [info] Before StartWatcher Device watcher status=Created (0)
+[2026-12-13 19:03:57.317][31676][31736] [lamp_devices] [info] After StartWatcher Device watcher status=Started (1)
+[2026-12-13 19:03:57.336][31676][25612] [lamp_devices] [info] Device added: "\\?\HID#VID_1532&PID_02A7&MI_04#9&2502d4f&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}" (Razer Huntsman V3 Pro TKL) vid=5426 pid=679 containerId={D3D9001E-EBD9-11F1-A56D-44AF282F9062}
+[2026-12-13 19:03:57.336][31676][25612] [razerwdl.api] [info] OnDeviceAdded: "\\?\HID#VID_1532&PID_02A7&MI_04#9&2502d4f&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}" (Razer Huntsman V3 Pro TKL) vid=5426 pid=679 containerId={D3D9001E-EBD9-11F1-A56D-44AF282F9062}
+[2026-12-13 19:03:57.874][31676][25612] [lamp_devices] [info] rzlamp::LampDevices::Impl::AllDevices
+[2026-12-13 19:03:57.874][31676][25612] [razerwdl.api] [info] wdlrpc::LampArrayApi::Device_GetAll
+[2026-12-13 19:03:57.874][31676][25612] [razerwdl.api] [info] JsonApi data:{"action":"device_get_all"}  r->"{"devices":[{"containerId":"{D3D9001E-EBD9-11F1-A56D-44AF282F9062}","enabled":true,"id":"\\\\?\\HID#VID_1532&PID_02A7&MI_04#9&2502d4f&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}","name":"Razer Huntsman V3 Pro TKL","product_id":679,"vendor_id":5426}],"succeeded":true}"
+[2026-12-13 19:03:57.877][31676][25612] [lamp_devices] [info] rzlamp::LampDevices::Impl::AllDevices
+[2026-12-13 19:03:57.877][31676][25612] [razerwdl.api] [info] wdlrpc::LampArrayApi::Device_GetAll
+[2026-12-13 19:03:57.877][31676][25612] [razerwdl.api] [info] JsonApi data:{"action":"device_get_all"}  r->"{"devices":[{"containerId":"{D3D9001E-EBD9-11F1-A56D-44AF282F9062}","enabled":true,"id":"\\\\?\\HID#VID_1532&PID_02A7&MI_04#9&2502d4f&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}","name":"Razer Huntsman V3 Pro TKL","product_id":679,"vendor_id":5426}],"succeeded":true}"
+[2026-12-13 19:04:23.154][31676][25612] [lamp_devices] [info] rzlamp::LampDevices::Impl::AllDevices
+[2026-12-13 19:04:23.154][31676][25612] [razerwdl.api] [info] wdlrpc::LampArrayApi::Device_GetAll
+[2026-12-13 19:04:23.154][31676][25612] [razerwdl.api] [info] JsonApi data:{"action":"device_get_all"}  r->"{"devices":[{"containerId":"{D3D9001E-EBD9-11F1-A56D-44AF282F9062}","enabled":true,"id":"\\\\?\\HID#VID_1532&PID_02A7&MI_04#9&2502d4f&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}","name":"Razer Huntsman V3 Pro TKL","product_id":679,"vendor_id":5426}],"succeeded":true}"
+[2026-12-13 19:04:23.319][31676][25612] [lamp_devices] [info] rzlamp::LampDevices::Impl::AllDevices
+[2026-12-13 19:04:23.319][31676][25612] [razerwdl.api] [info] wdlrpc::LampArrayApi::Device_GetAll
+[2026-12-13 19:04:23.319][31676][25612] [razerwdl.api] [info] JsonApi data:{"action":"device_get_all"}  r->"{"devices":[{"containerId":"{D3D9001E-EBD9-11F1-A56D-44AF282F9062}","enabled":true,"id":"\\\\?\\HID#VID_1532&PID_02A7&MI_04#9&2502d4f&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}","name":"Razer Huntsman V3 Pro TKL","product_id":679,"vendor_id":5426}],"succeeded":true}"
+[2026-12-13 19:04:23.952][31676][25612] [lamp_devices] [info] rzlamp::LampDevices::Impl::AllDevices
+[2026-12-13 19:04:23.952][31676][25612] [razerwdl.api] [info] wdlrpc::LampArrayApi::Device_GetAll
+[2026-12-13 19:04:23.952][31676][25612] [razerwdl.api] [info] JsonApi data:{"action":"device_get_all"}  r->"{"devices":[{"containerId":"{D3D9001E-EBD9-11F1-A56D-44AF282F9062}","enabled":true,"id":"\\\\?\\HID#VID_1532&PID_02A7&MI_04#9&2502d4f&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}","name":"Razer Huntsman V3 Pro TKL","product_id":679,"vendor_id":5426}],"succeeded":true}"
+[2026-12-15 10:07:38.790][31676][47740] [lamp_devices] [info] Device removed: "\\?\HID#VID_1532&PID_02A7&MI_04#9&2502d4f&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}"
+[2026-12-15 10:07:38.794][31676][47740] [razerwdl.api] [info] OnDeviceRemoved "\\?\HID#VID_1532&PID_02A7&MI_04#9&2502d4f&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}"
+
+=== rz_lamp_array.log (tail 60) ===
+[2026-11-25 01:01:49.994][21632][10580] [rpc.client] [info] rpc::LampRpcClient::InitRpc
+[2026-11-25 01:01:49.994][21632][10580] [rpc.client] [info] rpc::LampRpcClient::StartRpcServer
+[2026-11-25 01:01:49.994][21632][10580] [rpc.client] [info] {}->
+[2026-11-25 01:01:50.483][21632][10580] [rpc.client] [info] {}->
+[2026-11-25 01:01:50.979][21632][10580] [rpc.client] [info] rpc::LampRpcClient::InitRpc Establishing connection to WDL RPC with session
+[2026-11-25 01:01:50.984][21632][28196] [rpc.client] [info] rpc::LampRpcClient::SetCallback
+[2026-11-25 01:01:50.984][21632][10580] [rpc.client] [info] rpc::LampRpcClient::StartWatcher
+[2026-11-25 01:01:51.023][21632][24372] [rpc.client] [info] rpc::LampRpcClient::OnLampArrayCallback data:{"device":{"containerId":"{75D953DD-E587-11F1-A562-806E6F6E6963}","enabled":true,"id":"\\\\?\\HID#VID_1532&PID_02A7&MI_04#9&24b477a3&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}","name":"Razer Huntsman V3 Pro TKL","product_id":679,"vendor_id":5426},"event":"OnRzLampArrayCallback","type":"DeviceAdded"}
+[2026-11-25 01:01:51.333][21632][10580] [rpc.client] [info] rpc::LampRpcClient::JsonApi {"action":"device_get_all"}
+[2026-11-25 01:01:51.337][21632][10580] [rpc.client] [info] rpc::LampRpcClient::JsonApi {"action":"device_get_all"}
+[2026-11-25 01:01:51.699][21632][10580] [rpc.client] [info] rpc::LampRpcClient::JsonApi {"action":"device_get_all"}
+[2026-11-25 01:01:52.337][21632][8372] [rpc.client] [info] rpc::LampRpcClient::JsonApi {"action":"device_get_all"}
+[2026-11-25 01:02:00.749][21632][10580] [rpc.client] [info] rpc::LampRpcClient::JsonApi {"action":"device_get_all"}
+[2026-11-27 14:33:49.387][28408][28412] [rz_lamp_array] [info]  [DLL_PROCESS_ATTACH] Dll Version:1.0.46.0
+[2026-11-27 14:33:49.387][28408][28412] [rz_lamp_array] [info]  [DLL_PROCESS_ATTACH] LocalAppData:{}
+[2026-11-27 14:33:49.415][28408][28516] [rpc.client] [info] rpc::LampRpcClient::SetupRpc rpcExePath=C:\Users\黎翱白Leobai\AppData\Local\Razer\RazerAppEngine\User Data\Apps\Common\LampArray\razerwdl.exe, packagePath=C:\Users\黎翱白Leobai\AppData\Local\Razer\RazerAppEngine\User Data\Apps\Common\LampArray\razerwdl.msix
+[2026-11-27 14:33:49.446][28408][28516] [rpc.client] [info] rpc::LampRpcClient::Startup
+[2026-11-27 14:33:49.446][28408][28516] [rpc.client] [info] rpc::LampRpcClient::InitRpc
+[2026-11-27 14:33:49.446][28408][28516] [rpc.client] [info] rpc::LampRpcClient::StartRpcServer
+[2026-11-27 14:33:49.446][28408][28516] [rpc.client] [info] {}->
+[2026-11-27 14:33:49.838][28408][28516] [rpc.client] [info] {}->
+[2026-11-27 14:33:50.347][28408][28516] [rpc.client] [info] rpc::LampRpcClient::InitRpc Establishing connection to WDL RPC with session
+[2026-11-27 14:33:50.355][28408][28412] [rpc.client] [info] rpc::LampRpcClient::SetCallback
+[2026-11-27 14:33:50.356][28408][28516] [rpc.client] [info] rpc::LampRpcClient::StartWatcher
+[2026-11-27 14:33:50.435][28408][30212] [rpc.client] [info] rpc::LampRpcClient::OnLampArrayCallback data:{"device":{"containerId":"{75D953DD-E587-11F1-A562-806E6F6E6963}","enabled":true,"id":"\\\\?\\HID#VID_1532&PID_02A7&MI_04#9&24b477a3&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}","name":"Razer Huntsman V3 Pro TKL","product_id":679,"vendor_id":5426},"event":"OnRzLampArrayCallback","type":"DeviceAdded"}
+[2026-11-27 14:33:51.031][28408][28512] [rpc.client] [info] rpc::LampRpcClient::JsonApi {"action":"device_get_all"}
+[2026-11-27 14:33:51.215][28408][28512] [rpc.client] [info] rpc::LampRpcClient::JsonApi {"action":"device_get_all"}
+[2026-11-27 14:33:51.274][28408][28512] [rpc.client] [info] rpc::LampRpcClient::JsonApi {"action":"device_get_all"}
+[2026-11-27 14:33:52.787][28408][28516] [rpc.client] [info] rpc::LampRpcClient::JsonApi {"action":"device_get_all"}
+[2026-11-27 14:33:57.957][28408][28516] [rpc.client] [info] rpc::LampRpcClient::JsonApi {"action":"device_get_all"}
+[2026-11-29 16:39:19.969][27108][27112] [rz_lamp_array] [info]  [DLL_PROCESS_ATTACH] Dll Version:1.0.46.0
+[2026-11-29 16:39:19.969][27108][27112] [rz_lamp_array] [info]  [DLL_PROCESS_ATTACH] LocalAppData:{}
+[2026-11-29 16:39:19.984][27108][27216] [rpc.client] [info] rpc::LampRpcClient::SetupRpc rpcExePath=C:\Users\黎翱白Leobai\AppData\Local\Razer\RazerAppEngine\User Data\Apps\Common\LampArray\razerwdl.exe, packagePath=C:\Users\黎翱白Leobai\AppData\Local\Razer\RazerAppEngine\User Data\Apps\Common\LampArray\razerwdl.msix
+[2026-11-29 16:39:20.006][27108][27216] [rpc.client] [info] rpc::LampRpcClient::Startup
+[2026-11-29 16:39:20.006][27108][27216] [rpc.client] [info] rpc::LampRpcClient::InitRpc
+[2026-11-29 16:39:20.006][27108][27216] [rpc.client] [info] rpc::LampRpcClient::StartRpcServer
+[2026-11-29 16:39:20.006][27108][27216] [rpc.client] [info] {}->
+[2026-11-29 16:39:20.371][27108][27216] [rpc.client] [info] {}->
+[2026-11-29 16:39:20.875][27108][27216] [rpc.client] [info] rpc::LampRpcClient::InitRpc Establishing connection to WDL RPC with session
+[2026-11-29 16:39:20.882][27108][27112] [rpc.client] [info] rpc::LampRpcClient::SetCallback
+[2026-11-29 16:39:20.882][27108][27216] [rpc.client] [info] rpc::LampRpcClient::StartWatcher
+[2026-11-29 16:39:20.943][27108][27864] [rpc.client] [info] rpc::LampRpcClient::OnLampArrayCallback data:{"device":{"containerId":"{75D953DD-E587-11F1-A562-806E6F6E6963}","enabled":true,"id":"\\\\?\\HID#VID_1532&PID_02A7&MI_04#9&24b477a3&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}","name":"Razer Huntsman V3 Pro TKL","product_id":679,"vendor_id":5426},"event":"OnRzLampArrayCallback","type":"DeviceAdded"}
+[2026-11-29 16:39:21.268][27108][27216] [rpc.client] [info] rpc::LampRpcClient::JsonApi {"action":"device_get_all"}
+[2026-11-29 16:39:21.271][27108][27216] [rpc.client] [info] rpc::LampRpcClient::JsonApi {"action":"device_get_all"}
+[2026-11-29 16:39:21.669][27108][27216] [rpc.client] [info] rpc::LampRpcClient::JsonApi {"action":"device_get_all"}
+[2026-11-29 16:39:22.257][27108][27212] [rpc.client] [info] rpc::LampRpcClient::JsonApi {"action":"device_get_all"}
+[2026-11-29 16:39:22.600][27108][27212] [rpc.client] [info] rpc::LampRpcClient::JsonApi {"action":"device_get_all"}
+[2026-11-29 16:39:26.752][27108][27216] [rpc.client] [info] rpc::LampRpcClient::JsonApi {"action":"device_get_all"}
+[2026-11-29 17:11:16.092][27108][27216] [rpc.client] [info] rpc::LampRpcClient::SetupRpc rpcExePath=C:\Users\黎翱白Leobai\AppData\Local\Razer\RazerAppEngine\User Data\Apps\Common\LampArray\razerwdl.exe, packagePath=C:\Users\黎翱白Leobai\AppData\Local\Razer\RazerAppEngine\User Data\Apps\Common\LampArray\razerwdl.msix
+[2026-11-29 17:11:16.093][27108][27216] [rpc.client] [info] rpc::LampRpcClient::SetupRpc RPC already connected
+[2026-11-29 17:11:16.112][27108][27216] [rpc.client] [info] rpc::LampRpcClient::Startup
+[2026-11-29 17:11:16.116][27108][27216] [rpc.client] [info] rpc::LampRpcClient::StartWatcher
+[2026-11-29 17:11:16.702][27108][27216] [rpc.client] [info] rpc::LampRpcClient::JsonApi {"action":"device_get_all"}
+[2026-11-29 17:11:16.741][27108][27216] [rpc.client] [info] rpc::LampRpcClient::JsonApi {"action":"device_get_all"}
+[2026-11-29 17:11:17.422][27108][27212] [rpc.client] [info] rpc::LampRpcClient::JsonApi {"action":"device_get_all"}
+[2026-11-29 17:11:18.172][27108][27216] [rpc.client] [info] rpc::LampRpcClient::JsonApi {"action":"device_get_all"}
+[2026-11-29 17:11:18.302][27108][27216] [rpc.client] [info] rpc::LampRpcClient::JsonApi {"action":"device_get_all"}
+[2026-11-29 17:11:19.535][27108][27212] [rpc.client] [info] rpc::LampRpcClient::JsonApi {"action":"device_get_all"}
+[2026-11-29 19:29:09.238][27108][27864] [rpc.client] [info] rpc::LampRpcClient::OnLampArrayCallback data:{"device_id":"\\\\?\\HID#VID_1532&PID_02A7&MI_04#9&24b477a3&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}","event":"OnRzLampArrayCallback","type":"DeviceRemoved"}
+[2026-11-29 19:29:13.670][27108][27864] [rpc.client] [info] rpc::LampRpcClient::OnLampArrayCallback data:{"device":{"containerId"
+
+--- RzWDLDeviceManager service registration ---
+Apple Mobile Device Service -> "C:\Program Files\Common Files\Apple\Mobile Device Support\AppleMobileDeviceService.exe"
+DeviceAssociationBrokerSvc -> C:\WINDOWS\system32\svchost.exe -k DevicesFlow -p
+DeviceAssociationBrokerSvc_bb632 -> C:\WINDOWS\system32\svchost.exe -k DevicesFlow -p
+DeviceAssociationService -> C:\WINDOWS\system32\svchost.exe -k LocalSystemNetworkRestricted -p
+DeviceInstall -> C:\WINDOWS\system32\svchost.exe -k DcomLaunch -p
+DevicePickerUserSvc -> C:\WINDOWS\system32\svchost.exe -k DevicesFlow
+DevicePickerUserSvc_bb632 -> C:\WINDOWS\system32\svchost.exe -k DevicesFlow
+DevicesFlowUserSvc -> C:\WINDOWS\system32\svchost.exe -k DevicesFlow
+DevicesFlowUserSvc_bb632 -> C:\WINDOWS\system32\svchost.exe -k DevicesFlow
+PrintDeviceConfigurationService -> C:\WINDOWS\System32\svchost.exe -k LocalSystemNetworkRestricted -p
+Razer Chroma SDK Diagnostic Service -> "C:\Program Files (x86)\Razer Chroma SDK\bin\RzDiagnosticService.exe"
+Razer Chroma SDK Server -> "C:\Program Files (x86)\Razer Chroma SDK\bin\RzSDKServer.exe"
+Razer Chroma SDK Service -> "C:\Program Files (x86)\Razer Chroma SDK\bin\RzSDKService.exe"
+Razer Chroma Stream Server -> "C:\Program Files (x86)\Razer Chroma SDK\bin\RzChromaStreamServer.exe"
+ScDeviceEnum -> C:\WINDOWS\system32\svchost.exe -k LocalSystemNetworkRestricted
+Usb4DeviceRouter -> \SystemRoot\System32\DriverStore\FileRepository\usb4devicerouter.inf_amd64_d79fd638a35fd9e2\Usb4DeviceRouter.sys
+
+--- ProgramData Razer tree (top) ---
+GameManager3
+Installer
+Installer2
+IoT
+Razer Central
+Razer Chroma
+Razer Synapse
+RazerAppEngine
+Services
+Synapse
+Synapse3
+
+--- Chroma SDK bin contents ---
+
+Name                                      Length
+----                                      ------
+000075.dat                                    10
+000078.dat                                     7
+00007A.dat                                     8
+00007B.dat                                    16
+00007C.dat                                    16
+00007D.dat                                    16
+00007E.dat                                    22
+000084.dat                                    12
+000085.dat                                    12
+000086.dat                                    54
+000088.dat                                    54
+00008A.dat                                     7
+00008C.dat                                     7
+00008D.dat                                    22
+00008E.dat                                    16
+00008F.dat                                    22
+000090.dat                                    22
+000091.dat                                    16
+000092.dat                                    22
+000093.dat                                    22
+000096.dat                                    19
+000099.dat                                    37
+0000A1.dat                                     7
+0000A3.dat                                    12
+0000A4.dat                                    26
+0000A7.dat                                    19
+0000A8.dat                                    19
+0000A9.dat                                    19
+0000AA.dat                                    43
+0000AB.dat                                    43
+0000AC.dat                                    43
+0000AF.dat                                    42
+0000B0.dat                                    42
+0000B1.dat                                    42
+0000B9.dat                                    12
+0000BA.dat                                    12
+0000C7.dat                                    63
+0000C8.dat                                    63
+0000C9.dat                                    63
+0000CB.dat                                    42
+0000CC.dat                                    48
+0000CD.dat                                    48
+0000CE.dat                                    48
+0000D0.dat                                    51
+0000D1.dat                                    51
+0000D2.dat                                    51
+0000D3.dat                                    12
+0000D4.dat                                    12
+0000D5.dat                                    12
+0000D6.dat                                    45
+0000D7.dat                                    45
+0000D8.dat                                    45
+0000DA.dat                                    21
+0000DB.dat                                    21
+0000DC.dat                                    21
+0000E2.dat                                    34
+0000E3.dat                                    34
+0000E4.dat                                    34
+0000E7.dat                                    18
+0000E8.dat                                    18
+0000E9.dat                                    18
+0000EA.dat                                    12
+0000EB.dat                                    12
+0000EC.dat                                    12
+0000F1.dat                                    26
+000234.dat                                   197
+00023A.dat                                   197
+00023E.dat                                   220
+000241.dat                                   268
+000243.dat                                   221
+000244.dat                                    47
+000245.dat                                   197
+00024A.dat                                    38
+00024B.dat                                   197
+00024C.dat                                   197
+00024D.dat                                   197
+00024E.dat                                   268
+000251.dat                                   268
+000252.dat                                    38
+000253.dat                                   197
+000254.dat                                   197
+000255.dat                                    38
+000256.dat                                   197
+000257.dat                                   163
+000258.dat                                   173
+000259.dat                                    38
+00025A.dat                                   276
+00025C.dat                                   276
+00025D.dat                                   268
+00025E.dat                                   268
+000268.dat                                    38
+000269.dat                                   163
+00026A.dat                                   201
+00026B.dat                                   209
+00026C.dat                                   268
+00026D.dat                                   197
+00026E.dat                                   197
+00026F.dat                                    38
+000271.dat                                   173
+000276.dat                                   197
+000279.dat                                   197
+00027A.dat                                    38
+000282.dat                                   163
+000283.dat                                   213
+000287.dat                                   681
+00028A.dat                                   197
+00028B.dat                                   197
+00028C.dat                                     2
+00028D.dat                                   873
+00028F.dat                                    24
+000290.dat                                   268
+000292.dat                                   268
+000293.dat                                   273
+000294.dat                                     6
+000295.dat                                   268
+000296.dat                                   220
+000298.dat                                   220
+00029D.dat                                     2
+00029E.dat                                   201
+00029F.dat                                   201
+0002A0.dat                                   201
+0002A1.dat                                    29
+0002A2.dat                                    11
+0002A3.dat                                    25
+0002A5.dat                                   513
+0002A6.dat                                   273
+0002A7.dat                                   249
+0002A8.dat                                   159
+0002B0.dat                                   159
+0002B1.dat                                   225
+0002B3.dat                                   441
+0002B4.dat                                   441
+0002B6.dat                                     2
+0002B7.dat                                   201
+0002B8.dat                                   201
+0002B9.dat                                   173
+0002BA.dat                                   173
+0002C2.dat                                    47
+0002C4.dat                                    47
+0002C5.dat                                     2
+0002C6.dat                                   247
+0002C7.dat                                   541
+0002C9.dat                                   625
+0002CC.dat                                   625
+0002CD.dat                                    11
+0002CF.dat                                   273
+0002D0.dat                                   249
+0002D1.dat                                   159
+0002D2.dat                                   220
+0002D4.dat                                   220
+0002D5.dat                                   225
+0002D7.dat                                   225
+0002DA.dat                                    11
+0002EB.dat                                    63
+000309.dat                                    10
+000312.dat                                   154
+000316.dat                                   110
+000317.dat                                   130
+00052C.dat                                     5
+000530.dat                                    10
+000532.dat                                    29
+000533.dat                                     5
+000534.dat                                    14
+000548.dat                                    41
+000549.dat                                     5
+00054A.dat                                    25
+000554_s.dat                                  80
+000554.dat                                    39
+00055A.dat                                    23
+00055C.dat                                    23
+000560_s.dat                                  18
+000560.dat                                     5
+000562_s.dat                                  18
+000562.dat                                    10
+000567.dat                                    20
+000568.dat                                    20
+00056B.dat                                    20
+00056C.dat                                    20
+00056D.dat                                     8
+00056F_s.dat                                  40
+00056F.dat                                    31
+000574.dat                                    17
+00057E_s.dat                                  18
+00057E.dat                                    10
+00057F_s.dat                                  18
+00057F.dat                                    10
+000580_s.dat                                  18
+000580.dat                                    10
+000587_s.dat                                  40
+000587.dat                                    21
+000588_s.dat                                  40
+000588.dat                                    21
+00058A_s.dat                                  18
+00058A.dat                                     5
+00058E.dat                                    15
+0005A3.dat                                    29
+0005A6_s.dat                                  40
+0005A6.dat                                    31
+0005B6_s.dat                                  22
+0005B6.dat                                    12
+000A21.dat                                     6
+000A22.dat                                    19
+000A23.dat                                   229
+000A24.dat                                   229
+000C02.dat                                     6
+000C04.dat                                    23
+000C05.dat                                    33
+000C06.dat                                     6
+000C08.dat                                    31
+000F12.dat                                    20
+000F19.dat                                    14
+000F1D.dat                                    11
+000F20.dat                                    11
+000F21.dat                                    20
+000F26.dat                                    13
+000F27.dat                                   106
+000F28.dat                                    15
+000F2B.dat                                    18
+000F35.dat                                   799
+000F36.dat                                    63
+000F43.dat                                    26
+000F52.dat                                    26
+000F59.dat                                    32
+000F5C.dat                                    11
+000F64_s.dat                                 340
+000F64.dat                                   165
+000F66_s.dat                                 372
+000F66.dat                                   181
+000F6A.dat                                    15
+000F6C.dat                                    19
+001013.dat                                    42
+001407.dat                                    15
+00B00A.dat                                    45
+00B00B.dat                                    45
+00B00C.dat                                    45
+0B8959B5-5594-4761-9432-78ED542BAF42.dll   92296
+0C819C4E-C818-4747-B6F0-B85B158B615C.dll  239304
+0E89EB0D-C63C-428B-B765-86D69AB356EF.dll   95368
+0F985EE0-D71D-4529-B21C-3E5B5692B64D.dll  122504
+15320C02-00FF-1646-0000-92271E290000.mod  249544
+160ABD6E-38B2-4FFC-B58B-BF76FFC84A84.dll  267976
+1700FB36-15DD-4985-B11E-32244D5B0A20.dll   90760
+1B375B0D-1538-4B73-B592-2A73D7D4D8CB.dll  101512
+2980B2EA-827E-49A6-A545-4C1DA85A6CCB.dll  107656
+2C3E685D-4A25-4268-B4D8-FB627E5EA8E4.dll  118408
+3195586B-0F0E-4EB9-8297-7C4629FF5C21.dll   93832
+3ADDDBCD-0FB2-40DC-ACF3-EF02C2889B9C.dll   93320
+3C1ABAC1-E1C4-4298-A3F0-35B2B42BDA04.dll  106632
+4089A0EF-E869-4265-852B-0107E6D11B65.dll  418440
+4966923E-10C1-4D00-8EA2-518789FF81D1.dll  148680
+4B13C8B1-F1FA-43B1-BD70-628A15F5BFD7.dll  190152
+4F7B0967-9B93-48D4-BC7B-B1C4180C383E.dll  100488
+4FE6D485-08A6-4C32-8484-2BD6A1451025.dll  243912
+5018AB45-3008-45D4-85AA-A5B3CF32E048.dll  127176
+599D24BA-A24B-4AAB-98F1-41264CCCDF27.dll  126088
+5FEBC6FD-A56C-4E37-BDE1-35DD0ABAC1C8.dll  109192
+5FFCCBCC-C049-4E8A-85B0-DE5FC5D20008.dll   64648
+69BCF836-310A-4BFF-9663-8134CC04A7B5.dll  249544
+6CC98B1D-5CEE-4DDB-A256-E973B40FB5B8.dll  122504
+704A4B8F-0CD6-4D79-BFE7-8B1190E4A85C.dll  266440
+716E631F-CDA1-4B3F-8AC9-6B7FEA59121D.dll  245960
+72A2AAD5-2222-46E4-8CDF-DA8AC1FB350A.dll  104584
+800078.dat                                     7
+80007A.dat                                    16
+80007B.dat                                    16
+80007C.dat                                    16
+80007D.dat                                    16
+80007E.dat                                    11
+800084.dat                                    19
+80008A.dat                                    16
+80008C.dat                                    16
+80008E.dat                                    16
+8000AA.dat                                    43
+8000AB.dat                                    43
+8000AC.dat                                    43
+800241.dat                                   268
+800243.dat                                   221
+800244.dat                                    47
+800245.dat                                   197
+80024E.dat                                   268
+800255.dat                                    38
+800257.dat                                   163
+800258.dat                                   173
+80025A.dat                                   276
+80025C.dat                                   276
+80025D.dat                                   670
+800269.dat                                   163
+80026A.dat                                   201
+80026B.dat                                   209
+80026C.dat                                   268
+800271.dat                                   173
+80028C.dat                                     2
+80028D.dat                                   873
+80028F.dat                                    29
+800290.dat                                   268
+800292.dat                                   268
+800295.dat                                   268
+800296.dat                                   220
+800298.dat                                   220
+800554.dat                                    34
+800560.dat                                     5
+800A24.dat                                   229
+800C02.dat                                     6
+800F19.dat                                    14
+800F20.dat                                    11
+800F35.dat                                   653
+81007A.dat                                    16
+81007B.dat                                    16
+81007E.dat                                    11
+810084.dat                                    12
+81008A.dat                                    16
+810091.dat                                    16
+810241.dat                                   277
+81024A.dat                                    38
+81024D.dat                                   197
+81024E.dat                                   268
+810251.dat                                   268
+810253.dat                                   205
+810255.dat                                    38
+810257.dat                                   163
+810258.dat                                   173
+810259.dat                                    38
+810269.dat                                   163
+81026B.dat                                   209
+810271.dat                                   173
+810276.dat                                   197
+81028C.dat                                     2
+810290.dat                                   268
+810292.dat                                   268
+810296.dat                                   220
+810298.dat                                   220
+810537.dat                                     2
+810C02.dat                                     6
+810F20.dat                                    11
+820078.dat                                    16
+82007A.dat                                    16
+82007B.dat                                    16
+82007E.dat                                    11
+820084.dat                                    12
+820241.dat                                   268
+82024E.dat                                   277
+820257.dat                                   163
+820258.dat                                   173
+820269.dat                                   163
+82026B.dat                                   213
+820271.dat                                   173
+82028A.dat                                   201
+820290.dat                                   268
+820292.dat                                   268
+820296.dat                                   220
+820298.dat                                   220
+820A24.dat                                   229
+820C02.dat                                    15
+830078.dat                                    16
+83007A.dat                                    16
+83007B.dat                                    16
+83007E.dat                                    11
+83008A.dat                                    16
+83024E.dat                                   268
+830257.dat                                   163
+83026B.dat                                   213
+83029F.dat                                   205
+84007A.dat                                    16
+84007B.dat                                    16
+84007E.dat                                    11
+84008A.dat                                    16
+84024E.dat                                   268
+84026B.dat                                   213
+840C02.dat                                    15
+85024E.dat                                   268
+8B8BC4A3-E531-495C-A831-4AD2AEF3CC32.dll   92296
+93A4D42E-01BE-4E17-A9FD-68C027ABF682.dll  164552
+9859A36E-F09D-42BF-99DD-3A0278ABD0D6.dll   97416
+98BF1022-9230-4ACA-B11A-D3BC8A319606.dll   91272
+9FA77D1C-28C0-4322-B658-B37E2DE25071.dll   89224
+A03145E0-1A58-4F3B-9B08-AABF286BD5EE.dll   92808
+A3160366-F498-437C-8D0D-0CFCC4E091FB.dll  245960
+A83F96C8-1F78-465E-892B-ABE403760394.dll  103048
+AABB341B-2E5F-42B4-AA69-93AF778651CA.dll  195272
+AB3D60C2-F9FC-4C05-AA0D-9EDE0303F9B7.dll   96392
+B36598AE-1703-4DAD-807F-C1637F1546A8.dll  243400
+BD6FFEFA-572B-480D-88D8-6E12A203736C.dll  137352
+BF5C4CC2-C6E4-49D1-9E4B-5517F6780540.dll  188616
+CBD61838-187C-4A48-95CC-F34F6C741ED9.dll  105096
+CEB0A1E3-165D-4560-92CB-6A313976C26D.dll  234184
+cpprest140_2_9.dll                       4703120
+D3ED2CE4-AF6D-48C3-A912-13D29FC1C575.dll   95368
+D652FD4F-C88B-4185-974D-5FDD1E789925.dll   93320
+D7DB125D-DFAA-4CCF-BB17-80A467153001.dll  216712
+D9BCAB19-28D0-43DF-B8C8-E6F2D46BBBA0.dll  118472
+DDA99449-F4B3-4C82-93A2-1BB97D34737E.dll  174280
+DECA94FC-5917-4D16-85C1-AB498BCC8467.dll   92296
+E78202AB-415E-4680-AD16-D4484286B61F.dll  169160
+E891300D-E78E-47EA-ADA2-7CF7A79EC541.dll   93320
+FBD0BAC9-7FC1-4195-B060-B77F279646FA.dll   94344
+FD0EE1BE-6055-4925-ACC2-2DFAF4102F8B.dll  241864
+FE69988D-971D-4A6F-99FD-910CA2102E8F.dll   93832
+RzAPIChromaSDK.dll                        228552
+RzAppManager                              186568
+RzAppManager.dll                          171208
+RzBTLEManager                             186568
+RzBTLEManager.dll                         215752
+RzChromaConnectManager                    186568
+RzChromaConnectManager.dll                117448
+RzChromaConnectServer                     186568
+RzChromaConnectServer.dll                 591048
+RzChromaLogCollector.dll                  104648
+RzChromaSDK.dll                           253128
+RzChromaStreamPlugin.dll                  677576
+RzChromaStreamServer.exe                 1269448
+RzChromaStreamSession.exe                 157896
+RzChromatic.dll                          2585288
+RZDEVICEMANAGER                           186568
+RzDeviceManager.dll                       343240
+RzDeviceManagerEx                         186568
+RzDeviceManagerEx.dll                     185032
+RzDiagnostic                              186504
+RzDiagnosticService.exe                  1017032
+RzIoTDeviceManager                        186568
+RzIoTDeviceManager.dll                    171208
+RzSDKClient.exe                           688840
+RzSDKClientS.exe                          450248
+RzSDKServer.exe                          1916616
+RzSDKService.exe                          249544
+RZSMARTLIGHTINGDEVICEMANAGER              186568
+RzSmartlightingDeviceManager.dll          196296
+RzSvcHost.exe                             186568
+RzWDLDeviceManager                        186568
+RzWDLDeviceManager.dll                     78536
+
+
+
+--- Devices.xml search ---
+C:\Program Files (x86)\Razer Chroma SDK\Devices.xml
+
+--- ChromaBroadcast dir ---
+
+FullName                                                                                     Length
+--------                                                                                     ------
+C:\Program Files (x86)\Razer\ChromaBroadcast\bin                                             
+C:\Program Files (x86)\Razer\ChromaBroadcast\logs                                            
+C:\Program Files (x86)\Razer\ChromaBroadcast\temp                                            
+C:\Program Files (x86)\Razer\ChromaBroadcast\broadcast.dat                                   19209
+C:\Program Files (x86)\Razer\ChromaBroadcast\install.log                                     94480
+C:\Program Files (x86)\Razer\ChromaBroadcast\Razer_Chroma_Connect_SDK_Uninstaller.exe        67440
+C:\Program Files (x86)\Razer\ChromaBroadcast\Razer.ico                                       234750
+C:\Program Files (x86)\Razer\ChromaBroadcast\bin\RzChromaBroadcastAPI.dll                    46792
+C:\Program Files (x86)\Razer\ChromaBroadcast\bin\RzChromaBroadcastManager.dll                226504
+C:\Program Files (x86)\Razer\ChromaBroadcast\bin\RzChromaConnectAPI.dll                      198344
+C:\Program Files (x86)\Razer\ChromaBroadcast\bin\RzChromaConnectClient.exe                   1452520
+C:\Program Files (x86)\Razer\ChromaBroadcast\logs\CB_atkbridge.exe.log                       7428
+C:\Program Files (x86)\Razer\ChromaBroadcast\logs\CB_chroma_backend-41baa153cae488b0.exe.log 19180
+C:\Program Files (x86)\Razer\ChromaBroadcast\logs\CB_chroma_backend-493f19690bfe4cf4.exe.log 12204
+C:\Program Files (x86)\Razer\ChromaBroadcast\logs\CB_chroma_backend-6458865b4c4b5ac5.exe.log 1744
+C:\Program Files (x86)\Razer\ChromaBroadcast\logs\CB_chroma_backend-a6d6cadb3936133e.exe.log 6972
+C:\Program Files (x86)\Razer\ChromaBroadcast\logs\CB_chroma_backend-a91e751f9686c1b5.exe.log 8716
+C:\Program Files (x86)\Razer\ChromaBroadcast\logs\CB_RzChromaConnectManager.log              452500
+C:\Program Files (x86)\Razer\ChromaBroadcast\logs\CB_RzSDKServer.exe.log                     939578
+C:\Program Files (x86)\Razer\ChromaBroadcast\logs\CB_YeeDaemonService.exe.log                12270
+C:\Program Files (x86)\Razer\ChromaBroadcast\logs\CB_YeeDaemonService.exe.log_1.bak          8284560
+C:\Program Files (x86)\Razer\ChromaBroadcast\logs\CB_ZEERAYChromaConnector.exe.log           297304
+C:\Program Files (x86)\Razer\ChromaBroadcast\temp\Razer_Chroma_Connect_SDK_Core_v3.1.6.exe   1075384
+C:\Program Files (x86)\Razer\ChromaBroadcast\temp\Razer_Chroma_Connect_SDK_Core_v4.0.1.exe   1080368
+C:\Program Files (x86)\Razer\ChromaBroadcast\temp\SetEnvVar.exe                              25744
+
+
+
+--- Razer Chroma SDK registry (WDL devices) ---
+absent: HKLM:\SOFTWARE\Razer Chroma SDK
+KEY HKLM:\SOFTWARE\WOW6432Node\Razer Chroma SDK
+  SUB Apps
+
+Enable       : 1
+PriorityList : wallpaper64.exe
+Active       : 0
+PSPath       : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Razer Chroma SDK\Apps
+PSParentPath : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Razer Chroma SDK
+PSChildName  : Apps
+PSProvider   : Microsoft.PowerShell.Core\Registry
+
+
+  SUB wallpaper64.exe
+
+Enable           : 1
+Path             : E:\SteamLibrary\steamapps\common\wallpaper_engine\wallpaper64.exe
+Title            : Wallpaper Engine
+Description      : Synchronizes the LEDs to the wallpaper
+Author           : Wallpaper Engine Team
+Contact          : https://www.wallpaperengine.io
+DevicesSupported : 191
+Category         : 1
+PSPath           : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Razer Chroma SDK\Apps\wallpaper64.exe
+PSParentPath     : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Razer Chroma SDK\Apps
+PSChildName      : wallpaper64.exe
+PSProvider       : Microsoft.PowerShell.Core\Registry
+
+
+  SUB CoreComponents
+
+MajorVersion   : 4
+MinorVersion   : 1
+RevisionNumber : 0
+ProductVersion : 4.1.0.10151444
+PSPath         : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Razer Chroma SDK\CoreComponents
+PSParentPath   : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Razer Chroma SDK
+PSChildName    : CoreComponents
+PSProvider     : Microsoft.PowerShell.Core\Registry
+
+
+  SUB DeviceComponents
+
+MajorVersion   : 4
+MinorVersion   : 1
+RevisionNumber : 0
+ProductVersion : 4.1.0.10151513
+PSPath         : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Razer Chroma SDK\DeviceComponents
+PSParentPath   : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Razer Chroma SDK
+PSChildName    : DeviceComponents
+PSProvider     : Microsoft.PowerShell.Core\Registry
+
+
+  SUB Devices
+
+(default)    : 
+PSPath       : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Razer Chroma SDK\Devices
+PSParentPath : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Razer Chroma SDK
+PSChildName  : Devices
+PSProvider   : Microsoft.PowerShell.Core\Registry
+
+
+  SUB HID
+
+  SUB VID_1532&PID_02A7&MI_03
+
+  SUB 9&1A364860&0&0000
+
+Edition      : {0, 0, 0, 0}
+ContainerId  : {75D953DD-E587-11F1-A562-806E6F6E6963}
+Layout       : {1}
+PSPath       : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Razer Chroma SDK\Devices\HID\VID_1532&PID_02A7&MI_03\9&1A364860&0&0000
+PSParentPath : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Razer Chroma SDK\Devices\HID\VID_1532&PID_02A7&MI_03
+PSChildName  : 9&1A364860&0&0000
+PSProvider   : Microsoft.PowerShell.Core\Registry
+
+
+  SUB 9&1ACE5530&0&0000
+
+Edition      : {128, 0, 0, 0}
+ContainerId  : {60D51E0A-D64A-11F1-A557-806E6F6E6963}
+Layout       : {1}
+PSPath       : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Razer Chroma SDK\Devices\HID\VID_1532&PID_02A7&MI_03\9&1ACE5530&0&0000
+PSParentPath : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Razer Chroma SDK\Devices\HID\VID_1532&PID_02A7&MI_03
+PSChildName  : 9&1ACE5530&0&0000
+PSProvider   : Microsoft.PowerShell.Core\Registry
+
+
+  SUB 9&23E30F9F&0&0000
+
+Edition      : {128, 0, 0, 0}
+ContainerId  : {C224CBDA-BD00-11F1-A548-44AF282F9062}
+Layout       : {1}
+PSPath       : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Razer Chroma SDK\Devices\HID\VID_1532&PID_02A7&MI_03\9&23E30F9F&0&0000
+PSParentPath : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Razer Chroma SDK\Devices\HID\VID_1532&PID_02A7&MI_03
+PSChildName  : 9&23E30F9F&0&0000
+PSProvider   : Microsoft.PowerShell.Core\Registry
+
+
+  SUB 9&23F19C12&0&0000
+
+Edition      : {128, 0, 0, 0}
+ContainerId  : {C224CD80-BD00-11F1-A548-44AF282F9062}
+Layout       : {1}
+PSPath       : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Razer Chroma SDK\Devices\HID\VID_1532&PID_02A7&MI_03\9&23F19C12&0&0000
+PSParentPath : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Razer Chroma SDK\Devices\HID\VID_1532&PID_02A7&MI_03
+PSChildName  : 9&23F19C12&0&0000
+PSProvider   : Microsoft.PowerShell.Core\Registry
+
+
+  SUB 9&26276B11&0&0000
+
+Edition      : {128, 0, 0, 0}
+ContainerId  : {D3D9001E-EBD9-11F1-A56D-44AF282F9062}
+Layout       : {1}
+PSPath       : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Razer Chroma SDK\Devices\HID\VID_1532&PID_02A7&MI_03\9&26276B11&0&0000
+PSParentPath : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Razer Chroma SDK\Devices\HID\VID_1532&PID_02A7&MI_03
+PSChildName  : 9&26276B11&0&0000
+PSProvider   : Microsoft.PowerShell.Core\Registry
+
+
+  SUB 9&2FD43250&0&0000
+
+Edition      : {128, 0, 0, 0}
+ContainerId  : {5A2419D8-B494-11F1-A543-806E6F6E6963}
+Layout       : {1}
+PSPath       : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Razer Chroma SDK\Devices\HID\VID_1532&PID_02A7&MI_03\9&2FD43250&0&0000
+PSParentPath : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Razer Chroma SDK\Devices\HID\VID_1532&PID_02A7&MI_03
+PSChildName  : 9&2FD43250&0&0000
+PSProvider   : Microsoft.PowerShell.Core\Registry
+
+
+  SUB 9&3B1EBBBE&0&0000
+
+Edition      : {128, 0, 0, 0}
+ContainerId  : {50B7A6AF-0D98-11F1-A486-806E6F6E6963}
+Layout       : {1}
+PSPath       : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Razer Chroma SDK\Devices\HID\VID_1532&PID_02A7&MI_03\9&3B1EBBBE&0&0000
+PSParentPath : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Razer Chroma SDK\Devices\HID\VID_1532&PID_02A7&MI_03
+PSChildName  : 9&3B1EBBBE&0&0000
+PSProvider   : Microsoft.PowerShell.Core\Registry
+
+
+  SUB 9&65620A4&0&0000
+
+Edition      : {128, 0, 0, 0}
+ContainerId  : {238CD8C8-DA7E-11F0-A459-806E6F6E6963}
+Layout       : {1}
+PSPath       : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Razer Chroma SDK\Devices\HID\VID_1532&PID_02A7&MI_03\9&65620A4&0&0000
+PSParentPath : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Razer Chroma SDK\Devices\HID\VID_1532&PID_02A7&MI_03
+PSChildName  : 9&65620A4&0&0000
+PSProvider   : Microsoft.PowerShell.Core\Registry
+
+
+  SUB 9&EEBBEF2&0&0000
+
+Edition      : {128, 0, 0, 0}
+ContainerId  : {0C214A4B-6716-11F1-A4D0-806E6F6E6963}
+Layout       : {1}
+PSPath       : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Razer Chroma SDK\Devices\HID\VID_1532&PID_02A7&MI_03\9&EEBBEF2&0&0000
+PSParentPath : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Razer Chroma SDK\Devices\HID\VID_1532&PID_02A7&MI_03
+PSChildName  : 9&EEBBEF2&0&0000
+PSProvider   : Microsoft.PowerShell.Core\Registry
+
+
+  SUB VID_1532&PID_0C02&MI_00
+
+  SUB 9&2271E29&0&0000
+
+Edition      : {128, 0, 0, 0}
+ContainerId  : {75D953DC-E587-11F1-A562-806E6F6E6963}
+PSPath       : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Razer Chroma SDK\Devices\HID\VID_1532&PID_0C02&MI_00\9&2271E29&0&0000
+PSParentPath : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Razer Chroma SDK\Devices\HID\VID_1532&PID_0C02&MI_00
+PSChildName  : 9&2271E29&0&0000
+PSProvider   : Microsoft.PowerShell.Core\Registry
+
+
+  SUB 9&2440D14D&0&0000
+
+Edition      : {128, 0, 0, 0}
+ContainerId  : {238CD8C6-DA7E-11F0-A459-806E6F6E6963}
+PSPath       : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Razer Chroma SDK\Devices\HID\VID_1532&PID_0C02&MI_00\9&2440D14D&0&0000
+PSParentPath : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Razer Chroma SDK\Devices\HID\VID_1532&PID_0C02&MI_00
+PSChildName  : 9&2440D14D&0&0000
+PSProvider   : Microsoft.PowerShell.Core\Registry
+
+
+  SUB Services
+
+  SUB RzChromaStreamServer.exe
+
+Status       : {0}
+PSPath       : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Razer Chroma SDK\Services\RzChromaStreamServer.exe
+PSParentPath : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Razer Chroma SDK\Services
+PSChildName  : RzChromaStreamServer.exe
+PSProvider   : Microsoft.PowerShell.Core\Registry
+
+
+  SUB RzDiagnosticService.exe
+
+Status       : {1}
+PSPath       : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Razer Chroma SDK\Services\RzDiagnosticService.exe
+PSParentPath : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Razer Chroma SDK\Services
+PSChildName  : RzDiagnosticService.exe
+PSProvider   : Microsoft.PowerShell.Core\Registry
+
+
+  SUB RzSDKServer.exe
+
+Status       : {1}
+PSPath       : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Razer Chroma SDK\Services\RzSDKServer.exe
+PSParentPath : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Razer Chroma SDK\Services
+PSChildName  : RzSDKServer.exe
+PSProvider   : Microsoft.PowerShell.Core\Registry
+
+
+  SUB RzSDKService.exe
+
+Status       : {1}
+PSPath       : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Razer Chroma SDK\Services\RzSDKService.exe
+PSParentPath : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Razer Chroma SDK\Services
+PSChildName  : RzSDKService.exe
+PSProvider   : Microsoft.PowerShell.Core\Registry
+
+
+  SUB RzSvcHost
+
+  SUB RzAppManager
+
+Filename     : RzAppManager.dll
+Retries      : 0
+StartType    : 1
+MaxRetries   : 10
+Delay        : 3000
+Pid          : 10476
+State        : 1
+PSPath       : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Razer Chroma SDK\Services\RzSDKService.exe\RzSvcHost\RzAppManager
+PSParentPath : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Razer Chroma SDK\Services\RzSDKService.exe\RzSvcHost
+PSChildName  : RzAppManager
+PSProvider   : Microsoft.PowerShell.Core\Registry
+
+
+  SUB RzBTLEManager
+
+Filename     : RzBTLEManager.dll
+Retries      : 0
+StartType    : 1
+MaxRetries   : 10
+Delay        : 3000
+Pid          : 10556
+State        : 1
+PSPath       : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Razer Chroma SDK\Services\RzSDKService.exe\RzSvcHost\RzBTLEManager
+PSParentPath : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Razer Chroma SDK\Services\RzSDKService.exe\RzSvcHost
+PSChildName  : RzBTLEManager
+PSProvider   : Microsoft.PowerShell.Core\Registry
+
+
+  SUB RzChromaConnectManager
+
+Filename     : RzChromaConnectManager.dll
+Retries      : 0
+StartType    : 2
+MaxRetries   : 10
+Delay        : 3000
+Pid          : 10636
+State        : 21
+PSPath       : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Razer Chroma SDK\Services\RzSDKService.exe\RzSvcHost\RzChromaConnectManager
+PSParentPath : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Razer Chroma SDK\Services\RzSDKService.exe\RzSvcHost
+PSChildName  : RzChromaConnectManager
+PSProvider   : Microsoft.PowerShell.Core\Registry
+
+
+  SUB RzChromaConnectServer
+
+Filename     : RzChromaConnectServer.dll
+Retries      : 0
+StartType    : 2
+MaxRetries   : 10
+Delay        : 3000
+Pid          : 10748
+State        : 21
+PSPath       : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Razer Chroma SDK\Services\RzSDKService.exe\RzSvcHost\RzChromaConnectServer
+PSParentPath : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Razer Chroma SDK\Services\RzSDKService.exe\RzSvcHost
+PSChildName  : RzChromaConnectServer
+PSProvider   : Microsoft.PowerShell.Core\Registry
+
+
+  SUB RzDeviceManager
+
+Filename     : RzDeviceManager.dll
+Retries      : 0
+StartType    : 1
+MaxRetries   : 10
+Delay        : 3000
+Pid          : 10848
+State        : 1
+PSPath       : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Razer Chroma SDK\Services\RzSDKService.exe\RzSvcHost\RzDeviceManager
+PSParentPath : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Razer Chroma SDK\Services\RzSDKService.exe\RzSvcHost
+PSChildName  : RzDeviceManager
+PSProvider   : Microsoft.PowerShell.Core\Registry
+
+
+  SUB RzDeviceManagerEx
+
+Filename     : RzDeviceManagerEx.dll
+Retries      : 0
+StartType    : 1
+MaxRetries   : 10
+Delay        : 3000
+Pid          : 10940
+State        : 1
+PSPath       : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Razer Chroma SDK\Services\RzSDKService.exe\RzSvcHost\RzDeviceManagerEx
+PSParentPath : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Razer Chroma SDK\Services\RzSDKService.exe\RzSvcHost
+PSChildName  : RzDeviceManagerEx
+PSProvider   : Microsoft.PowerShell.Core\Registry
+
+
+  SUB RzIoTDeviceManager
+
+Filename     : RzIoTDeviceManager.dll
+Retries      : 0
+StartType    : 1
+MaxRetries   : 10
+Delay        : 3000
+Pid          : 11036
+State        : 1
+PSPath       : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Razer Chroma SDK\Services\RzSDKService.exe\RzSvcHost\RzIoTDeviceManager
+PSParentPath : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Razer Chroma SDK\Services\RzSDKService.exe\RzSvcHost
+PSChildName  : RzIoTDeviceManager
+PSProvider   : Microsoft.PowerShell.Core\Registry
+
+
+  SUB RzSmartlightingDeviceManager
+
+Filename     : RzSmartlightingDeviceManager.dll
+Retries      : 0
+StartType    : 1
+MaxRetries   : 10
+Delay        : 3000
+Pid          : 11212
+State        : 1
+PSPath       : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Razer Chroma SDK\Services\RzSDKService.exe\RzSvcHost\RzSmartlightingDeviceManager
+PSParentPath : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Razer Chroma SDK\Services\RzSDKService.exe\RzSvcHost
+PSChildName  : RzSmartlightingDeviceManager
+PSProvider   : Microsoft.PowerShell.Core\Registry
+
+
+  SUB RzWDLDeviceManager
+
+Filename     : RzWDLDeviceManager.dll
+Retries      : 1
+StartType    : 1
+MaxRetries   : 10
+Delay        : 3000
+Pid          : 21776
+State        : 1
+PSPath       : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Razer Chroma SDK\Services\RzSDKService.exe\RzSvcHost\RzWDLDeviceManager
+PSParentPath : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Razer Chroma SDK\Services\RzSDKService.exe\RzSvcHost
+PSChildName  : RzWDLDeviceManager
+PSProvider   : Microsoft.PowerShell.Core\Registry
+
+
+  SUB StreamingComponents
+
+MajorVersion   : 1
+MinorVersion   : 3
+RevisionNumber : 3
+ProductVersion : 1.3.3
+PSPath         : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Razer Chroma SDK\StreamingComponents
+PSParentPath   : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Razer Chroma SDK
+PSChildName    : StreamingComponents
+PSProvider     : Microsoft.PowerShell.Core\Registry
+
+
+
+InstallPath       : C:\Program Files (x86)\Razer Chroma SDK
+InstallPath64     : C:\Program Files\Razer Chroma SDK
+UninstallPath     : C:\Program Files (x86)\Razer Chroma SDK
+UninstallFilename : Razer_Chroma_SDK_Uninstaller.exe
+DataPath          : C:\Program Files (x86)\Razer Chroma SDK
+MajorVersion      : 4
+MinorVersion      : 1
+RevisionNumber    : 0
+ProductVersion    : 4.1.0.10151513
+AppsPath          : C:\ProgramData\Razer Chroma SDK\Apps
+DumpPath          : C:\ProgramData\Razer\Chroma SDK\CrashDumps
+Update            : 0
+LogsPath          : C:\Program Files (x86)\Razer Chroma SDK\logs
+PSPath            : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Razer Chroma SDK
+PSParentPath      : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node
+PSChildName       : Razer Chroma SDK
+PSDrive           : HKLM
+PSProvider        : Microsoft.PowerShell.Core\Registry
+
+
+absent: HKCU:\SOFTWARE\Razer Chroma SDK
+
+--- full Chroma SDK bin listing ---
+
+Name                                      Length
+----                                      ------
+000075.dat                                    10
+000078.dat                                     7
+00007A.dat                                     8
+00007B.dat                                    16
+00007C.dat                                    16
+00007D.dat                                    16
+00007E.dat                                    22
+000084.dat                                    12
+000085.dat                                    12
+000086.dat                                    54
+000088.dat                                    54
+00008A.dat                                     7
+00008C.dat                                     7
+00008D.dat                                    22
+00008E.dat                                    16
+00008F.dat                                    22
+000090.dat                                    22
+000091.dat                                    16
+000092.dat                                    22
+000093.dat                                    22
+000096.dat                                    19
+000099.dat                                    37
+0000A1.dat                                     7
+0000A3.dat                                    12
+0000A4.dat                                    26
+0000A7.dat                                    19
+0000A8.dat                                    19
+0000A9.dat                                    19
+0000AA.dat                                    43
+0000AB.dat                                    43
+0000AC.dat                                    43
+0000AF.dat                                    42
+0000B0.dat                                    42
+0000B1.dat                                    42
+0000B9.dat                                    12
+0000BA.dat                                    12
+0000C7.dat                                    63
+0000C8.dat                                    63
+0000C9.dat                                    63
+0000CB.dat                                    42
+0000CC.dat                                    48
+0000CD.dat                                    48
+0000CE.dat                                    48
+0000D0.dat                                    51
+0000D1.dat                                    51
+0000D2.dat                                    51
+0000D3.dat                                    12
+0000D4.dat                                    12
+0000D5.dat                                    12
+0000D6.dat                                    45
+0000D7.dat                                    45
+0000D8.dat                                    45
+0000DA.dat                                    21
+0000DB.dat                                    21
+0000DC.dat                                    21
+0000E2.dat                                    34
+0000E3.dat                                    34
+0000E4.dat                                    34
+0000E7.dat                                    18
+0000E8.dat                                    18
+0000E9.dat                                    18
+0000EA.dat                                    12
+0000EB.dat                                    12
+0000EC.dat                                    12
+0000F1.dat                                    26
+000234.dat                                   197
+00023A.dat                                   197
+00023E.dat                                   220
+000241.dat                                   268
+000243.dat                                   221
+000244.dat                                    47
+000245.dat                                   197
+00024A.dat                                    38
+00024B.dat                                   197
+00024C.dat                                   197
+00024D.dat                                   197
+00024E.dat                                   268
+000251.dat                                   268
+000252.dat                                    38
+000253.dat                                   197
+000254.dat                                   197
+000255.dat                                    38
+000256.dat                                   197
+000257.dat                                   163
+000258.dat                                   173
+000259.dat                                    38
+00025A.dat                                   276
+00025C.dat                                   276
+00025D.dat                                   268
+00025E.dat                                   268
+000268.dat                                    38
+000269.dat                                   163
+00026A.dat                                   201
+00026B.dat                                   209
+00026C.dat                                   268
+00026D.dat                                   197
+00026E.dat                                   197
+00026F.dat                                    38
+000271.dat                                   173
+000276.dat                                   197
+000279.dat                                   197
+00027A.dat                                    38
+000282.dat                                   163
+000283.dat                                   213
+000287.dat                                   681
+00028A.dat                                   197
+00028B.dat                                   197
+00028C.dat                                     2
+00028D.dat                                   873
+00028F.dat                                    24
+000290.dat                                   268
+000292.dat                                   268
+000293.dat                                   273
+000294.dat                                     6
+000295.dat                                   268
+000296.dat                                   220
+000298.dat                                   220
+00029D.dat                                     2
+00029E.dat                                   201
+00029F.dat                                   201
+0002A0.dat                                   201
+0002A1.dat                                    29
+0002A2.dat                                    11
+0002A3.dat                                    25
+0002A5.dat                                   513
+0002A6.dat                                   273
+0002A7.dat                                   249
+0002A8.dat                                   159
+0002B0.dat                                   159
+0002B1.dat                                   225
+0002B3.dat                                   441
+0002B4.dat                                   441
+0002B6.dat                                     2
+0002B7.dat                                   201
+0002B8.dat                                   201
+0002B9.dat                                   173
+0002BA.dat                                   173
+0002C2.dat                                    47
+0002C4.dat                                    47
+0002C5.dat                                     2
+0002C6.dat                                   247
+0002C7.dat                                   541
+0002C9.dat                                   625
+0002CC.dat                                   625
+0002CD.dat                                    11
+0002CF.dat                                   273
+0002D0.dat                                   249
+0002D1.dat                                   159
+0002D2.dat                                   220
+0002D4.dat                                   220
+0002D5.dat                                   225
+0002D7.dat                                   225
+0002DA.dat                                    11
+0002EB.dat                                    63
+000309.dat                                    10
+000312.dat                                   154
+000316.dat                                   110
+000317.dat                                   130
+00052C.dat                                     5
+000530.dat                                    10
+000532.dat                                    29
+000533.dat                                     5
+000534.dat                                    14
+000548.dat                                    41
+000549.dat                                     5
+00054A.dat                                    25
+000554_s.dat                                  80
+000554.dat                                    39
+00055A.dat                                    23
+00055C.dat                                    23
+000560_s.dat                                  18
+000560.dat                                     5
+000562_s.dat                                  18
+000562.dat                                    10
+000567.dat                                    20
+000568.dat                                    20
+00056B.dat                                    20
+00056C.dat                                    20
+00056D.dat                                     8
+00056F_s.dat                                  40
+00056F.dat                                    31
+000574.dat                                    17
+00057E_s.dat                                  18
+00057E.dat                                    10
+00057F_s.dat                                  18
+00057F.dat                                    10
+000580_s.dat                                  18
+000580.dat                                    10
+000587_s.dat                                  40
+000587.dat                                    21
+000588_s.dat                                  40
+000588.dat                                    21
+00058A_s.dat                                  18
+00058A.dat                                     5
+00058E.dat                                    15
+0005A3.dat                                    29
+0005A6_s.dat                                  40
+0005A6.dat                                    31
+0005B6_s.dat                                  22
+0005B6.dat                                    12
+000A21.dat                                     6
+000A22.dat                                    19
+000A23.dat                                   229
+000A24.dat                                   229
+000C02.dat                                     6
+000C04.dat                                    23
+000C05.dat                                    33
+000C06.dat                                     6
+000C08.dat                                    31
+000F12.dat                                    20
+000F19.dat                                    14
+000F1D.dat                                    11
+000F20.dat                                    11
+000F21.dat                                    20
+000F26.dat                                    13
+000F27.dat                                   106
+000F28.dat                                    15
+000F2B.dat                                    18
+000F35.dat                                   799
+000F36.dat                                    63
+000F43.dat                                    26
+000F52.dat                                    26
+000F59.dat                                    32
+000F5C.dat                                    11
+000F64_s.dat                                 340
+000F64.dat                                   165
+000F66_s.dat                                 372
+000F66.dat                                   181
+000F6A.dat                                    15
+000F6C.dat                                    19
+001013.dat                                    42
+001407.dat                                    15
+00B00A.dat                                    45
+00B00B.dat                                    45
+00B00C.dat                                    45
+0B8959B5-5594-4761-9432-78ED542BAF42.dll   92296
+0C819C4E-C818-4747-B6F0-B85B158B615C.dll  239304
+0E89EB0D-C63C-428B-B765-86D69AB356EF.dll   95368
+0F985EE0-D71D-4529-B21C-3E5B5692B64D.dll  122504
+15320C02-00FF-1646-0000-92271E290000.mod  249544
+160ABD6E-38B2-4FFC-B58B-BF76FFC84A84.dll  267976
+1700FB36-15DD-4985-B11E-32244D5B0A20.dll   90760
+1B375B0D-1538-4B73-B592-2A73D7D4D8CB.dll  101512
+2980B2EA-827E-49A6-A545-4C1DA85A6CCB.dll  107656
+2C3E685D-4A25-4268-B4D8-FB627E5EA8E4.dll  118408
+3195586B-0F0E-4EB9-8297-7C4629FF5C21.dll   93832
+3ADDDBCD-0FB2-40DC-ACF3-EF02C2889B9C.dll   93320
+3C1ABAC1-E1C4-4298-A3F0-35B2B42BDA04.dll  106632
+4089A0EF-E869-4265-852B-0107E6D11B65.dll  418440
+4966923E-10C1-4D00-8EA2-518789FF81D1.dll  148680
+4B13C8B1-F1FA-43B1-BD70-628A15F5BFD7.dll  190152
+4F7B0967-9B93-48D4-BC7B-B1C4180C383E.dll  100488
+4FE6D485-08A6-4C32-8484-2BD6A1451025.dll  243912
+5018AB45-3008-45D4-85AA-A5B3CF32E048.dll  127176
+599D24BA-A24B-4AAB-98F1-41264CCCDF27.dll  126088
+5FEBC6FD-A56C-4E37-BDE1-35DD0ABAC1C8.dll  109192
+5FFCCBCC-C049-4E8A-85B0-DE5FC5D20008.dll   64648
+69BCF836-310A-4BFF-9663-8134CC04A7B5.dll  249544
+6CC98B1D-5CEE-4DDB-A256-E973B40FB5B8.dll  122504
+704A4B8F-0CD6-4D79-BFE7-8B1190E4A85C.dll  266440
+716E631F-CDA1-4B3F-8AC9-6B7FEA59121D.dll  245960
+72A2AAD5-2222-46E4-8CDF-DA8AC1FB350A.dll  104584
+800078.dat                                     7
+80007A.dat                                    16
+80007B.dat                                    16
+80007C.dat                                    16
+80007D.dat                                    16
+80007E.dat                                    11
+800084.dat                                    19
+80008A.dat                                    16
+80008C.dat                                    16
+80008E.dat                                    16
+8000AA.dat                                    43
+8000AB.dat                                    43
+8000AC.dat                                    43
+800241.dat                                   268
+800243.dat                                   221
+800244.dat                                    47
+800245.dat                                   197
+80024E.dat                                   268
+800255.dat                                    38
+800257.dat                                   163
+800258.dat                                   173
+80025A.dat                                   276
+80025C.dat                                   276
+80025D.dat                                   670
+800269.dat                                   163
+80026A.dat                                   201
+80026B.dat                                   209
+80026C.dat                                   268
+800271.dat                                   173
+80028C.dat                                     2
+80028D.dat                                   873
+80028F.dat                                    29
+800290.dat                                   268
+800292.dat                                   268
+800295.dat                                   268
+800296.dat                                   220
+800298.dat                                   220
+800554.dat                                    34
+800560.dat                                     5
+800A24.dat                                   229
+800C02.dat                                     6
+800F19.dat                                    14
+800F20.dat                                    11
+800F35.dat                                   653
+81007A.dat                                    16
+81007B.dat                                    16
+81007E.dat                                    11
+810084.dat                                    12
+81008A.dat                                    16
+810091.dat                                    16
+810241.dat                                   277
+81024A.dat                                    38
+81024D.dat                                   197
+81024E.dat                                   268
+810251.dat                                   268
+810253.dat                                   205
+810255.dat                                    38
+810257.dat                                   163
+810258.dat                                   173
+810259.dat                                    38
+810269.dat                                   163
+81026B.dat                                   209
+810271.dat                                   173
+810276.dat                                   197
+81028C.dat                                     2
+810290.dat                                   268
+810292.dat                                   268
+810296.dat                                   220
+810298.dat                                   220
+810537.dat                                     2
+810C02.dat                                     6
+810F20.dat                                    11
+820078.dat                                    16
+82007A.dat                                    16
+82007B.dat                                    16
+82007E.dat                                    11
+820084.dat                                    12
+820241.dat                                   268
+82024E.dat                                   277
+820257.dat                                   163
+820258.dat                                   173
+820269.dat                                   163
+82026B.dat                                   213
+820271.dat                                   173
+82028A.dat                                   201
+820290.dat                                   268
+820292.dat                                   268
+820296.dat                                   220
+820298.dat                                   220
+820A24.dat                                   229
+820C02.dat                                    15
+830078.dat                                    16
+83007A.dat                                    16
+83007B.dat                                    16
+83007E.dat                                    11
+83008A.dat                                    16
+83024E.dat                                   268
+830257.dat                                   163
+83026B.dat                                   213
+83029F.dat                                   205
+84007A.dat                                    16
+84007B.dat                                    16
+84007E.dat                                    11
+84008A.dat                                    16
+84024E.dat                                   268
+84026B.dat                                   213
+840C02.dat                                    15
+85024E.dat                                   268
+8B8BC4A3-E531-495C-A831-4AD2AEF3CC32.dll   92296
+93A4D42E-01BE-4E17-A9FD-68C027ABF682.dll  164552
+9859A36E-F09D-42BF-99DD-3A0278ABD0D6.dll   97416
+98BF1022-9230-4ACA-B11A-D3BC8A319606.dll   91272
+9FA77D1C-28C0-4322-B658-B37E2DE25071.dll   89224
+A03145E0-1A58-4F3B-9B08-AABF286BD5EE.dll   92808
+A3160366-F498-437C-8D0D-0CFCC4E091FB.dll  245960
+A83F96C8-1F78-465E-892B-ABE403760394.dll  103048
+AABB341B-2E5F-42B4-AA69-93AF778651CA.dll  195272
+AB3D60C2-F9FC-4C05-AA0D-9EDE0303F9B7.dll   96392
+B36598AE-1703-4DAD-807F-C1637F1546A8.dll  243400
+BD6FFEFA-572B-480D-88D8-6E12A203736C.dll  137352
+BF5C4CC2-C6E4-49D1-9E4B-5517F6780540.dll  188616
+CBD61838-187C-4A48-95CC-F34F6C741ED9.dll  105096
+CEB0A1E3-165D-4560-92CB-6A313976C26D.dll  234184
+cpprest140_2_9.dll                       4703120
+D3ED2CE4-AF6D-48C3-A912-13D29FC1C575.dll   95368
+D652FD4F-C88B-4185-974D-5FDD1E789925.dll   93320
+D7DB125D-DFAA-4CCF-BB17-80A467153001.dll  216712
+D9BCAB19-28D0-43DF-B8C8-E6F2D46BBBA0.dll  118472
+DDA99449-F4B3-4C82-93A2-1BB97D34737E.dll  174280
+DECA94FC-5917-4D16-85C1-AB498BCC8467.dll   92296
+E78202AB-415E-4680-AD16-D4484286B61F.dll  169160
+E891300D-E78E-47EA-ADA2-7CF7A79EC541.dll   93320
+FBD0BAC9-7FC1-4195-B060-B77F279646FA.dll   94344
+FD0EE1BE-6055-4925-ACC2-2DFAF4102F8B.dll  241864
+FE69988D-971D-4A6F-99FD-910CA2102E8F.dll   93832
+RzAPIChromaSDK.dll                        228552
+RzAppManager                              186568
+RzAppManager.dll                          171208
+RzBTLEManager                             186568
+RzBTLEManager.dll                         215752
+RzChromaConnectManager                    186568
+RzChromaConnectManager.dll                117448
+RzChromaConnectServer                     186568
+RzChromaConnectServer.dll                 591048
+RzChromaLogCollector.dll                  104648
+RzChromaSDK.dll                           253128
+RzChromaStreamPlugin.dll                  677576
+RzChromaStreamServer.exe                 1269448
+RzChromaStreamSession.exe                 157896
+RzChromatic.dll                          2585288
+RZDEVICEMANAGER                           186568
+RzDeviceManager.dll                       343240
+RzDeviceManagerEx                         186568
+RzDeviceManagerEx.dll                     185032
+RzDiagnostic                              186504
+RzDiagnosticService.exe                  1017032
+RzIoTDeviceManager                        186568
+RzIoTDeviceManager.dll                    171208
+RzSDKClient.exe                           688840
+RzSDKClientS.exe                          450248
+RzSDKServer.exe                          1916616
+RzSDKService.exe                          249544
+RZSMARTLIGHTINGDEVICEMANAGER              186568
+RzSmartlightingDeviceManager.dll          196296
+RzSvcHost.exe                             186568
+RzWDLDeviceManager                        186568
+RzWDLDeviceManager.dll                     78536
+
+

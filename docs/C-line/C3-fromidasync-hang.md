@@ -87,6 +87,26 @@ ObjectNotFound: The term 'Get-AtkControlPaths' is not recognized ...
 并在 AtkNative.ps1 的 `Add-Type` 外套 `if (-not ('AtkNative' -as [type])) { ... }`（同一会话第二次加载不报「类型已存在」）。
 宿主 PS 5.1 Restricted 模拟验证：type exists=True、函数可见、二次加载 ok；三个调用脚本 + AtkNative.ps1 语法解析全过。
 
+## 2026-12-16 20:08 实测（脚本修好后重跑，UAC 已点）
+
+**A 段（`Invoke-CVmLab.ps1`，D:\lab\C-vm-run.txt）——正对照这次真的跑成了：**
+- `control interface paths: 1 [diag: count=1 lastErr=259 cbSize=32]` → `\\?\root#atkchromabridge#0000#{8e7a1b4c-...}`
+- `VHF HID paths: 2` → Col01 / Col02
+- `GET_INFO` ok returned=60 → u32=[60,2,63,1,33333,315000,130000,20000,...]（LampCount=63，MinUpdateUs=33333）
+- `GET_STATE` ok returned=48；`GET_DESCRIPTOR` ok returned=524
+- `DIAG baseline: Seq=0 GetFeature=0 SetFeature=0 ...`
+- `GetFeature(1)` → `LampCount=63 W=315000 H=130000 D=20000 Kind=1 MinUpdateUs=33333`；每次 raw HID 调用后 DIAG 依次 Seq=1..8、GetFeature→5、SetFeature→3、VhfReturn=259（=STATUS_PENDING，属正常异步返回）
+- `GetFeature(3)` 游标 0→5→62 正确：LampId=0 X=11250 Y=13000；LampId=5 X=123750；LampId=62 X=297500 Y=117000，Bind=41/34/0
+- **WinRT 探针跑完后 DIAG 仍是 Seq=8（无任何 VHF 请求）** → 再次确认 FromIdAsync 没走到 HID
+- 探针日志：`pid=7528 session=0 userInteractive=False apartment=STA` → 走 PS Direct 的探针确实在 session 0；FromIdAsync TIMED OUT 25s；AQS 仍能枚举到 VHF Col01
+
+**B 段（`Invoke-CVmInteractive.ps1`，D:\lab\C-vm-interactive.txt）——重启这次是真的：**
+- `pre-reboot boot time 19:57:32 → last boot 20:08:37`
+- 重启后 console session 1 有 User 在 Active，但 **`probe log present: False`**：计划任务 `AtkWinrtProbe`（AtLogOn）没有产出 `C:\atk-lab\winrt-probe2.log` —— 是没登录（autologon 没生效）还是任务没跑，待查（下轮看 Task Scheduler Operational 日志 / Get-ScheduledTaskInfo / 是否真 auto-logon）。
+- `DevicesFlowUserSvc_4b439` / `DeviceAssociationBrokerSvc_4b439` / `DeviceAssociationService` 仍全为 Stopped / Manual（实例名在重启后变了）。
+
+**结论**：交互会话这一格目前**还没拿到有效数据**（探针没跑起来）。已拿到的是：HID/VHF 通路和报告数据完全正常（DIAG 递增），FromIdAsync 的等待发生在 LampArrayDeviceManager 内部设备列表，未触达 HID。
+
 ## 本轮修好的其他脚本坑（下一轮才生效）
 
 - `Invoke-CVmLab.ps1` 的 `device OK` 判断用 `InstanceId -like 'ROOT\ATKChromaLampArray*'`，但客机真实实例是 `ROOT\ATKCHROMABRIDGE\0000`（HardwareID 仍是 ROOT\ATKChromaLampArray）→ 每次都判 0 → 又 `devcon install` 一次 → 长出第二个节点 `\0001`。改为按 `Class=ATKChromaBridge 且 Status=OK` 判断，不再无谓重装；枚举加 `[AtkNative]::EnumDiag`（count / lastErr / cbSize）+ PnP `DEVPKEY_Device_Interface` 兜底打印。

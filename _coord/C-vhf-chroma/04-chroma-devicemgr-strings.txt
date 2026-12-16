@@ -1,0 +1,86 @@
+=== 2026-12-15T21:07:54.3018841+08:00 ===
+
+===== RzWDLDeviceManager.dll =====
+total unique strings: 465
+_register_onexit_function
+%d WDL devices detected.
+%s | Rejected invalid ContainerId: %s
+%s | Skipping invalid WDL subkey name: %s
+%s | SUCCESS | total connected device = %d
+c:\workspace\chromasdk\Beta\4.0.1\Core\bin\Win32\Release_Package\RzWDLDeviceManager.pdb
+c:\workspace\chromasdk\Beta\4.0.1\Core\WDLDeviceManager\WDLDeviceManager.cpp
+chromalink
+chromamodule
+CWDLDeviceManager::AddDevice
+CWDLDeviceManager::ClearDevices
+CWDLDeviceManager::DetectWDLDevice
+CWDLDeviceManager::Init
+CWDLDeviceManager::RemoveDevice
+CWDLDeviceManager::UpdateDevices
+Global\{42CF9272-6711-4255-813C-032EFC944D80}
+Razer Chroma SDK WDL Device Manager Module
+RzWDLDeviceManager.dll
+Software\Razer Chroma SDK
+Software\Razer Chroma SDK\Devices\WDL
+Unable to init WDLDevice DLL for containerId: %s
+
+===== RzDeviceManager.dll =====
+total unique strings: 819
+_register_onexit_function
+.?AV?$_CancellationTokenCallback@V<lambda_1>@?1??_RegisterCancellation@_Task_impl_base@details@Concurrency@@QAEXV?$weak_ptr@U_Task_impl_base@details@Concurrency@@@std@@@Z@@details@Concurrency@@
+.?AVCHIDDevice@@
+[DeviceManager] Acquiring HID devices
+[DeviceManager] COM Port Device connected: %s
+[DeviceManager] COM Port device disconnected: %s
+[DeviceManager] HID device connected: %s
+[DeviceManager] HID device disconnected: %s
+[DeviceManager] USB device connected: %s
+[DeviceManager] USB device disconnected: %s
+\Devices.xml
+c:\workspace\chromasdk\Beta\4.1.0\Core\bin\Win32\Release_Package\RzDeviceManager.pdb
+c:\workspace\chromasdk\Beta\4.1.0\Core\common\Device\SpecificDeviceManager.cpp
+c:\workspace\chromasdk\Beta\4.1.0\Core\common\Device\SpecificDevicePipeClient.cpp
+c:\workspace\chromasdk\Beta\4.1.0\Core\DeviceManager\DeviceManager.cpp
+chromalink
+chromamodule
+CM_Register_Notification
+CM_Unregister_Notification
+ConnectNamedPipe
+ContainerId
+DisconnectNamedPipe
+eHid.dll
+eSoftware\Razer Chroma SDK
+Global\{96264859-7FDE-4DA1-A433-BB5109D17DB2}
+Global\%s
+Hid.dll
+HidD_FreePreparsedData
+HidD_GetFeature
+HidD_GetPreparsedData
+HidD_SetFeature
+HidP_GetCaps
+Razer Chroma SDK DeviceManager Module
+Razer Chroma SDK DeviceManagerManager Module
+Razer HID Device found: %s
+Software\Razer Chroma SDK
+UnregisterClassW
+
+===== RzSmartlightingDeviceManager.dll =====
+total unique strings: 674
+_register_onexit_function
+\Devices.xml
+%s | connected bridge group=%s, lightchannels=%s
+%s | connected bridge id=%s, name=%s, ip=%s
+%s | discovered bridge group=%s, lightchannels=%s
+%s | discovered bridge id=%s, name=%s, ip=%s
+%s | SUCCESS | total connected device = %d
+c:\workspace\chromasdk\Beta\4.0.1\Core\bin\Win32\Release_Package\RzSmartlightingDeviceManager.pdb
+c:\workspace\chromasdk\Beta\4.0.1\Core\SmartlightingDeviceManager\SmartlightingDeviceManager.cpp
+cannot compare iterators of different containers
+Global\{E1E6E8C5-6E1C-465A-ADB8-3E213B1E2E36}
+Lights
+Razer Chroma SDK Service Module
+Razer Chroma SDK Smartlighting Device Manager Module
+Rz0x1532Hue0x0301
+Software\Razer Chroma SDK
+Software\Razer Chroma SDK\Devices\SmartLighting\PhilipsHue
+DONE

@@ -1,0 +1,1387 @@
+ A_A^_
+ A_A^_^[
+ A_A^_^]
+ A_A^A]_^][
+ A_A^A]A\_^]
+ A_A^A\_^
+ A_A^A\_^[]
+ A_A^A\_^][
+ A^_]
+ A^_^
+ A^_^[]
+ A^_^][
+ LcI L
+ Microsoft Corporation. All rights reserved.
+ Operating System
+ Windows
+__C_specific_handler
+__C_specific_handler_noexcept
+__current_exception
+__current_exception_context
+__CxxFrameHandler3
+__CxxFrameHandler4
+__std_terminate
+_BAMO
+_CxxThrowException
+_hH;_ptQH
+_initterm
+_initterm_e
+_o___std_exception_copy
+_o___std_exception_destroy
+_o___std_type_info_destroy_list
+_o___stdio_common_vswprintf
+_o___stdio_common_vswprintf_s
+_o__callnewh
+_o__cexit
+_o__configure_narrow_argv
+_o__crt_atexit
+_o__errno
+_o__execute_onexit_table
+_o__get_errno
+_o__initialize_narrow_environment
+_o__initialize_onexit_table
+_o__invalid_parameter_noinfo
+_o__purecall
+_o__register_onexit_function
+_o__seh_filter_dll
+_o__set_errno
+_o__wcsicmp
+_o_abort
+_o_ceilf
+_o_free
+_o_iswspace
+_o_malloc
+_o_sqrt
+_o_terminate
+_o_wcstol
+;FT}B
+;k`s@E3
+;l$ v
+;T$ }
+;t$`v
+;uT}&
+:at$ 
+!D9aXt
+!This program cannot be run in DOS mode.
+?_Xbad_function_call@std@@YAXXZ
+?_Xinvalid_argument@std@@YAXPEBD@Z
+?_Xlength_error@std@@YAXPEBD@Z
+?_Xout_of_range@std@@YAXPEBD@Z
+?ActivateInstance@LampFactory@Lights@Devices@Windows@@UEAAJPEAPEAUIInspectable@@@Z
+?ApplicationStateChangedCallback@ApplicationQuiesceHelper@Lights@Devices@Windows@@SAXEPEAX0@Z
+?CreateDeviceHandle@Utils@Lights@Devices@Windows@@SAJPEBGPEAPEAX@Z
+?CreateInstance@ApplicationQuiesceHelper@Lights@Devices@Windows@@SAJQEAVIQuiesceable@234@AEAV?$unique_ptr@VApplicationQuiesceHelper@Lights@Devices@Windows@@U?$default_delete@VApplicationQuiesceHelper@Lights@Devices@Windows@@@std@@@std@@@Z
+?CreateInstance@ConnectionProvider@Lights@Devices@Windows@@SAJAEBV?$basic_string@GU?$char_traits@G@std@@V?$allocator@G@2@@std@@QEAV?$IEventSink@VPnPEvent@Lights@Devices@Windows@@@234@AEAV?$unique_ptr@VConnectionProvider@Lights@Devices@Windows@@U?$default_delete@VConnectionProvider@Lights@Devices@Windows@@@std@@@6@@Z
+?get_IsAvailable@LampAvailabilityChangedEventArgsServer@Lights@Devices@Windows@@UEAAJPEAE@Z
+?GetCapabilitiesColor@ConnectionProvider@Lights@Devices@Windows@@QEBAJQEAULAMP_CAPABILITIES_COLOR@@@Z
+?GetCapabilitiesWhite@ConnectionProvider@Lights@Devices@Windows@@QEBAJQEAULAMP_CAPABILITIES_WHITE@@@Z
+?GetDefaultAsync@LampFactory@Lights@Devices@Windows@@UEAAJPEAPEAU?$IAsyncOperation@PEAVLamp@Lights@Devices@Windows@@@Foundation@4@@Z
+?GetDefaultImpl@LampFactory@Lights@Devices@Windows@@AEAAJAEAV?$CMarshaledInterfaceResult@UILamp@Lights@Devices@Windows@@@Internal@4@@Z
+?GetDeviceId@ConnectionProvider@Lights@Devices@Windows@@QEBAJQEAV?$basic_string@GU?$char_traits@G@std@@V?$allocator@G@2@@std@@@Z
+?GetDeviceSelector@LampFactory@Lights@Devices@Windows@@UEAAJPEAPEAUHSTRING__@@@Z
+?GetEmittingLight@ConnectionProvider@Lights@Devices@Windows@@QEBAJQEAE@Z
+?GetMode@ConnectionProvider@Lights@Devices@Windows@@QEBAJQEAW4LAMP_MODE@@@Z
+?Initialize@ConnectionProvider@Lights@Devices@Windows@@AEAAJXZ
+?InternalFromIdAsync@LampFactory@Lights@Devices@Windows@@AEAAJPEAUHSTRING__@@PEAPEAU?$IAsyncOperation@PEAVLamp@Lights@Devices@Windows@@@Foundation@4@@Z
+?PnpNotificationCallback@ConnectionProvider@Lights@Devices@Windows@@CAKPEAUHCMNOTIFICATION__@@PEAXW4_CM_NOTIFY_ACTION@@PEAU_CM_NOTIFY_EVENT_DATA@@K@Z
+?ProcessEvent@LampServer@Lights@Devices@Windows@@UEAAXAEAV?$unique_ptr@VPnPEvent@Lights@Devices@Windows@@U?$default_delete@VPnPEvent@Lights@Devices@Windows@@@std@@@std@@@Z
+?put_BrightnessLevel@LampServer@Lights@Devices@Windows@@UEAAJM@Z
+?put_Color@LampServer@Lights@Devices@Windows@@UEAAJUColor@UI@4@@Z
+?put_IsEnabled@LampServer@Lights@Devices@Windows@@UEAAJE@Z
+?Register@ApplicationQuiesceHelper@Lights@Devices@Windows@@AEAAJQEAVIQuiesceable@234@@Z
+?RuntimeClassInitialize@LampAvailabilityChangedEventArgsServer@Lights@Devices@Windows@@QEAAJE@Z
+?RuntimeClassInitialize@LampServer@Lights@Devices@Windows@@QEAAJPEAUHSTRING__@@@Z
+?SendDeviceCommand@ConnectionProvider@Lights@Devices@Windows@@AEBAJKPEAXK0KPEAK@Z
+?SetEmittingLight@ConnectionProvider@Lights@Devices@Windows@@QEBAJE@Z
+?SetIntensityColor@ConnectionProvider@Lights@Devices@Windows@@QEBAJULAMP_INTENSITY_COLOR@@@Z
+?SetIntensityWhite@ConnectionProvider@Lights@Devices@Windows@@QEBAJULAMP_INTENSITY_WHITE@@@Z
+?SetMode@ConnectionProvider@Lights@Devices@Windows@@QEBAJW4LAMP_MODE@@@Z
+?SubscribeToPnpNotifications@ConnectionProvider@Lights@Devices@Windows@@AEAAJXZ
+?UnInitialize@ConnectionProvider@Lights@Devices@Windows@@AEAAXXZ
+?Unregister@ApplicationQuiesceHelper@Lights@Devices@Windows@@AEAAXXZ
+?UnsubscribeFromPnpNotifications@ConnectionProvider@Lights@Devices@Windows@@AEAAXXZ
+.?AUhresult_access_denied@winrt@@
+.?AUhresult_canceled@winrt@@
+.?AUhresult_changed_state@winrt@@
+.?AUhresult_class_not_available@winrt@@
+.?AUhresult_class_not_registered@winrt@@
+.?AUhresult_error@winrt@@
+.?AUhresult_illegal_delegate_assignment@winrt@@
+.?AUhresult_illegal_method_call@winrt@@
+.?AUhresult_illegal_state_change@winrt@@
+.?AUhresult_invalid_argument@winrt@@
+.?AUhresult_no_interface@winrt@@
+.?AUhresult_not_implemented@winrt@@
+.?AUhresult_out_of_bounds@winrt@@
+.?AUhresult_wrong_thread@winrt@@
+.?AV<lambda_67a720419399e14ec4715e3a97eb58a7>@@
+.?AVbad_alloc@std@@
+.?AVbad_array_new_length@std@@
+.?AVexception@std@@
+.?AVinvalid_argument@std@@
+.?AVlogic_error@std@@
+.?AVout_of_range@std@@
+.?AVResultException@wil@@
+.?AVtype_info@@
+.00cfg
+.CRT$XCA
+.CRT$XCL
+.CRT$XCU
+.CRT$XCZ
+.CRT$XDA
+.CRT$XDZ
+.CRT$XIA
+.CRT$XIC
+.CRT$XIZ
+.CRT$XLA
+.CRT$XLC
+.CRT$XLZ
+.CRT$XPA
+.CRT$XPZ
+.CRT$XTA
+.CRT$XTZ
+.data
+.data$brc
+.data$r$brc
+.data$rs$brc
+.didat$2
+.didat$3
+.didat$4
+.didat$5
+.didat$6
+.didat$7
+.edata
+.gehcont
+.gfids
+.giats
+.idata$2
+.idata$3
+.idata$4
+.idata$5
+.idata$6
+.pdata
+.rdata
+.rdata$brc
+.rdata$r
+.rdata$T$brc
+.rdata$voltmd
+.rdata$zETW0
+.rdata$zETW1
+.rdata$zETW2
+.rdata$zETW9
+.rdata$zzzdbg
+.rsrc
+.rsrc$01
+.rsrc$02
+.rtc$IAA
+.rtc$IZZ
+.rtc$TAA
+.rtc$TZZ
+.text
+.text$di
+.text$mn
+.text$mn$00
+.text$x
+.text$yd
+.tls$
+.tls$ZZZ
+.xdata
+.xdata$x
+"xx/Z
+(_^][
+(|$0L
+(A_A^_^][
+(A_A^A]A\_^][
+(A_A^A\_^[
+(A^_^[
+(caller: %p) 
+(D$ H
+(onecoreuap\drivers\lights\ambientlightingserver\lib\ambientmanagerbamo.cpp
+(t$ H
+(t$@H
+(t$`H
+(t$0H
+(t$PH
+)onecoreuap\drivers\lights\ambientlightingserver\lib\AmbientLightingHelpers.h
+)t$ H
+)t$@D
+)t$@H
+)t$`H
+)t$0H
+)t$PH
+[%hs(%hs)]
+[%hs]
+{Rich
+}`H90t
+@.data
+@.didat
+@.reloc
+@8=2w
+@8=ew
+@8r:u
+@A_A^_
+@A_A^_^[
+@A_A^_^]
+@A_A^A]A\_^]
+@A_A^A\_]
+@A_A^A\_^][
+@A^_]
+@A^_^
+@A^_^[]
+@A^_^][
+@A^A]_
+@SUVW
+@SUVWATAUAVAW
+@SUVWATAUAVAWH
+@SUVWATAVAWH
+@SUVWATAVH
+@SUVWAUAVAWH
+@SUVWAV
+@SUVWAVAWH
+@SUVWAVH
+@SUVWH
+@SVWATAVAWH
+@SVWAV
+@SVWAVAWH
+@SVWAVH
+@SVWD
+@SWAVAWH
+@USVWATAUAVAWH
+@USVWATAVAWH
+@USVWATAVH
+@USVWAVAWH
+@USVWAVH
+@USVWH
+@USWH
+@UVWH
+/Zd>{
+/ZDC9
+/ZGt*
+/Zk@_
+\/ZDC9
+\\.\xvcmgmt
+\\.\xvmmcli
+\$ E3
+\$ H;\$(t%H
+\$ H+
+\$ I+
+\$ UH
+\$ UVW
+\$ UVWATAUAVAWH
+\$ UVWAVAWH
+\$ UVWH
+\$@L9ap
+\$0D;\$$}EI
+\$0H;
+\$0I+
+\$8H;
+\$d;\$x
+\$HH;
+\$pE3
+\$pI;
+\Sessions\%lu\BaseNamedObjects\SIPC_{%08lX-%04X-%04X-%02X%02X-%02X%02X%02X%02X%02X%02X}
+%.0lu\BaseNamedObjects\SIPC_{%08lX-%04X-%04X-%02X%02X-%02X%02X%02X%02X%02X%02X}
+%4.4X_%s
+%4.4X_%s:%u
+%hs!%p: 
+%hs(%d) tid(%x) %08X %ws
+%hs(%u)\%hs!%p: 
+%s\%4.4X_%s
+%s\%s
+` H;p
+`.rdata
+`08Bpp
+`A_A^_^]
+`A_A^A]A\_^]
+`A_A^A\_^][
+`A^_^][
+`A^A\_^]
+`fothk
+<toast duration="long" launch="%s" activationType="protocol">             <visual>                  <binding template="ToastGeneric">                     <text id="1">%s</text>                      <text id="2" hint-maxLines="4">%s</text>                  </binding>              </visual>             <actions>                   <action activationType="protocol" arguments="%s" content="%s"/>               </actions>              </toast>
+|$ E3
+|$ I;
+|$ UH
+|$(E3
+|$0M;
+|$8L;
+|$xE3
+~0I+~(H
+00010203040506070809101112131415161718192021222324252627282930313233343536373839404142434445464748495051525354555657585960616263646566676869707172737475767778798081828384858687888990919293949596979899Windows.Devices.Lights.Effects.LampArrayUpdateRequestedEventArgs
+0123456789ABCDEF\\.\XVmCtrl
+040904B0
+0A_A^_
+0A_A^A]A\_^]
+0A_A^A\_]
+0A_A^A\_^
+0A_A^A\_^[]
+0A_A^A\_^][
+0A^_]
+0A^_^
+0A^_^[]
+0A^_^][
+10.0.29712.1000
+10.0.29712.1000 (WinBuild.160101.0800)
+4$M9f
+8_^][
+8A_A^_^[]
+8A_A^A]A\_^][
+8A^_^[
+8A^A\_^][
+9D$@t
+9E0uLH
+9T$0t
+A 9P$tJH
+A_A^_
+A_A^_^[]
+A_A^_^]
+A_A^A]A\_
+A_A^A]A\_^[
+A_A^A]A\_^[]
+A_A^A]A\_^]
+A_A^A]A\_^][
+A_A^A\_]
+A_A^A\_^
+A_A^A\_^[]
+A,9A(t
+A;FT}
+A^_^[
+A^_^[]
+A^_^][
+A^A\_^[]
+A<9A8t1H
+A9~T~
+AcquireSRWLockExclusive
+AcquireSRWLockShared
+action
+activatibleClassId
+ActivityStoppedAutomatically
+addend
+AddSIDToBoundaryDescriptor
+AH9AL
+AllocateAndInitializeSid
+AmbientLightingAppExtensionCatalogTipTest
+AmbientLightingEnabled
+AmbientLightingProviderTipTest
+AmbientLightingServer::SetupAppExtensionCatalog completed
+AmbientLightManagerConversation
+AmbientNotification::Invoke
+AmbientServerPrincipal::AddAmbientProvider
+AmbientServerPrincipal::AmbientServerPrincipal created
+AmbientServerPrincipal::ApplyOutstandingUnattendDefault
+AmbientServerPrincipal::OnDeviceAdded
+AmbientServerPrincipal::OnLampArrayRemoved
+AmbientServerPrincipal::OnStubConnectedUnderLock
+AmbientServerPrincipal::OpenAppExtensionCatalog
+AmbientServerPrincipal::RemoveAmbientProvider
+AmbientServerPrincipal::SetupAppExtensionCatalog - applying unattend default
+AmbientServerPrincipal::TryRegisterAppExtensionCatalogEventHandlers
+APH+AHH
+api-ms-win-appmodel-runtime-l1-1-1.dll
+api-ms-win-core-com-l1-1-0.dll
+api-ms-win-core-com-l1-1-1.dll
+api-ms-win-core-debug-l1-1-0.dll
+api-ms-win-core-delayload-l1-1-0.dll
+api-ms-win-core-delayload-l1-1-1.dll
+api-ms-win-core-errorhandling-l1-1-0.dll
+api-ms-win-core-errorhandling-l1-1-2.dll
+api-ms-win-core-file-l1-1-0.dll
+api-ms-win-core-handle-l1-1-0.dll
+api-ms-win-core-heap-l1-1-0.dll
+api-ms-win-core-heap-l2-1-0.dll
+api-ms-win-core-interlocked-l1-1-0.dll
+api-ms-win-core-io-l1-1-0.dll
+api-ms-win-core-libraryloader-l1-2-0.dll
+api-ms-win-core-libraryloader-l1-2-1.dll
+api-ms-win-core-localization-l1-2-0.dll
+api-ms-win-core-memory-l1-1-0.dll
+api-ms-win-core-namespace-l1-1-0.dll
+api-ms-win-core-processthreads-l1-1-0.dll
+api-ms-win-core-processthreads-l1-1-1.dll
+api-ms-win-core-profile-l1-1-0.dll
+api-ms-win-core-psapi-l1-1-0.dll
+api-ms-win-core-psm-app-l1-1-0.dll
+api-ms-win-core-realtime-l1-1-0.dll
+api-ms-win-core-registry-l1-1-0.dll
+api-ms-win-core-registry-l1-1-1.dll
+api-ms-win-core-rtlsupport-l1-1-0.dll
+api-ms-win-core-string-l1-1-0.dll
+api-ms-win-core-synch-l1-1-0.dll
+api-ms-win-core-synch-l1-2-0.dll
+api-ms-win-core-synch-l1-2-1.dll
+api-ms-win-core-sysinfo-l1-1-0.dll
+api-ms-win-core-threadpool-l1-2-0.dll
+api-ms-win-core-util-l1-1-0.dll
+api-ms-win-core-winrt-error-l1-1-0.dll
+api-ms-win-core-winrt-error-l1-1-1.dll
+api-ms-win-core-winrt-l1-1-0.dll
+api-ms-win-core-winrt-robuffer-l1-1-0.dll
+api-ms-win-core-winrt-string-l1-1-0.dll
+api-ms-win-crt-private-l1-1-0.dll
+api-ms-win-crt-runtime-l1-1-0.dll
+api-ms-win-crt-string-l1-1-0.dll
+api-ms-win-devices-config-l1-1-1.dll
+api-ms-win-eventing-provider-l1-1-0.dll
+api-ms-win-security-base-l1-1-0.dll
+api-ms-win-security-sddl-l1-1-0.dll
+api-ms-win-shcore-taskpool-l1-1-0.dll
+APPID
+arguments
+assignedPriority
+AsyncActionCompletedHandler
+AsyncOperationCompletedHandler`1
+AsyncOperationCompletedHandler`1<Windows.Devices.Lights.Lamp>
+AsyncOperationCompletedHandler`1<Windows.Devices.Lights.LampArray>
+AsyncOperationCompletedHandler`1<Windows.Storage.Streams.IBuffer>
+ATL$__a
+ATL$__z
+Attempted to activate LampFactory
+Attempting to find LampArray
+B 9H$tEH
+B 9H$tJH
+bad allocation
+bad array new length
+bcrypt.dll
+BCryptCloseAlgorithmProvider
+BCryptCreateHash
+BCryptDestroyHash
+BCryptFinishHash
+BCryptGenRandom
+BCryptHashData
+BCryptOpenAlgorithmProvider
+C H9C
+C@u,H
+C++/WinRT version:2.0.250303.7
+C9fD97u-
+callContext
+CallContext:[%hs] 
+callerModule
+callerReturnAddressOffset
+Can't append effect after playlist has been started
+Can't append effect that has already been added to a playlist
+Can't send or receive multiple vendor messages simultaneously
+Can't set lamp state with this object outside of originally invoked handler
+Can't set property after effect has been added to playlist
+Can't set property after playlist has been started
+Can't start a playlist without containing any effects
+CapabilitiesColor
+CapabilitiesWhite
+catalogOpenResult
+cbLength
+CHH;CPt
+CL;CH
+CL;D$0s
+ClientSignal
+CloseHandle
+ClosePrivateNamespace
+CloseThreadpoolTimer
+CloseThreadpoolWait
+CM_Register_Notification
+CM_Unregister_Notification
+CoCreateFreeThreadedMarshaler
+CoCreateInstance
+CoDecrementMTAUsage
+CoGetInterfaceAndReleaseStream
+CoIncrementMTAUsage
+CoInitializeEx
+Color
+colorSupported
+com.microsoft.windows.lighting
+CoMarshalInterface
+combase.dll
+command
+CompanyName
+Completed successfully
+context
+ControlledByForegroundApp
+controlTimeInSeconds
+ConvertSidToStringSidW
+ConvertStringSecurityDescriptorToSecurityDescriptorW
+CopySid
+CoReleaseMarshalData
+CoreMessaging.dll
+CoreUICallCreateConversationHost
+CoreUICallReceive
+CoreUICallSend
+CoreUICreate
+CoTaskMemAlloc
+CoTaskMemFree
+CoTaskMemRealloc
+Couldn't find LampArray device
+CoUninitialize
+CoWaitForMultipleHandles
+CpH;Cxt
+CreateBoundaryDescriptorW
+CreateEventExW
+CreateEventW
+CreateFileW
+CreateIoCompletionPort
+CreateMutexExW
+CreatePrivateNamespaceW
+CreateSemaphoreExW
+CreateStreamOnHGlobal
+CreateThread
+CreateThreadpoolTimer
+CreateThreadpoolWait
+ctfmon.exe
+currentContextId
+currentContextMessage
+currentContextName
+D;\$$}8
+D;CT|
+D;d$ 
+D;D$Ps
+D;GT|
+D;KT|
+D;l$H
+D;NT}#E
+D;NT|
+D;OT|
+D;t$ 
+D;t$(
+D:(A;;GA;;;SY)(A;;0x001F0003;;;WD)(A;;0x001F0003;;;AC)(A;;0x001F0003;;;S-1-15-3-1024-1502825166-1963708345-2616377461-2562897074-4192028372-3968301570-1997628692-1435953622)
+D:(A;;GA;;;WD)
+d:\os\tools\BamoCodegen\Inc\BamoAsyncOperationCoordinator.inl
+d:\os\tools\BamoCodegen\Inc\BamoBufferingMessageCallHost.inl
+d:\os\tools\BamoCodegen\Inc\BamoConnection.h
+d:\os\tools\BamoCodegen\Inc\BamoConnection.inl
+d:\os\tools\BamoCodegen\Inc\BamoImplObject.inl
+d:\os\tools\BamoCodegen\Inc\BamoPeer.inl
+d:\os\tools\BamoCodegen\Inc\BamoPrincipal.inl
+d:\os\tools\BamoCodegen\Inc\BamoProxy.inl
+d:\os\tools\BamoCodegen\Inc\BamoStub.inl
+D$ 8j
+D$ E3
+D$ g}
+D$(E3
+D$(M;
+D$(M;G
+D$@E3
+d$@H;
+D$@I+
+D$`E3
+d$`H90usI
+D$$fD
+D$09B
+D$0E3
+D$8;QXw
+D$8E3
+d$8L;
+D$hD8h
+D$HE3
+D$HfD
+D$LMc
+D$pE3
+D$pL;
+D$XE3
+D$XH+D$HH
+D$ZL+
+D8{8t
+D8}Ht!M
+D8d$P
+D8d$Pu
+D8d$Q
+D8d$R
+D8e@u
+D8eHu'H
+D8s9t
+D8uXu7H
+D9;}4H
+D9|$Pu
+D93}CH
+D9AT~
+D9d$(
+D9FT~<E
+D9FT~CE
+D9GT~?L
+D9GT~%H
+D9KT~x
+D9l$(
+D9l$(u
+D9l$h
+D9l$pt(
+D9NT~GL
+D9OT~8L
+D9t$4
+D9t$H
+DebugBreak
+DebugMessage
+DecodePointer
+DelayLoadFailureHook
+DeleteBoundaryDescriptor
+DeleteCriticalSection
+deque<T> too long
+Description
+deviceAvailable
+deviceBecameAvailable
+DeviceCount
+deviceFamily
+deviceHandle
+deviceId
+DeviceIoControl
+deviceMode
+dH97u
+DisableThreadLibraryCalls
+DllCanUnloadNow
+DllGetActivationFactory
+DllGetClassObject
+dueTimeDiff
+DuplicateHandle
+DynamicLightingToastInvokedTipTest
+E;FT|
+EJ~Rs\
+en-US
+enabled
+EnabledFeatureUsage
+EncodePointer
+EnterCriticalSection
+errorCode
+errors
+EventActivityIdControl
+EventGuid
+EventRegister
+EventSetInformation
+EventType
+EventUnregister
+EventWriteTransfer
+Examining LampArray from cache
+Exception
+F H9A
+F H9G
+f94Gu
+FailFast
+failureCount
+failureId
+failureType
+FallbackError
+fB94@u
+fB94Bu
+fC9<Fu
+fD9!H
+fD9<{u
+fD9<Ou
+fD94Au
+fD94Hu
+fD94Ju
+fD94Ku
+fD94Ou
+fD94Vu
+featureBaseVersion
+FeatureError
+featureId
+featureStage
+FeatureUsage
+FeatureVariantUsage
+featureVersion
+fF9,Cu
+fF9<@u
+fF94@u
+fffffff
+fG9<Au
+FileDescription
+fileName
+FileVersion
+flags
+FormatMessageW
+fothk$fogrp
+Found matching LampArray from cache
+Found the default Lamp device
+Foundation
+FreeLibrary
+FreeLibraryAndExitThread
+function
+FunctionName
+G 9H$t
+gAmbientLightConversation
+getActivationFactoryResult
+GetCurrentProcess
+GetCurrentProcessId
+GetCurrentThread
+GetCurrentThreadId
+GetLastError
+GetLengthSid
+GetModuleFileNameA
+GetModuleHandleExW
+GetModuleHandleW
+GetOverlappedResult
+GetPackageFamilyNameFromToken
+GetPackageFullNameFromToken
+GetProcAddress
+GetProcessHeap
+GetQueuedCompletionStatus
+GetRestrictedErrorInfo
+GetSystemTimeAsFileTime
+GetTickCount64
+GetTokenInformation
+Green
+H SUVWH
+H t1H
+H VWAVH
+h_^[]
+H_^][
+H;_ tqM
+H;_hr
+H;_Pr
+H;{ t
+H;{(t
+H;{0t
+H;\$8u
+H;C t
+H;K t
+H;L$P
+H;L$PI
+H;NXu
+H;Q r
+H;s0u
+H9{(t/H
+H9} t"H
+H9}0t"H
+H9}0tXH9}(tRH
+H9^(t;H
+H9>t)H
+H9A@t
+H9O0u)H
+H9qptH
+H9spt&H
+H9T$`uhH
+H9whv
+H9wPv
+H9wXt;H
+H9Y t?H
+H9y t7H
+H9Y@t
+H9y0t6H
+HA_A^_^[]
+hA_A^_^][
+hA_A^A]A\_^[]
+HA_A^A]A\_^][
+HA^_^[
+HcD$0
+HcL$ HcD$$H
+HcT$ L
+HeapAlloc
+HeapFree
+HRESULT
+HSTRING_UserFree
+HSTRING_UserFree64
+HSTRING_UserMarshal
+HSTRING_UserMarshal64
+HSTRING_UserSize
+HSTRING_UserSize64
+HSTRING_UserUnmarshal
+HSTRING_UserUnmarshal64
+I D9y
+I;I t
+I9~pu
+I9Q I
+IAsyncAction
+IAsyncOperation`1
+IAsyncOperation`1<Windows.Devices.Lights.Lamp>
+IAsyncOperation`1<Windows.Devices.Lights.LampArray>
+IAsyncOperation`1<Windows.Storage.Streams.IBuffer>
+Inconsistent state data size in WNF callback
+Inconsistent state data size in wnf_query
+InitializeCriticalSection
+InitializeCriticalSectionAndSpinCount
+InitializeCriticalSectionEx
+InitializeSListHead
+InitializeSRWLock
+InitOnceBeginInitialize
+InitOnceComplete
+InitOnceExecuteOnce
+IntensityColor
+IntensityWhite
+InterlockedPushEntrySList
+InternalName
+invalid stoi argument
+invalid string position
+isAmbientModeOnlyControl
+isApplied
+IsAvailable
+IsDebuggerPresent
+isErrorCodeExpected
+IsErrorPropagationEnabled
+isGdkCaller
+isGdkConsumer
+IsLightIntensityAdjustable
+IsSupported
+IsValidSid
+IsWellKnownSid
+IT$`H
+J 9A$t
+Ji"R<
+K(H9{
+K(H9s
+K32GetProcessImageFileNameW
+Kernel-ProductInfo
+kernel32.dll
+kernelbase.dll
+L;C8u
+L+WpI+
+l$ A:
+L$ E3
+L$ H;
+L$ SH
+L$ SVWH
+L$ SWH
+L$ UVWATAUAVAWH
+l$ VWATAVAWH
+l$ VWAVH
+L$ WH
+L$(E3
+L$(H;
+L$@E3
+L$@H3
+L$@L;
+L$`E3
+L$`H3
+l$`u)L
+L$0H;
+L$0H;s u
+L$0H3
+L$89T$8u
+l$8H;
+L$8H+
+L$8H3
+L$8I+
+L$8LcL
+L$8Nc
+L$DE2
+L$hH+
+L$HH3
+L$HI;
+l$PH;
+L$pH3
+L$XE3
+L$XfD
+L$XH3
+L9.tYL
+L9{Hu
+L9} t
+L98uCH
+L9D$8w
+L9t$(w
+L9Xpt&H
+LampArray buffer replaced - modify cache with replacement
+LampArray connected - adding to cache
+LampArray disconnected
+LampArrayApiCallStats
+LampArrayControlTipTest
+LampArrayDeviceManager::FindLampArray
+LampArrayDeviceManager::OnSipcBufferStatus
+LampArrayDeviceManager::OnSipcEndpointStatus
+LampArrayDeviceManagerOwner
+LampArrayEffectWorker::WorkerThreadProc
+LampArrayEffectWorker::WorkerThreadProc ready early
+LampArrayLampCountMismatchTest
+LampArrayPrivate::NotifyAvailabilityChanged
+LampArrayResultError
+LeaveCriticalSection
+LegalCopyright
+length
+lh0CwL
+LightingProviderList
+LightingProviderTipTest
+LightsAPITracing
+lineNumber
+LoadLibraryExW
+LoadLibraryW
+LoadStringW
+Local\SM0:%lu:%lu:%hs
+LocalAlloc
+LocalFree
+LogHr
+LogNt
+LogStagedFeatureUsage
+m4H+L$HH
+M97t L
+M9HPt$E8
+map/set too long
+McFT3
+memcmp
+memcpy
+memmove
+MEMORY CORRUPTION: Calling code is leaking an activity thread-watcher and releasing it on another thread
+memset
+message
+Message size too large
+MessageId is invalid
+Method
+Method_FromIdAsync
+Method_GetDeviceSelector
+Method_GetIndicesForKey
+Method_GetIndicesForPurposes
+Method_GetLampInfo
+Method_RequestMessageAsync
+Method_SendMessageAsync
+Method_SetColor
+Method_SetColorForIndex
+Method_SetColorsForIndices
+Method_SetColorsForKey
+Method_SetColorsForKeys
+Method_SetColorsForPurposes
+Method_SetSingleColorForIndices
+metrics
+Microsoft
+Microsoft Corporation
+Microsoft.Windows.Devices.Lights
+Microsoft.Windows.DynamicLightingToastHandler
+Microsoft.Windows.Wil.FeatureLogging
+MicrosoftTelemetryAssertTriggeredUM
+minATL$__a
+minATL$__m
+minATL$__r
+minATL$__z
+module
+ms-settings:personalization-lighting
+Msg:[%ws] 
+msvcp_win.dll
+MultiByteToWideChar
+NdrDllCanUnloadNow
+NdrDllGetClassObject
+NdrOleAllocate
+NdrOleFree
+newGlobalListSize
+newLampCount
+newRelativeTime
+nextDueTime
+nl?RuntimeClassInitialize@LampServer@Lights@Devices@Windows@@QEAAJPEAUHSTRING__@@@Z
+No default Lamp devices found, using the first enabled device available
+No devices found, returning nullptr
+No enabled devices available, returning nullptr
+NonImmersivePackage
+NotifyAmbientManagerUninit
+NotifyInvalidConnectionTipTest
+NtAlpcAcceptConnectPort
+NtAlpcCancelMessage
+NtAlpcConnectPort
+NtAlpcCreatePortSection
+NtAlpcCreateSectionView
+NtAlpcDeletePortSection
+NtAlpcDeleteSectionView
+NtAlpcDisconnectPort
+NtAlpcSendWaitReceivePort
+NtAssociateWaitCompletionPacket
+NtCancelWaitCompletionPacket
+NtCreateWaitCompletionPacket
+NtDelayExecution
+ntdll.dll
+NtQueryLicenseValue
+NtQueryWnfStateData
+NtTerminateProcess
+NtUpdateWnfStateData
+o\$PH
+oD$ f
+oL$0f
+ole32
+OLEAUT32.dll
+onecore\internal\sdk\inc\wil/Staging.h
+onecore\internal\sdk\inc\wil\opensource/wil/registry.h
+onecore\internal\sdk\inc\wil\opensource\wil\resource.h
+onecore\internal\sdk\inc\wil\opensource\wil\result_macros.h
+onecore\internal\sdk\inc\wil\opensource\wil\win32_helpers.h
+onecore\internal\sdk\inc\wil\opensource\wil\winrt.h
+onecore\internal\sdk\inc\wil\Resource.h
+onecoreuap\drivers\lights\ambientlightingserver\lib\ambientserverbamo.cpp
+onecoreuap\drivers\lights\ambientlightingserver\lib\ambientserverprincipal.cpp
+onecoreuap\drivers\lights\ambientlightingserver\lib\callbackhelper.cpp
+onecoreuap\drivers\lights\ambientlightingserver\lib\lamparraydevice.cpp
+onecoreuap\drivers\lights\ambientlightingserver\lib\objfre\amd64\AmbientLighting.bamo.h
+onecoreuap\drivers\lights\inc\RelativeTime.h
+onecoreuap\drivers\lights\winrt\lib\ambientclient.cpp
+onecoreuap\drivers\lights\winrt\lib\ambientdevicemappingchangedeventargs.cpp
+onecoreuap\drivers\lights\winrt\lib\ambientmanager.cpp
+onecoreuap\drivers\lights\winrt\lib\ambientnotification.cpp
+onecoreuap\drivers\lights\winrt\lib\ambientserver.cpp
+onecoreuap\drivers\lights\winrt\lib\kdtree.cpp
+onecoreuap\drivers\lights\winrt\lib\lamparray.cpp
+onecoreuap\drivers\lights\winrt\lib\lamparraybitmapeffect.cpp
+onecoreuap\drivers\lights\winrt\lib\lamparraybitmapeffectfactory.cpp
+onecoreuap\drivers\lights\winrt\lib\lamparraybitmaprequestedeventargs.cpp
+onecoreuap\drivers\lights\winrt\lib\lamparrayblinkeffect.cpp
+onecoreuap\drivers\lights\winrt\lib\lamparrayblinkeffectfactory.cpp
+onecoreuap\drivers\lights\winrt\lib\lamparraycolorrampeffect.cpp
+onecoreuap\drivers\lights\winrt\lib\lamparraycolorrampeffectfactory.cpp
+onecoreuap\drivers\lights\winrt\lib\lamparraycustomeffect.cpp
+onecoreuap\drivers\lights\winrt\lib\lamparraycustomeffectfactory.cpp
+onecoreuap\drivers\lights\winrt\lib\lamparraydevicemanager.cpp
+onecoreuap\drivers\lights\winrt\lib\lamparraydevicewatcher.cpp
+onecoreuap\drivers\lights\winrt\lib\lamparraydevicewatcherprivate.cpp
+onecoreuap\drivers\lights\winrt\lib\LampArrayEffect.h
+onecoreuap\drivers\lights\winrt\lib\LampArrayEffectIterator.h
+onecoreuap\drivers\lights\winrt\lib\lamparrayeffectplaylist.cpp
+onecoreuap\drivers\lights\winrt\lib\lamparrayeffectplaylistprivate.cpp
+onecoreuap\drivers\lights\winrt\lib\lamparrayeffectworker.cpp
+onecoreuap\drivers\lights\winrt\lib\lamparrayfactory.cpp
+onecoreuap\drivers\lights\winrt\lib\lamparrayprivate.cpp
+onecoreuap\drivers\lights\winrt\lib\lamparraysolideffect.cpp
+onecoreuap\drivers\lights\winrt\lib\lamparraysolideffectfactory.cpp
+onecoreuap\drivers\lights\winrt\lib\lamparraytelemetry.cpp
+onecoreuap\drivers\lights\winrt\lib\lamparrayupdaterequestedeventargs.cpp
+onecoreuap\drivers\lights\winrt\lib\lampinfo.cpp
+onecoreuap\drivers\lights\winrt\lib\refcountedobject.cpp
+OpenEventW
+OpenPrivateNamespaceW
+OpenProcess
+OpenProcessToken
+OpenSemaphoreW
+OriginalFilename
+originatingContextId
+originatingContextMessage
+originatingContextName
+originCallerModule
+originCallerReturnAddressOffset
+originFile
+originLineNumber
+originModule
+originName
+ot$ L
+oT$@f
+OutputDebugStringW
+PA_A^_^[
+pA_A^_^]
+PA_A^A]A\_^]
+PA_A^A\_^[]
+PA_A^A\_^][
+PA^_^[]
+PA^_^][
+packageFamilyName
+packageInstallingResult
+packageName
+packageUninstallingResult
+packageUpdatedResult
+paramBufferLength
+PartA_PrivTags
+priorLampCount
+process
+processName
+productId
+ProductName
+ProductVersion
+PropGet_BoundingBox
+PropGet_BrightnessLevel
+PropGet_Color
+PropGet_DeviceId
+PropGet_HardwareProductId
+PropGet_HardwareVendorId
+PropGet_HardwareVersion
+PropGet_IsAvailable
+PropGet_IsColorSettable
+PropGet_IsConnected
+PropGet_IsEnabled
+PropGet_LampArrayKind
+PropGet_MinUpdateInterval
+PropGet_SupportsVirtualKeys
+PropSet_BrightnessLevel
+PropSet_Color
+PropSet_IsEnabled
+PropVariantClear
+providerList
+providerName
+Providers
+PsmRegisterAppStateChangeNotification
+PsmUnregisterAppStateChangeNotification
+pToastInvoked
+Q<ueH
+QueryPerformanceCounter
+QueryPerformanceFrequency
+QueryUnbiasedInterruptTime
+QueueUserAPC
+quiesced
+RaiseException
+RaiseFailFastException
+reason
+reason::class_not_registered
+reason::error_code_is_expected
+reason::error_code_is_not_expected
+reason::is_external_provider
+reason::is_inbox_provider
+reason::lamp_count_changed
+reason::other_general_failure
+reason::service_disabled
+reason::toast_invocation_failure
+RegCloseKey
+RegCreateKeyExW
+RegDeleteTreeW
+RegEnumKeyExW
+RegEnumValueW
+RegGetValueW
+RegNotifyChangeKeyValue
+RegOpenKeyExW
+RegQueryInfoKeyW
+RegSetKeyValueW
+RegSetValueExW
+relativeTime
+ReleaseMutex
+ReleaseSemaphore
+ReleaseSRWLockExclusive
+ReleaseSRWLockShared
+Requesting LampArray creation
+ResetEvent
+ResolveDelayLoadedAPI
+Result
+resultBufferLength
+retries
+Retrying to find LampArray devices
+ReturnHr
+ReturnNt
+RevertToSelf
+rJfD97w
+RoActivateInstance
+RoGetActivationFactory
+RoGetAgileReference
+RoGetBufferMarshaler
+RoGetMatchingRestrictedErrorInfo
+RoInitialize
+RoOriginateError
+RoOriginateErrorW
+RoOriginateLanguageException
+RoReportFailedDelegate
+RoTransformError
+RoUninitialize
+RPCRT4.dll
+rtI;6toH
+RtlCaptureContext
+RtlCaptureStackBackTrace
+RtlDisownModuleHeapAllocation
+RtlDllShutdownInProgress
+RtlGetDeviceFamilyInfoEnum
+RtlInitUnicodeString
+RtlNotifyFeatureUsage
+RtlNtStatusToDosErrorNoTeb
+RtlQueryFeatureConfiguration
+RtlRegisterFeatureConfigurationChangeNotification
+RtlSubscribeWnfStateChangeNotification
+RtlUnregisterFeatureConfigurationChangeNotification
+RtlUnsubscribeWnfStateChangeNotification
+S:(ML;;NW;;;LW)D:(A;;GA;;;WD)(A;;GA;;;%s)(A;;GA;;;%s)
+s|IcNTH
+Selector
+ServerSignal
+SetEvent
+SetHandleInformation
+SetLastError
+SetRestrictedErrorInfo
+SetThreadpoolTimer
+SetThreadpoolWait
+SetThreadPriority
+SHA256
+SHHiCX
+SHTaskPoolAllowThreadReuse
+SHTaskPoolQueueTask
+SIPC buffer changed
+SIPC endpoint changed
+SIPC_
+Sleep
+SleepConditionVariableCS
+SleepEx
+sleepExMilliseconds
+SOFTWARE\Microsoft\Lighting
+SOFTWARE\Microsoft\Lighting\Devices\
+SOFTWARE\Microsoft\Lighting\Providers\Unattend
+Started
+state
+stateChanged
+Status
+std::exception: %hs
+stoi argument out of range
+string resource %d not found
+string too long
+StringFileInfo
+StringFromCLSID
+SUVWATAUAVAWH
+SUVWAVAWH
+SUVWAVH
+SUVWH
+SVWATAUAVAWH
+SVWAVAWH
+SVWAVH
+System.Devices.InterfaceClassGuid:="{4D1E55B2-F16F-11CF-88CB-001111000030}" AND System.Devices.InterfaceEnabled:=System.StructuredQueryType.Boolean#True AND System.DeviceInterface.Hid.UsagePage:=89 AND System.DeviceInterface.Hid.UsageId:=1
+System.Devices.InterfaceClassGuid:="%ws" AND System.Devices.InterfaceEnabled:=System.StructuredQueryType.Boolean#True
+t!D8=*
+t)@:~
+t\@8=[w
+T$ E3
+T$ H;
+T$ I#
+t$ UH
+t$ UWATAVAWH
+t$ UWATH
+t$ UWAVH
+t$ UWAWH
+t$ WAUAVH
+t$ WH
+T$@E3
+T$@H+
+t$@H9_
+T$0E+
+T$0E3
+t$0L94
+T$8M;
+t$HE3
+T$PL;
+t$xD8~
+T$XH+
+t5fA9(t/I
+t7SVWAVH
+tBL;R
+teD9I t_E3
+TestClose
+TestControlReporting
+TestCreate
+TestQueryData
+TestReport
+TestUnlockData
+threadId
+timeAfterThisUpdate
+timeUntilNextUpdate
+toastInvoked
+toastStatus
+Translation
+TryEnterCriticalSection
+tsD8%
+tZH9S
+u:H9O
+u.D8u
+u'H;s u
+u"A8y
+u"A8z
+u8E9ex
+uBD9T$Pu;L
+unattendDefault
+UnattendProcessed
+Unexpected buffer status
+Unexpected endpoint status
+Unknown event
+Unknown event received
+Unknown exception
+USVWATAUAVAWH
+USVWATAVAWH
+USVWAVH
+UUUUtj
+UUUUtR
+UUUUtTM+
+UUUUUUU
+UVWATAUAVAWH
+UVWATAVH
+UVWAVAWH
+UWATAVAWH
+UWAVH
+UWAWH
+uzD;V
+v:@8u
+v>D8}
+v>D8e
+v>D8u
+Value
+VarFileInfo
+variant
+variantKind
+vector too long
+vendorId
+version
+vHH9>
+VirtualProtect
+VS_VERSION_INFO
+VWATAVAWH
+VWAVH
+VXH;V`t
+W<u"H
+WaitForMultipleObjects
+WaitForSingleObject
+WaitForSingleObjectEx
+WaitForThreadpoolTimerCallbacks
+WaitForThreadpoolWaitCallbacks
+waitInterval
+WaitOnAddress
+WakeAllConditionVariable
+WakeByAddressAll
+WATAUAVAWH
+WAVAWH
+wcsnlen
+wcsrchr
+wHH9.s<H
+whH9w@t>H
+WideCharToMultiByte
+WIL Exception
+WilError_03
+WilFailureNotifyWatchers
+wilResult
+WilStaging_02
+WilStagingCppFeatures$__b
+WilStagingCppFeatures$__m
+WilStagingCppFeatures$__y
+Windows
+Windows Runtime Lights DLL
+Windows::Devices::Lights::Effects::LampArrayBitmapEffect::SetColorsFromBitmap
+Windows::Devices::Lights::Effects::LampArrayBitmapEffect::UpdateInternalLampState
+Windows::Devices::Lights::LampArrayFactory::FromIdAsync
+Windows::Devices::Lights::LampArrayPrivate::NotifyAvailabilityChanged
+Windows::Devices::Lights::LampArrayPrivate::SetColor
+Windows.ApplicationModel.AppExtensions.AppExtensionCatalog
+Windows.Devices.Enumeration.DeviceInformation
+Windows.Devices.Lights.dll
+Windows.Devices.Lights.Effects.LampArrayBitmapEffect
+Windows.Devices.Lights.Effects.LampArrayBitmapRequestedEventArgs
+Windows.Devices.Lights.Effects.LampArrayBlinkEffect
+Windows.Devices.Lights.Effects.LampArrayColorRampEffect
+Windows.Devices.Lights.Effects.LampArrayCustomEffect
+Windows.Devices.Lights.Effects.LampArrayEffectPlaylist
+Windows.Devices.Lights.Effects.LampArraySolidEffect
+Windows.Devices.Lights.Internal.AmbientDeviceMappingChangedEventArgs
+Windows.Devices.Lights.Internal.AmbientManager
+Windows.Devices.Lights.Internal.AmbientServer
+Windows.Devices.Lights.Internal.ILampArrayStaticsPrivate.FromIdAsync
+Windows.Devices.Lights.Internal.LampArrayAddedEventArgs
+Windows.Devices.Lights.Internal.LampArrayDeviceWatcher
+Windows.Devices.Lights.Internal.LampArrayRemovedEventArgs
+Windows.Devices.Lights.Lamp
+Windows.Devices.Lights.Lamp.FromIdAsync
+Windows.Devices.Lights.Lamp.GetDefaultAsync
+Windows.Devices.Lights.LampArray
+Windows.Devices.Lights.LampArray.FromIdAsync
+Windows.Devices.Lights.LampArray.RequestMessageAsync
+Windows.Devices.Lights.LampArray.SendMessageAsync
+Windows.Devices.Lights.LampAvailabilityChangedEventArgs
+Windows.Devices.Lights.LampInfo
+Windows.Devices.Lights.pdb
+Windows.Foundation.AsyncOperationCompletedHandler`1<Windows.Devices.Lights.Lamp>
+Windows.Foundation.AsyncOperationCompletedHandler`1<Windows.Devices.Lights.LampArray>
+Windows.Foundation.AsyncOperationCompletedHandler`1<Windows.Storage.Streams.IBuffer>
+Windows.Foundation.Collections.IIterator`1<Windows.Devices.Lights.Effects.ILampArrayEffect>
+Windows.Foundation.Diagnostics.AsyncCausalityTracer
+Windows.Foundation.IAsyncAction
+Windows.Foundation.IAsyncOperation`1<Windows.Devices.Lights.Lamp>
+Windows.Foundation.IAsyncOperation`1<Windows.Devices.Lights.LampArray>
+Windows.Foundation.IAsyncOperation`1<Windows.Storage.Streams.IBuffer>
+Windows.Foundation.IReference`1<Windows.UI.Color>
+Windows.Graphics.Imaging.BitmapDecoder
+Windows.Graphics.Imaging.BitmapEncoder
+Windows.Graphics.Imaging.SoftwareBitmap
+Windows.Storage.Streams.Buffer
+Windows.Storage.Streams.DataReader
+Windows.Storage.Streams.IBuffer
+Windows.Storage.Streams.InMemoryRandomAccessStream
+Windows.UI.Colors
+WindowsCompareStringOrdinal
+WindowsCreateString
+WindowsCreateStringReference
+WindowsDeleteString
+WindowsDuplicateString
+WindowsGetStringRawBuffer
+WindowsIsStringEmpty
+WindowsLighting
+WindowsStringHasEmbeddedNull
+winrt::hresult_error: %ls
+wVI;H
+x_^[]
+X_^][
+x)D9c@t
+x1;_T},H
+xA_A^_[
+xA_A^_^[]
+XA_A^_^][
+XA_A^A]A\_^[]
+XA_A^A]A\_^][
+xtH9]
+Y@H9;u%H
+YpL9#utH

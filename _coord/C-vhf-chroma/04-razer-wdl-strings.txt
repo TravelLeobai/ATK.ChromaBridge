@@ -1,0 +1,322 @@
+=== 2026-12-15T21:00:21.3162734+08:00 === read-only string extraction
+--- binary search ---
+
+--- strings matching keywords: C:\Users\黎翱白Leobai\AppData\Local\Razer\RazerAppEngine\User Data\Apps\Common\LampArray\rz_lamp_array_v1.0.46.0.dll ---
+total unique strings: 1265
+ 2023 Razer Inc. All rights reserved
+.?AV?$pid_formatter@Unull_scoped_padder@details@spdlog@@@details@spdlog@@
+.?AV?$pid_formatter@Vscoped_padder@details@spdlog@@@details@spdlog@@
+{} Establishing connection to WDL RPC with session
+{} Failed to build the full RazerWDL target path
+{} RazerWDL not signed by Razer
+{} RPC already connected
+\pipe\rzwdl_%s
+\Razer\RazerAppEngine\User Data\Apps\Common\LampArray
+\Razer\RazerAppEngine\User Data\Logs\rz_lamp_array.log
+C:\tools\jenkins-agent\workspace\rz-lamp-array_master\lamprpc\src\LampRpcClient.cpp
+C:\tools\jenkins-agent\workspace\rz-lamp-array_master\out\bin\rz_lamp_array.pdb
+CheckRpcCallback: {} RPC exception {} m_IsRpcConnected:{}
+GetLightingSettings
+Razer Inc.
+Razer Lamp Array Wrapper
+Razer USA Ltd.0
+Razer USA Ltd.1
+razerwdl
+razerwdlH
+rpc::LampRpcClient::ExecuteRpcServer
+rpc::LampRpcClient::FilterDuplicateLogs
+rpc::LampRpcClient::InitRpc
+rpc::LampRpcClient::JsonApi
+rpc::LampRpcClient::KillProcessByName
+rpc::LampRpcClient::OnLampArrayCallback
+rpc::LampRpcClient::parseDeviceIds
+rpc::LampRpcClient::RemoveUwpPackage
+rpc::LampRpcClient::SetCallback
+rpc::LampRpcClient::SetupRpc
+rpc::LampRpcClient::Shutdown
+rpc::LampRpcClient::StartRpcServer
+rpc::LampRpcClient::Startup
+rpc::LampRpcClient::StartWatcher
+rpc::LampRpcClient::StopWatcher
+rz_lamp_array
+rz_lamp_array.dll
+RzLampArray
+RzLampArray.json
+Software\Microsoft\Lighting
+Software\Microsoft\Lighting\Devices
+Software\Microsoft\Lighting\Providers
+wdlrpc_cH
+
+--- strings matching keywords: C:\Users\黎翱白Leobai\AppData\Local\Razer\RazerAppEngine\User Data\Apps\Common\LampArray\razerwdl.exe ---
+total unique strings: 7075
+ 2023 Razer Inc. All rights reserved
+.?AU?$delegate@U?$AsyncOperationCompletedHandler@ULampArray@Lights@Devices@Windows@winrt@@@Foundation@Windows@winrt@@Ushared_type@?1???$wait_for_completed@U?$IAsyncOperation@ULampArray@Lights@Devices@Windows@winrt@@@Foundation@Windows@winrt@@@impl@4@YA?A_PAEBU?$IAsyncOperation@ULampArray@Lights@Devices@Windows@winrt@@@234@I@Z@@impl@winrt@@
+.?AU?$delegate@U?$TypedEventHandler@UDeviceWatcher@Enumeration@Devices@Windows@winrt@@UDeviceInformation@2345@@Foundation@Windows@winrt@@V<lambda_12_>@?0???$?0VImpl@LampDevices@rzlamp@@P8012@EAAXUIDeviceWatcher@Enumeration@Devices@Windows@winrt@@UIDeviceInformation@4567@@Z@1234@QEAA@PEAVImpl@LampDevices@rzlamp@@P8678@EAAXUIDeviceWatcher@Enumeration@Devices@34@UIDeviceInformation@Enumeration@Devices@34@@Z@Z@@impl@winrt@@
+.?AU?$delegate@U?$TypedEventHandler@UDeviceWatcher@Enumeration@Devices@Windows@winrt@@UDeviceInformationUpdate@2345@@Foundation@Windows@winrt@@V<lambda_13_>@?0???$?0VImpl@LampDevices@rzlamp@@P8012@EAAXUIDeviceWatcher@Enumeration@Devices@Windows@winrt@@UIDeviceInformationUpdate@4567@@Z@1234@QEAA@PEAVImpl@LampDevices@rzlamp@@P8678@EAAXUIDeviceWatcher@Enumeration@Devices@34@UIDeviceInformationUpdate@Enumeration@Devices@34@@Z@Z@@impl@winrt@@
+.?AU?$delegate@U?$TypedEventHandler@ULampArray@Lights@Devices@Windows@winrt@@UIInspectable@Foundation@45@@Foundation@Windows@winrt@@V<lambda_14_>@?0???$?0VImpl@LampDevices@rzlamp@@P8012@EAAXULampArray@Lights@Devices@Windows@winrt@@UIInspectable@Foundation@67@@Z@1234@QEAA@PEAVImpl@LampDevices@rzlamp@@P8678@EAAXULampArray@Lights@Devices@34@UIInspectable@234@@Z@Z@@impl@winrt@@
+.?AU?$implements_delegate@U?$AsyncOperationCompletedHandler@ULampArray@Lights@Devices@Windows@winrt@@@Foundation@Windows@winrt@@Ushared_type@?1???$wait_for_completed@U?$IAsyncOperation@ULampArray@Lights@Devices@Windows@winrt@@@Foundation@Windows@winrt@@@impl@4@YA?A_PAEBU?$IAsyncOperation@ULampArray@Lights@Devices@Windows@winrt@@@234@I@Z@@impl@winrt@@
+.?AU?$implements_delegate@U?$TypedEventHandler@UDeviceWatcher@Enumeration@Devices@Windows@winrt@@UDeviceInformation@2345@@Foundation@Windows@winrt@@V<lambda_12_>@?0???$?0VImpl@LampDevices@rzlamp@@P8012@EAAXUIDeviceWatcher@Enumeration@Devices@Windows@winrt@@UIDeviceInformation@4567@@Z@1234@QEAA@PEAVImpl@LampDevices@rzlamp@@P8678@EAAXUIDeviceWatcher@Enumeration@Devices@34@UIDeviceInformation@Enumeration@Devices@34@@Z@Z@@impl@winrt@@
+.?AU?$implements_delegate@U?$TypedEventHandler@UDeviceWatcher@Enumeration@Devices@Windows@winrt@@UDeviceInformationUpdate@2345@@Foundation@Windows@winrt@@V<lambda_13_>@?0???$?0VImpl@LampDevices@rzlamp@@P8012@EAAXUIDeviceWatcher@Enumeration@Devices@Windows@winrt@@UIDeviceInformationUpdate@4567@@Z@1234@QEAA@PEAVImpl@LampDevices@rzlamp@@P8678@EAAXUIDeviceWatcher@Enumeration@Devices@34@UIDeviceInformationUpdate@Enumeration@Devices@34@@Z@Z@@impl@winrt@@
+.?AU?$implements_delegate@U?$TypedEventHandler@ULampArray@Lights@Devices@Windows@winrt@@UIInspectable@Foundation@45@@Foundation@Windows@winrt@@V<lambda_14_>@?0???$?0VImpl@LampDevices@rzlamp@@P8012@EAAXULampArray@Lights@Devices@Windows@winrt@@UIInspectable@Foundation@67@@Z@1234@QEAA@PEAVImpl@LampDevices@rzlamp@@P8678@EAAXULampArray@Lights@Devices@34@UIInspectable@234@@Z@Z@@impl@winrt@@
+.?AUshared_type@?1???$wait_for_completed@U?$IAsyncOperation@ULampArray@Lights@Devices@Windows@winrt@@@Foundation@Windows@winrt@@@impl@winrt@@YA?A_PAEBU?$IAsyncOperation@ULampArray@Lights@Devices@Windows@winrt@@@Foundation@Windows@2@I@Z@
+.?AUtype@?$abi@U?$AsyncOperationCompletedHandler@ULampArray@Lights@Devices@Windows@winrt@@@Foundation@Windows@winrt@@X@impl@winrt@@
+.?AUtype@?$abi@U?$TypedEventHandler@UDeviceWatcher@Enumeration@Devices@Windows@winrt@@UDeviceInformation@2345@@Foundation@Windows@winrt@@X@impl@winrt@@
+.?AUtype@?$abi@U?$TypedEventHandler@UDeviceWatcher@Enumeration@Devices@Windows@winrt@@UDeviceInformationUpdate@2345@@Foundation@Windows@winrt@@X@impl@winrt@@
+.?AUtype@?$abi@U?$TypedEventHandler@ULampArray@Lights@Devices@Windows@winrt@@UIInspectable@Foundation@45@@Foundation@Windows@winrt@@X@impl@winrt@@
+.?AV?$_Binder@U_Unforced@std@@P8LampArrayApi@wdlrpc@@EAAXAEBULampArrayDevice@rzlamp@@@ZPEAV34@AEBU?$_Ph@$00@2@@std@@
+.?AV?$_Binder@U_Unforced@std@@P8LampArrayApi@wdlrpc@@EAAXV?$basic_string_view@DU?$char_traits@D@std@@@2@_N@ZPEAV34@AEBU?$_Ph@$00@2@AEBU?$_Ph@$01@2@@std@@
+.?AV?$_Binder@U_Unforced@std@@P8LampArrayApi@wdlrpc@@EAAXV?$basic_string_view@DU?$char_traits@D@std@@@2@@ZPEAV34@AEBU?$_Ph@$00@2@@std@@
+.?AV?$_Binder@U_Unforced@std@@P8WdlRpcServer@wdlrpc@@EAAXPEBD@ZPEAV34@AEBU?$_Ph@$00@2@@std@@
+.?AV?$_Func_base@XAEBULampArrayDevice@rzlamp@@@std@@
+.?AV?$_Func_impl_no_alloc@V?$_Binder@U_Unforced@std@@P8LampArrayApi@wdlrpc@@EAAXAEBULampArrayDevice@rzlamp@@@ZPEAV34@AEBU?$_Ph@$00@2@@std@@XAEBULampArrayDevice@rzlamp@@@std@@
+.?AV?$_Func_impl_no_alloc@V?$_Binder@U_Unforced@std@@P8LampArrayApi@wdlrpc@@EAAXV?$basic_string_view@DU?$char_traits@D@std@@@2@_N@ZPEAV34@AEBU?$_Ph@$00@2@AEBU?$_Ph@$01@2@@std@@XV?$basic_string_view@DU?$char_traits@D@std@@@2@_N@std@@
+.?AV?$_Func_impl_no_alloc@V?$_Binder@U_Unforced@std@@P8LampArrayApi@wdlrpc@@EAAXV?$basic_string_view@DU?$char_traits@D@std@@@2@@ZPEAV34@AEBU?$_Ph@$00@2@@std@@XV?$basic_string_view@DU?$char_traits@D@std@@@2@@std@@
+.?AV?$_Func_impl_no_alloc@V?$_Binder@U_Unforced@std@@P8WdlRpcServer@wdlrpc@@EAAXPEBD@ZPEAV34@AEBU?$_Ph@$00@2@@std@@XPEBD@std@@
+.?AV?$pid_formatter@Unull_scoped_padder@details@spdlog@@@details@spdlog@@
+.?AV?$pid_formatter@Vscoped_padder@details@spdlog@@@details@spdlog@@
+.?AV<lambda_12_>@?0???$?0VImpl@LampDevices@rzlamp@@P8012@EAAXUIDeviceWatcher@Enumeration@Devices@Windows@winrt@@UIDeviceInformation@4567@@Z@?$TypedEventHandler@UDeviceWatcher@Enumeration@Devices@Windows@winrt@@UDeviceInformation@2345@@Foundation@Windows@winrt@@QEAA@PEAVImpl@LampDevices@rzlamp@@P8567@EAAXUIDeviceWatcher@Enumeration@Devices@34@UIDeviceInformation@9Devices@34@@Z@Z@
+.?AV<lambda_13_>@?0???$?0VImpl@LampDevices@rzlamp@@P8012@EAAXUIDeviceWatcher@Enumeration@Devices@Windows@winrt@@UIDeviceInformationUpdate@4567@@Z@?$TypedEventHandler@UDeviceWatcher@Enumeration@Devices@Windows@winrt@@UDeviceInformationUpdate@2345@@Foundation@Windows@winrt@@QEAA@PEAVImpl@LampDevices@rzlamp@@P8567@EAAXUIDeviceWatcher@Enumeration@Devices@34@UIDeviceInformationUpdate@9Devices@34@@Z@Z@
+.?AV<lambda_14_>@?0???$?0VImpl@LampDevices@rzlamp@@P8012@EAAXULampArray@Lights@Devices@Windows@winrt@@UIInspectable@Foundation@67@@Z@?$TypedEventHandler@ULampArray@Lights@Devices@Windows@winrt@@UIInspectable@Foundation@45@@Foundation@Windows@winrt@@QEAA@PEAVImpl@LampDevices@rzlamp@@P8567@EAAXULampArray@Lights@Devices@34@UIInspectable@234@@Z@Z@
+[install] Package file not signed by Razer ({})
+{} IsAvailable={}, IsConnected={} IsEnabled={} LampCount={} pd={}
+\pipe\rzwdl_%s
+\Razer\RazerAppEngine\User Data\Logs\razerwdl.log
+<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0" xmlns:asmv3="urn:schemas-microsoft-com:asm.v3"><assemblyIdentity version="1.0.0.0" name="RazerDynamicLighting"></assemblyIdentity><trustInfo xmlns="urn:schemas-microsoft-com:asm.v3"><security><requestedPrivileges><requestedExecutionLevel level="asInvoker" uiAccess="false"></requestedExecutionLevel></requestedPrivileges></security></trustInfo><msix xmlns="urn:schemas-microsoft-com:msix.v1" publisher="CN=Razer USA Ltd., O=Razer USA Ltd., L=Irvine, S=California, C=US" packageName="RazerDynamicLighting" applicationId="RazerDynamicLighting"></msix><asmv3:application><asmv3:windowsSettings><dpiAware xmlns="http://schemas.microsoft.com/SMI/2005/WindowsSettings">true</dpiAware><dpiAwareness xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">PerMonitorV2</dpiAwareness></asmv3:windowsSettings></asmv3:application></assembly>
+Another instance of RazerWDL is already running. Forcing it to exit...
+C:\tools\jenkins-agent\workspace\rz-lamp-array_master\out\bin\razerwdl.pdb
+C:\tools\jenkins-agent\workspace\rz-lamp-array_master\razerwdl\src\LampArrayApi.cpp
+C:\tools\jenkins-agent\workspace\rz-lamp-array_master\razerwdl\src\WdlRpcServer.cpp
+C:\tools\jenkins-agent\workspace\rz-lamp-array_master\razerwdl\src\WinMain.cpp
+C:\tools\jenkins-agent\workspace\rz-lamp-array_master\razerwdl\src\WinMainHelper.h
+connected
+Connected: {}
+containerId
+CreateHiddenWindow
+Device added: "{}" ({}) vid={} pid={} containerId={}
+effect_set_all_lamps_same_color
+Failed to create hidden window for WDL loop
+Failed to make WDL RPC path
+Failed to open LampArray ID "{}", error: {}
+Failed to set AvailabilityChanged event for LampArray ID "{}"
+Global\rzwdl_
+Lamp count: {}
+lamp_devices
+lampKind: {}
+OnDeviceAdded: "{}" ({}) vid={} pid={} containerId={}
+OnRzLampArrayCallback
+Parent process {0} (0x{0:X}) has finished, breaking out of the WDL loop...
+ParseContainerId: An unknown error occurred
+ParseContainerId: catch hresult_error code={}, message={}
+Razer Inc.
+Razer USA Ltd.0
+Razer USA Ltd.1
+Razer WDL Ambient Controller
+Razer WDL Ambient Lighting
+RazerWDL
+razerwdl.api
+razerwdl.rpc
+razerwdlH
+Running RazerWDL RPC service with parent process {0} (0x{0:X}), session ID {1}
+RunWdlServer
+rzlamp::LampDevices::Impl::AllDevices
+rzlamp::LampDevices::Impl::CloseDevice
+rzlamp::LampDevices::Impl::DeviceAvailabilityChanged
+rzlamp::LampDevices::Impl::GetBrightness
+rzlamp::LampDevices::Impl::OpenDevice
+rzlamp::LampDevices::Impl::SetBrightness
+SetAllLampsSameColor device ID not found "{0}"
+SetAllLampsSameColor device ID not yet opened "{0}"
+SetAllLampsSameColor failed on device {}, error {}
+System.Devices.ContainerId
+System.Devices.ContainerId is not available
+System.Devices.ContainerId property not found or is invalid.
+System.Devices.ContainerId property: The result is of an unknown type.
+WDL message loop finished. Cleaning up...
+wdlrpc
+wdlrpc::LampArrayApi::Device_Close
+wdlrpc::LampArrayApi::Device_GetAll
+wdlrpc::LampArrayApi::Device_GetBrightness
+wdlrpc::LampArrayApi::Device_Open
+wdlrpc::LampArrayApi::Device_SetBrightness
+wdlrpc::LampArrayApi::System_GetVKAndVSCMap
+wdlrpc::WdlRpcServer::RunForever
+Windows.ApplicationModel.AppService.AppServiceConnection
+Windows.ApplicationModel.AppService.IAppServiceConnection
+Windows.ApplicationModel.AppService.IAppServiceConnection2
+Windows.ApplicationModel.AppService.IAppServiceConnectionStatics
+Windows.ApplicationModel.Background.DeviceConnectionChangeTrigger
+Windows.ApplicationModel.Background.DeviceWatcherTrigger
+Windows.ApplicationModel.Background.IDeviceConnectionChangeTrigger
+Windows.ApplicationModel.Background.IDeviceConnectionChangeTriggerStatics
+Windows.ApplicationModel.Background.IDeviceWatcherTrigger
+Windows.ApplicationModel.Background.IRfcommConnectionTrigger
+Windows.ApplicationModel.Background.RfcommConnectionTrigger
+Windows.ApplicationModel.Background.WiFiOnDemandHotspotConnectTrigger
+Windows.ApplicationModel.Contacts.ContactConnectedServiceAccount
+Windows.ApplicationModel.Contacts.IContactConnectedServiceAccount
+Windows.Devices.Bluetooth.Background.GattServiceProviderConnection
+Windows.Devices.Bluetooth.Background.IGattServiceProviderConnection
+Windows.Devices.Bluetooth.Background.IGattServiceProviderConnection2
+Windows.Devices.Bluetooth.Background.IGattServiceProviderConnectionStatics
+Windows.Devices.Bluetooth.Background.IRfcommConnectionTriggerDetails
+Windows.Devices.Bluetooth.Background.IRfcommInboundConnectionInformation
+Windows.Devices.Bluetooth.Background.IRfcommOutboundConnectionInformation
+Windows.Devices.Bluetooth.Background.RfcommConnectionTriggerDetails
+Windows.Devices.Bluetooth.Background.RfcommInboundConnectionInformation
+Windows.Devices.Bluetooth.Background.RfcommOutboundConnectionInformation
+Windows.Devices.Bluetooth.BluetoothLEConnectionParameters
+Windows.Devices.Bluetooth.BluetoothLEConnectionPhy
+Windows.Devices.Bluetooth.BluetoothLEConnectionPhyInfo
+Windows.Devices.Bluetooth.BluetoothLEPreferredConnectionParameters
+Windows.Devices.Bluetooth.BluetoothLEPreferredConnectionParametersRequest
+Windows.Devices.Bluetooth.IBluetoothLEConnectionParameters
+Windows.Devices.Bluetooth.IBluetoothLEConnectionPhy
+Windows.Devices.Bluetooth.IBluetoothLEConnectionPhyInfo
+Windows.Devices.Bluetooth.IBluetoothLEPreferredConnectionParameters
+Windows.Devices.Bluetooth.IBluetoothLEPreferredConnectionParametersRequest
+Windows.Devices.Bluetooth.IBluetoothLEPreferredConnectionParametersStatics
+Windows.Devices.Enumeration.DeviceConnectionChangeTriggerDetails
+Windows.Devices.Enumeration.DeviceDisconnectButtonClickedEventArgs
+Windows.Devices.Enumeration.DeviceInformation
+Windows.Devices.Enumeration.DeviceInformationCollection
+Windows.Devices.Enumeration.DeviceInformationCustomPairing
+Windows.Devices.Enumeration.DeviceInformationPairing
+Windows.Devices.Enumeration.DeviceInformationUpdate
+Windows.Devices.Enumeration.DeviceWatcher
+Windows.Devices.Enumeration.DeviceWatcherEvent
+Windows.Devices.Enumeration.DeviceWatcherTriggerDetails
+Windows.Devices.Enumeration.IDeviceConnectionChangeTriggerDetails
+Windows.Devices.Enumeration.IDeviceDisconnectButtonClickedEventArgs
+Windows.Devices.Enumeration.IDeviceInformation
+Windows.Devices.Enumeration.IDeviceInformation2
+Windows.Devices.Enumeration.IDeviceInformationCustomPairing
+Windows.Devices.Enumeration.IDeviceInformationCustomPairing2
+Windows.Devices.Enumeration.IDeviceInformationPairing
+Windows.Devices.Enumeration.IDeviceInformationPairing2
+Windows.Devices.Enumeration.IDeviceInformationPairingStatics
+Windows.Devices.Enumeration.IDeviceInformationPairingStatics2
+Windows.Devices.Enumeration.IDeviceInformationStatics
+Windows.Devices.Enumeration.IDeviceInformationStatics2
+Windows.Devices.Enumeration.IDeviceInformationStatics3
+Windows.Devices.Enumeration.IDeviceInformationUpdate
+Windows.Devices.Enumeration.IDeviceInformationUpdate2
+Windows.Devices.Enumeration.IDeviceWatcher
+Windows.Devices.Enumeration.IDeviceWatcher2
+Windows.Devices.Enumeration.IDeviceWatcherEvent
+Windows.Devices.Enumeration.IDeviceWatcherTriggerDetails
+Windows.Devices.Lights.ILamp
+Windows.Devices.Lights.ILampArray
+Windows.Devices.Lights.ILampArray2
+Windows.Devices.Lights.ILampArrayStatics
+Windows.Devices.Lights.ILampAvailabilityChangedEventArgs
+Windows.Devices.Lights.ILampInfo
+Windows.Devices.Lights.ILampStatics
+Windows.Devices.Lights.Lamp
+Windows.Devices.Lights.LampArray
+Windows.Devices.Lights.LampAvailabilityChangedEventArgs
+Windows.Devices.Lights.LampInfo
+Windows.Devices.SmartCards.ISmartCardConnect
+Windows.Devices.SmartCards.ISmartCardConnection
+Windows.Devices.SmartCards.ISmartCardEmulatorConnectionDeactivatedEventArgs
+Windows.Devices.SmartCards.ISmartCardEmulatorConnectionProperties
+Windows.Devices.SmartCards.SmartCardConnection
+Windows.Devices.SmartCards.SmartCardEmulatorConnectionDeactivatedEventArgs
+Windows.Devices.SmartCards.SmartCardEmulatorConnectionProperties
+Windows.Media.Audio.AudioGraphConnection
+Windows.Media.Audio.AudioPlaybackConnection
+Windows.Media.Audio.AudioPlaybackConnectionOpenResult
+Windows.Media.Audio.IAudioGraphConnection
+Windows.Media.Audio.IAudioPlaybackConnection
+Windows.Media.Audio.IAudioPlaybackConnectionOpenResult
+Windows.Media.Audio.IAudioPlaybackConnectionStatics
+Windows.Media.Casting.CastingConnection
+Windows.Media.Casting.CastingConnectionErrorOccurredEventArgs
+Windows.Media.Casting.ICastingConnection
+Windows.Media.Casting.ICastingConnectionErrorOccurredEventArgs
+Windows.Media.Core.IMediaSourceAppServiceConnection
+Windows.Media.Core.IMediaSourceAppServiceConnectionFactory
+Windows.Media.Core.MediaSourceAppServiceConnection
+Windows.Networking.Connectivity.AttributedNetworkUsage
+Windows.Networking.Connectivity.CellularApnContext
+Windows.Networking.Connectivity.ConnectionCost
+Windows.Networking.Connectivity.ConnectionProfile
+Windows.Networking.Connectivity.ConnectionProfileFilter
+Windows.Networking.Connectivity.ConnectionSession
+Windows.Networking.Connectivity.ConnectivityInterval
+Windows.Networking.Connectivity.ConnectivityManager
+Windows.Networking.Connectivity.DataPlanStatus
+Windows.Networking.Connectivity.DataPlanUsage
+Windows.Networking.Connectivity.DataUsage
+Windows.Networking.Connectivity.IAttributedNetworkUsage
+Windows.Networking.Connectivity.ICellularApnContext
+Windows.Networking.Connectivity.ICellularApnContext2
+Windows.Networking.Connectivity.IConnectionCost
+Windows.Networking.Connectivity.IConnectionCost2
+Windows.Networking.Connectivity.IConnectionProfile
+Windows.Networking.Connectivity.IConnectionProfile2
+Windows.Networking.Connectivity.IConnectionProfile3
+Windows.Networking.Connectivity.IConnectionProfile4
+Windows.Networking.Connectivity.IConnectionProfile5
+Windows.Networking.Connectivity.IConnectionProfile6
+Windows.Networking.Connectivity.IConnectionProfileFilter
+Windows.Networking.Connectivity.IConnectionProfileFilter2
+Windows.Networking.Connectivity.IConnectionProfileFilter3
+Windows.Networking.Connectivity.IConnectionSession
+Windows.Networking.Connectivity.IConnectivityInterval
+Windows.Networking.Connectivity.IConnectivityManagerStatics
+Windows.Networking.Connectivity.IDataPlanStatus
+Windows.Networking.Connectivity.IDataPlanUsage
+Windows.Networking.Connectivity.IDataUsage
+Windows.Networking.Connectivity.IIPInformation
+Windows.Networking.Connectivity.ILanIdentifier
+Windows.Networking.Connectivity.ILanIdentifierData
+Windows.Networking.Connectivity.INetworkAdapter
+Windows.Networking.Connectivity.INetworkInformationStatics
+Windows.Networking.Connectivity.INetworkInformationStatics2
+Windows.Networking.Connectivity.INetworkItem
+Windows.Networking.Connectivity.INetworkSecuritySettings
+Windows.Networking.Connectivity.INetworkStateChangeEventDetails
+Windows.Networking.Connectivity.INetworkStateChangeEventDetails2
+Windows.Networking.Connectivity.INetworkUsage
+Windows.Networking.Connectivity.IPInformation
+Windows.Networking.Connectivity.IProviderNetworkUsage
+Windows.Networking.Connectivity.IProxyConfiguration
+Windows.Networking.Connectivity.IRoutePolicy
+Windows.Networking.Connectivity.IRoutePolicyFactory
+Windows.Networking.Connectivity.IWlanConnectionProfileDetails
+Windows.Networking.Connectivity.IWwanConnectionProfileDetails
+Windows.Networking.Connectivity.IWwanConnectionProfileDetails2
+Windows.Networking.Connectivity.LanIdentifier
+Windows.Networking.Connectivity.LanIdentifierData
+Windows.Networking.Connectivity.NetworkAdapter
+Windows.Networking.Connectivity.NetworkInformation
+Windows.Networking.Connectivity.NetworkItem
+Windows.Networking.Connectivity.NetworkSecuritySettings
+Windows.Networking.Connectivity.NetworkStateChangeEventDetails
+Windows.Networking.Connectivity.NetworkUsage
+Windows.Networking.Connectivity.ProviderNetworkUsage
+Windows.Networking.Connectivity.ProxyConfiguration
+Windows.Networking.Connectivity.RoutePolicy
+Windows.Networking.Connectivity.WlanConnectionProfileDetails
+Windows.Networking.Connectivity.WwanConnectionProfileDetails
+Windows.Networking.Sockets.IStreamSocketListenerConnectionReceivedEventArgs
+Windows.Networking.Sockets.StreamSocketListenerConnectionReceivedEventArgs
+Windows.System.RemoteSystems.IRemoteSystemConnectionInfo
+Windows.System.RemoteSystems.IRemoteSystemConnectionInfoStatics
+Windows.System.RemoteSystems.IRemoteSystemConnectionRequest
+Windows.System.RemoteSystems.IRemoteSystemConnectionRequest2
+Windows.System.RemoteSystems.IRemoteSystemConnectionRequest3
+Windows.System.RemoteSystems.IRemoteSystemConnectionRequestFactory
+Windows.System.RemoteSystems.IRemoteSystemConnectionRequestStatics
+Windows.System.RemoteSystems.IRemoteSystemConnectionRequestStatics2
+Windows.System.RemoteSystems.IRemoteSystemSessionDisconnectedEventArgs
+Windows.System.RemoteSystems.RemoteSystemConnectionInfo
+Windows.System.RemoteSystems.RemoteSystemConnectionRequest
+Windows.System.RemoteSystems.RemoteSystemSessionDisconnectedEventArgs
+Windows.Web.Http.Headers.HttpConnectionOptionHeaderValue
+Windows.Web.Http.Headers.HttpConnectionOptionHeaderValueCollection
+Windows.Web.Http.Headers.IHttpConnectionOptionHeaderValue
+Windows.Web.Http.Headers.IHttpConnectionOptionHeaderValueCollection
+Windows.Web.Http.Headers.IHttpConnectionOptionHeaderValueFactory
+Windows.Web.Http.Headers.IHttpConnectionOptionHeaderValueStatics
+DONE

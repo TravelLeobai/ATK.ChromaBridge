@@ -1,0 +1,72 @@
+=== host lighting/ambient server infra 2026-12-15T21:18:48.1917392+08:00 ===
+--- services matching light/ambient/DevicesFlow/DeviceAssociation ---
+
+Name      : DeviceAssociationService
+State     : Running
+StartMode : Auto
+PathName  : C:\WINDOWS\system32\svchost.exe -k LocalSystemNetworkRestricted -p
+
+Name      : DeviceInstall
+State     : Stopped
+StartMode : Manual
+PathName  : C:\WINDOWS\system32\svchost.exe -k DcomLaunch -p
+
+Name      : DsmSvc
+State     : Stopped
+StartMode : Manual
+PathName  : C:\WINDOWS\system32\svchost.exe -k netsvcs -p
+
+Name      : DeviceAssociationBrokerSvc_bb632
+State     : Stopped
+StartMode : Manual
+PathName  : C:\WINDOWS\system32\svchost.exe -k DevicesFlow -p
+
+Name      : DevicesFlowUserSvc_bb632
+State     : Running
+StartMode : Manual
+PathName  : C:\WINDOWS\system32\svchost.exe -k DevicesFlow
+
+
+--- registry search: com.microsoft.windows.lighting / AmbientLighting (HKLM SOFTWARE, bounded) ---
+Flighting
+Windows.Devices.Lights.Effects.LampArrayBitmapEffect
+Windows.Devices.Lights.Effects.LampArrayBitmapRequestEventArgs
+Windows.Devices.Lights.Effects.LampArrayBlinkEffect
+Windows.Devices.Lights.Effects.LampArrayColorRampEffect
+Windows.Devices.Lights.Effects.LampArrayCustomEffect
+Windows.Devices.Lights.Effects.LampArrayEffectPlaylist
+Windows.Devices.Lights.Effects.LampArraySolidEffect
+Windows.Devices.Lights.Effects.LampArrayUpdateRequestedEventArgs
+Windows.Devices.Lights.LampArray
+Windows.Internal.Flighting.ClientAttributes
+Windows.Internal.Flighting.FeatureConfiguration.FeatureConfigurationsManager
+Windows.Internal.Flighting.FeatureTuning.SmartFeatureTuningManager
+Windows.Internal.Flighting.OneSettings.OneSettingsManager
+Windows.Internal.Flighting.OneSettings.OneSettingsPayload
+Windows.UI.Composition.Effects.SceneLightingEffect
+Windows.UI.Xaml.Media.XamlAmbientLight
+--- ActivatableClassId Windows.Devices.Lights.* ---
+  Windows.Devices.Lights.Effects.LampArrayBitmapEffect -> DllPath=C:\Windows\System32\Windows.Devices.Lights.dll ActivationType=0
+  Windows.Devices.Lights.Effects.LampArrayBitmapRequestEventArgs -> DllPath=C:\Windows\System32\Windows.Devices.Lights.dll ActivationType=0
+  Windows.Devices.Lights.Effects.LampArrayBlinkEffect -> DllPath=C:\Windows\System32\Windows.Devices.Lights.dll ActivationType=0
+  Windows.Devices.Lights.Effects.LampArrayColorRampEffect -> DllPath=C:\Windows\System32\Windows.Devices.Lights.dll ActivationType=0
+  Windows.Devices.Lights.Effects.LampArrayCustomEffect -> DllPath=C:\Windows\System32\Windows.Devices.Lights.dll ActivationType=0
+  Windows.Devices.Lights.Effects.LampArrayEffectPlaylist -> DllPath=C:\Windows\System32\Windows.Devices.Lights.dll ActivationType=0
+  Windows.Devices.Lights.Effects.LampArraySolidEffect -> DllPath=C:\Windows\System32\Windows.Devices.Lights.dll ActivationType=0
+  Windows.Devices.Lights.Effects.LampArrayUpdateRequestedEventArgs -> DllPath=C:\Windows\System32\Windows.Devices.Lights.dll ActivationType=0
+  Windows.Devices.Lights.Lamp -> DllPath=C:\Windows\System32\Windows.Devices.Lights.dll ActivationType=0
+  Windows.Devices.Lights.LampArray -> DllPath=C:\Windows\System32\Windows.Devices.Lights.dll ActivationType=0
+  Windows.Devices.Lights.LampInfo -> DllPath=C:\Windows\System32\Windows.Devices.Lights.dll ActivationType=0
+--- HKLM SOFTWARE Microsoft Lighting (full) ---
+  SUB Backlight
+
+  SUB Inbox
+
+  SUB Unattend
+
+  SUB Providers
+
+  SUB Unattend
+
+--- search Services for lighting DLL / svchost group ---
+DONE

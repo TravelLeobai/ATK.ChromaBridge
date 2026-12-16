@@ -35,3 +35,6 @@ devices-local/
 Thumbs.db
 desktop.ini
 .DS_Store
+
+# Vendor web bundle captured from the ATK HUB for analysis (10 MB, vendor-owned) - stays local
+_coord/A-hub-capture/assets/

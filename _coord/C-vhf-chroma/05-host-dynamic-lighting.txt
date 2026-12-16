@@ -1,0 +1,46 @@
+=== 2026-12-15T20:58:17.5099792+08:00 === host Dynamic Lighting surface (read-only)
+
+--- services matching light/lamp ---
+
+
+--- System32 lighting binaries ---
+Windows.Devices.Lights.dll = True
+LampArray.dll = True
+LightingService.dll = False
+Windows.Devices.Lights.Effects.dll = False
+
+--- settings page URI registration (ms-settings:personalization-lighting) ---
+False
+
+--- DynamicLighting registry ---
+HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Lighting = False
+HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Lighting = False
+HKLM:\SYSTEM\CurrentControlSet\Services\LightingService = False
+
+--- host LampArray WinRT activation registration ---
+KEY Windows.Devices.Lights.LampArray
+
+ActivationType : 0
+DllPath        : C:\Windows\System32\Windows.Devices.Lights.dll
+Threading      : 0
+TrustLevel     : 0
+PSPath         : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\WindowsRuntime\ActivatableClassId\Windows.Devices.Lights.LampArray
+PSParentPath   : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\WindowsRuntime\ActivatableClassId
+PSChildName    : Windows.Devices.Lights.LampArray
+PSDrive        : HKLM
+PSProvider     : Microsoft.PowerShell.Core\Registry
+
+
+KEY Windows.Devices.Lights.Lamp
+
+ActivationType : 0
+DllPath        : C:\Windows\System32\Windows.Devices.Lights.dll
+Threading      : 0
+TrustLevel     : 0
+PSPath         : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\WindowsRuntime\ActivatableClassId\Windows.Devices.Lights.Lamp
+PSParentPath   : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\WindowsRuntime\ActivatableClassId
+PSChildName    : Windows.Devices.Lights.Lamp
+PSDrive        : HKLM
+PSProvider     : Microsoft.PowerShell.Core\Registry
+
+

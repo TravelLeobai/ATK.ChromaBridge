@@ -1,0 +1,674 @@
+ !!"!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!#!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$%&&&&&&&&&&&&'&&()))*f
+ at line 
+__current_exception
+__current_exception_context
+__CxxFrameHandler3
+__std_exception_copy
+__std_exception_destroy
+__std_terminate
+__std_type_info_destroy_list
+__stdio_common_vsnwprintf_s
+__stdio_common_vsprintf
+__stdio_common_vswprintf
+__stdio_common_vswprintf_s
+_callnewh
+_cexit
+_configure_narrow_argv
+_crt_atexit
+_CxxThrowException
+_dclass
+_dsign
+_errno
+_except_handler4_common
+_execute_onexit_table
+_fseeki64
+_ftelli64
+_get_stream_buffer_pointers
+_initialize_narrow_environment
+_initialize_onexit_table
+_initterm
+_initterm_e
+_invalid_parameter_noinfo
+_invoke_watson
+_lock_file
+_recalloc
+_register_onexit_function
+_seh_filter_dll
+_unlock_file
+_wcsicmp
+_wcsupr_s
+_wfopen_s
+-00FF-2BB8-
+, column 
+; expected 
+; last read: '
+;<;H;h;p;|;
+;$;,;4;<;D;L;T;\;d;l;t;|;
+;4;8;P;T;l;p;
+;A;R;h;
+;D<a<i<D=(>
+;E$rjw
+;j;o;y;
+: :8:<:T:X:p:t:
+:::C:i:}:
+:><J<:=B=K=
+:$:,:<:D:L:T:\:d:l:t:|:
+:0:<:\:d:l:x:
+:N;k;z;
+:P:`:d:h:
+:U|r*C
+!This program cannot be run in DOS mode.
+? ?$?,?@?H?P?X?\?`?h?|?
+? ?$?(?,?0?4?8?<?@?
+? ?0?4?D?H?X?\?l?p?
+?_Fiopen@std@@YAPAU_iobuf@@PB_WHH@Z
+?_Getcat@?$codecvt@DDU_Mbstatet@@@std@@SAIPAPBVfacet@locale@2@PBV42@@Z
+?_Getgloballocale@locale@std@@CAPAV_Locimp@12@XZ
+?_Id_cnt@id@locale@std@@0HA
+?_Init@?$basic_streambuf@DU?$char_traits@D@std@@@std@@IAEXPAPAD0PAH001@Z
+?_Init@?$basic_streambuf@DU?$char_traits@D@std@@@std@@IAEXXZ
+?_Lock@?$basic_streambuf@DU?$char_traits@D@std@@@std@@UAEXXZ
+?_Unlock@?$basic_streambuf@DU?$char_traits@D@std@@@std@@UAEXXZ
+?_Xbad_alloc@std@@YAXXZ
+?_Xbad_function_call@std@@YAXXZ
+?_Xlength_error@std@@YAXPBD@Z
+?_Xout_of_range@std@@YAXPBD@Z
+??0_Lockit@std@@QAE@H@Z
+??0?$basic_ios@DU?$char_traits@D@std@@@std@@IAE@XZ
+??0?$basic_iostream@DU?$char_traits@D@std@@@std@@QAE@PAV?$basic_streambuf@DU?$char_traits@D@std@@@1@@Z
+??0?$basic_istream@DU?$char_traits@D@std@@@std@@QAE@PAV?$basic_streambuf@DU?$char_traits@D@std@@@1@_N@Z
+??0?$basic_streambuf@DU?$char_traits@D@std@@@std@@IAE@XZ
+??0critical_section@Concurrency@@QAE@XZ
+??0scoped_lock@critical_section@Concurrency@@QAE@AAV12@@Z
+??1_Lockit@std@@QAE@XZ
+??1?$basic_ios@DU?$char_traits@D@std@@@std@@UAE@XZ
+??1?$basic_iostream@DU?$char_traits@D@std@@@std@@UAE@XZ
+??1?$basic_istream@DU?$char_traits@D@std@@@std@@UAE@XZ
+??1?$basic_streambuf@DU?$char_traits@D@std@@@std@@UAE@XZ
+??1critical_section@Concurrency@@QAE@XZ
+??1scoped_lock@critical_section@Concurrency@@QAE@XZ
+??6?$basic_ostream@DU?$char_traits@D@std@@@std@@QAEAAV01@H@Z
+??6?$basic_ostream@DU?$char_traits@D@std@@@std@@QAEAAV01@K@Z
+??6?$basic_ostream@DU?$char_traits@D@std@@@std@@QAEAAV01@P6AAAVios_base@1@AAV21@@Z@Z
+??6?$basic_ostream@DU?$char_traits@D@std@@@std@@QAEAAV01@PAV?$basic_streambuf@DU?$char_traits@D@std@@@1@@Z
+?$?,?4?<?D?L?T?\?d?l?t?|?
+?8?e?q?
+?always_noconv@codecvt_base@std@@QBE_NXZ
+?getloc@?$basic_streambuf@DU?$char_traits@D@std@@@std@@QBE?AVlocale@2@XZ
+?id@?$codecvt@DDU_Mbstatet@@@std@@2V0locale@2@A
+?imbue@?$basic_streambuf@DU?$char_traits@D@std@@@std@@MAEXABVlocale@2@@Z
+?in@?$codecvt@DDU_Mbstatet@@@std@@QBEHAAU_Mbstatet@@PBD1AAPBDPAD3AAPAD@Z
+?out@?$codecvt@DDU_Mbstatet@@@std@@QBEHAAU_Mbstatet@@PBD1AAPBDPAD3AAPAD@Z
+?setbuf@?$basic_streambuf@DU?$char_traits@D@std@@@std@@MAEPAV12@PAD_J@Z
+?setstate@?$basic_ios@DU?$char_traits@D@std@@@std@@QAEXH_N@Z
+?showmanyc@?$basic_streambuf@DU?$char_traits@D@std@@@std@@MAE_JXZ
+?sync@?$basic_streambuf@DU?$char_traits@D@std@@@std@@MAEHXZ
+?uflow@?$basic_streambuf@DU?$char_traits@D@std@@@std@@MAEHXZ
+?unshift@?$codecvt@DDU_Mbstatet@@@std@@QBEHAAU_Mbstatet@@PAD1AAPAD@Z
+?xsgetn@?$basic_streambuf@DU?$char_traits@D@std@@@std@@MAE_JPAD_J@Z
+?xsputn@?$basic_streambuf@DU?$char_traits@D@std@@@std@@MAE_JPBD_J@Z
+.?AU?$output_adapter_protocol@D@detail@nlohmann@@
+.?AUIAtlMemMgr@ATL@@
+.?AUIAtlStringMgr@ATL@@
+.?AUinput_adapter_protocol@detail@nlohmann@@
+.?AV_Ref_count_base@std@@
+.?AV?$_Iosb@H@std@@
+.?AV?$_Ref_count_obj2@V?$output_string_adapter@DV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@@detail@nlohmann@@@std@@
+.?AV?$_Ref_count_obj2@Vinput_buffer_adapter@detail@nlohmann@@@std@@
+.?AV?$basic_filebuf@DU?$char_traits@D@std@@@std@@
+.?AV?$basic_ifstream@DU?$char_traits@D@std@@@std@@
+.?AV?$basic_ios@DU?$char_traits@D@std@@@std@@
+.?AV?$basic_iostream@DU?$char_traits@D@std@@@std@@
+.?AV?$basic_istream@DU?$char_traits@D@std@@@std@@
+.?AV?$basic_ostream@DU?$char_traits@D@std@@@std@@
+.?AV?$basic_streambuf@DU?$char_traits@D@std@@@std@@
+.?AV?$basic_stringbuf@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@
+.?AV?$basic_stringstream@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@
+.?AV?$output_string_adapter@DV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@@detail@nlohmann@@
+.?AVbad_alloc@std@@
+.?AVbad_array_new_length@std@@
+.?AVbad_cast@std@@
+.?AVCAtlException@ATL@@
+.?AVCAtlStringMgr@ATL@@
+.?AVCServiceModule@@
+.?AVCServiceModuleImpl@@
+.?AVCWin32Heap@ATL@@
+.?AVexception@detail@nlohmann@@
+.?AVexception@std@@
+.?AVinput_buffer_adapter@detail@nlohmann@@
+.?AVinvalid_iterator@detail@nlohmann@@
+.?AVios_base@std@@
+.?AVother_error@detail@nlohmann@@
+.?AVout_of_range@detail@nlohmann@@
+.?AVparse_error@detail@nlohmann@@
+.?AVruntime_error@std@@
+.?AVtype_error@detail@nlohmann@@
+.?AVtype_info@@
+.00cfg
+.CRT$XCA
+.CRT$XCL
+.CRT$XCU
+.CRT$XCZ
+.CRT$XIA
+.CRT$XIZ
+.CRT$XLA
+.CRT$XLZ
+.CRT$XPA
+.CRT$XPZ
+.CRT$XTA
+.CRT$XTZ
+.data$r
+.data$rs
+.edata
+.idata$2
+.idata$3
+.idata$4
+.idata$5
+.idata$6
+.rdata
+.rdata$r
+.rdata$sxdata
+.rdata$T
+.rdata$voltmd
+.rdata$zzzdbg
+.rsrc$01
+.rsrc$02
+.rtc$IAA
+.rtc$IZZ
+.rtc$TAA
+.rtc$TZZ
+.text$di
+.text$mn
+.text$x
+.text$yd
+.tls$ZZZ
+.xdata$x
+'[', '{', or a literal
+[json.exception.
+[K]taM?
+]J<0"0i3
+]u)f9F
+{LWhpM
+@.data
+@.reloc
+@@@@@@@@@@
+/1(0&0$0"
+\Devices.xml
+\u%04x
+#01070J0Y0c0i0#2G3z3F4U4
+%02d:%02d:%02d:%03d
+%4d-%02d-%02d
+%s | .json is empty!
+%s | [%d] %s
+%s | %s
+%s | Authenticode verification failed for %s
+%s | connected bridge group=%s, lightchannels=%s
+%s | connected bridge id=%s, name=%s, ip=%s
+%s | CopyFile failed for %s | error = %d
+%s | DeleteFile(%s) error %d
+%s | discovered bridge group=%s, lightchannels=%s
+%s | discovered bridge id=%s, name=%s, ip=%s
+%s | END | Result = %d
+%s | Event : %s
+%s | group=%s, lightchannel=%s
+%s | Internal Error
+%s | no device to add
+%s | no device to remove
+%s | pid=%d, i=%d, UID=%s, name=%s, ip=%s
+%s | START
+%s | SUCCESS | total connected device = %d
+%s thread aborted! dwEvent = %d, err = %d
+%s thread shutting down.
+%s_%d.bak
+%s_1.bak
+%s,%s,%s,,%s
+%s,%s,%s,%s (%d),%s
+%s\bin\%s
+`.rdata
+<!<b<x<
+<?xml version='1.0' encoding='UTF-8' standalone='yes'?>
+</assembly>
+<%<6<K<_<i<x<}<
+<0<4<L<\<l<|<
+<4<<<D<L<T<\<d<p<
+<6<C<R<`<
+<assembly xmlns='urn:schemas-microsoft-com:asm.v1' manifestVersion='1.0'>
+<discarded>
+<H<P<X<`<l<
+<parse error>
+<U+%.4X>
+<uninitialized>
+<v5WaX
+= =(=D=H=h=
+= =$=(=,=0=4=8=<=@=D=H=L=`=d=h=l=p=t=x=|=
+=-=F=T=X=\=`=d=
+=,=<=L=\=l=|=
+='=,=6=U=i=z=
+=&=`=m=r=|=
+=%=.=4=:=O=X=f=n=
+=<>C>L>S>
+=$=,=4=D=L=T=h=p=x=
+=5>Q>z>
+> >(>,>4>X>`>h>l>p>x>|>
+>,>0>@>D>T>X>h>l>|>
+>,>0>4>8>
+>,>G>L>V>
+>!?/?L?[?d?j?p?
+>!>u>"?E?T?
+>(?L?T?
+>#>,>2>:>?>S>X>
+>$>,>4>@>`>h>p>
+>D?a?p?
+~qj#k"
+0 0@0H0P0\0|0
+0 1L1x1
+0!0-070C0
+0"1R1m1
+0(00080@0T0
+0%0+01070<0@0D0H0L0P0T0X0\0`0d0h0l0p0t0x0|0
+0>0G0q0}0
+0001020304050607080910111213141516171819202122232425262728293031323334353637383940414243444546474849505152535455565758596061626364656667686970717273747576777879808182838485868788899091929394959697989900010203040506070809101112131415161718192021222324252627282930313233343536373839404142434445464748495051525354555657585960616263646566676869707172737475767778798081828384858687888990919293949596979899
+011M1l1|1
+03181B1
+060k0p0z0
+081A1H1N1T1`1
+0G0X0_0o0t0z0
+0X1\1`1d1h1l1p1t1x1|1
+0Y1l1)2/2
+1 1c2y2
+1;2@2J2
+1!1-191E1Q1]1i1u1
+1.0.1.58
+1'24282<2@2D2H2L2P2
+1)1.141
+1$1,141<1H1h1p1x1
+130801120000Z
+1W1\1f1
+2 242H2
+2)2L2k2w2
+2@2D2H2L2P2T2X2\2`2d2h2l2p2t2x2|2
+2*282C2G2L2R2V2\2f2p2y2
+2<2H2h2p2|2
+2<3W3s3
+20260708003026Z
+210429000000Z
+220801000000Z
+242P2x2
+250114000000Z
+250507000000Z
+250604000000Z
+260708003026Z0+
+280411235959Z0e1
+2DigiCert SHA256 RSA4096 Timestamp Responder 2025 10
+2F2T2l2t2
+2http://crl3.digicert.com/DigiCertTrustedRootG4.crl0
+2http://crl3.digicert.com/DigiCertTrustedRootG4.crl0 
+3 3(343T3\3h3
+3*444G4f4q4
+3&303N3T3\3f3k3q3
+3#4*4J4s4
+3+30363<3B3H3N3T3\3`3d3h3l3p3t3x3|3
+3$393Q3X3^3p3z3
+303T3x3
+311109235959Z0b1
+33484B4
+360428235959Z0i1
+360903235959Z0c1
+380114235959Z0i1
+380115120000Z0b1
+3f3x3)4o4
+4.0.1.07080826
+4(515E5
+4*4X4^4d4j4p4v4|4
+4\5a5k5
+4$4D4L4T4`4
+4$5Z6k6
+4042c2q2
+4044484
+480904b0
+4B4m4v4
+4F6U6i8
+4G5d5s5
+4http://crl3.digicert.com/DigiCertAssuredIDRootCA.crl0
+4T5Y5k5
+5-5D5e5
+5"6H6U6r6
+5(7,7074787<7@7l8
+5$5,545<5D5L5T5\5d5l5t5
+5$5(585<5D5\5`5d5x5|5
+596L677<7d7
+5http://cacerts.digicert.com/DigiCertTrustedRootG4.crt0C
+5M6T697M7T7
+6!7Y7u7
+6.797@7{7
+6#6)6/666=6D6K6R6Y6`6h6p6x6
+6#767E7
+6$6(6@6D6\6`6d6l6t6
+6$6D6L6T6\6h6
+646<6D6L6T6\6d6l6
+697R768a8
+6I6V6*7
+6O7T7^7Y9
+7 7$7(7074787@7D7H7P7T7X7`7d7h7p7t7|7
+7:7A7W7d7j7
+7)7@7H7V7[7a7
+7/7O7`7i7
+7&7;7t7\8q8
+7%7+71777>7E7L7S7Z7a7h7p7x7
+7$7,747<7D7L7T7\7d7p7
+7$707P7X7`7h7x7
+708;8f8q8
+71797I7T7Z7t7
+7http://cacerts.digicert.com/DigiCertAssuredIDRootCA.crt0E
+7qEVZ 
+7Y8_8d8n8
+8 8(8,80848<8@8D8L8P8X8`8d8l8t8x8|8
+8'919w9
+8)8A8l8
+8*919B9G9Q9
+8&999>9D9`9
+8$8,848<8D8L8T8\8d8l8t8|8
+8$8,848<8D8L8T8d8l8
+8$8.888
+8$898N8
+8DigiCert Trusted G4 Code Signing RSA4096 SHA384 2021 CA1
+8DigiCert Trusted G4 Code Signing RSA4096 SHA384 2021 CA10
+8DigiCert Trusted G4 TimeStamping RSA4096 SHA256 2025 CA1
+8DigiCert Trusted G4 TimeStamping RSA4096 SHA256 2025 CA10
+9 9,9L9T9\9d9l9t9|9
+9 9$9<9@9X9\9t9x9
+9'949:9m9
+9&:<:Y:^:v:
+9#9w9|9
+9%9g9o9
+9$9,949@9`9h9p9x9
+919 :H:U:
+961c151d2e87f2686a955a9be24d316f1362bf21 3.6.1
+9C:Q:W:j:y:
+9I:W:g:z:
+9I9T9`9
+9P;T;X;\;`;d;h;l;p;t;
+9Y:k:-;j;
+aAbBcCdDeFgGhHIjmMnprRStTuUVwWxXyYzZ
+aAbBcCdDeFgGhHIjmMnprRStTuUVwWxXyYzZaAbBcCdDeFgGhHIjmMnprRStTuUVwWxXyYzZ
+AcquireSRWLockExclusive
+ADVAPI32.dll
+AllocateAndInitializeSid
+api-ms-win-crt-convert-l1-1-0.dll
+api-ms-win-crt-filesystem-l1-1-0.dll
+api-ms-win-crt-heap-l1-1-0.dll
+api-ms-win-crt-locale-l1-1-0.dll
+api-ms-win-crt-math-l1-1-0.dll
+api-ms-win-crt-runtime-l1-1-0.dll
+api-ms-win-crt-stdio-l1-1-0.dll
+api-ms-win-crt-string-l1-1-0.dll
+bad allocation
+bad array new length
+bad cast
+boolean
+Bridges
+c:\workspace\chromasdk\Beta\4.0.1\Core\bin\Win32\Release_Package\RzSmartlightingDeviceManager.pdb
+c:\workspace\chromasdk\Beta\4.0.1\Core\SmartlightingDeviceManager\SmartlightingDeviceManager.cpp
+California1
+calloc
+cannot compare iterators of different containers
+cannot get value
+cannot use erase() with 
+cannot use key() for non-object iterators
+cannot use operator[] with a numeric argument with 
+cannot use operator[] with a string argument with 
+CloseHandle
+CompanyName
+CONCRT140.dll
+CopyFileW
+Copyright (c) 2011-2025 Razer Inc. All rights reserved.
+CreateEventW
+CreateFileW
+CreateThread
+CSmartlightingDeviceManager::AddDevice
+CSmartlightingDeviceManager::AddValidDevices
+CSmartlightingDeviceManager::ClearDevices
+CSmartlightingDeviceManager::DoPhilipsHue
+CSmartlightingDeviceManager::GetDevicesInfo
+CSmartlightingDeviceManager::Init
+CSmartlightingDeviceManager::RemoveDevice
+CSmartlightingDeviceManager::RemoveInvalidDevices
+CSmartlightingDeviceManager::UnInit
+CSmartlightingDeviceManager::UpdateDevices
+DeleteCriticalSection
+DeleteFileW
+devices
+DigiCert Assured ID Root CA0
+DigiCert Inc1
+DigiCert Trusted Root G40
+DigiCert, Inc.1;09
+DigiCert, Inc.1A0?
+discarded
+end of input
+EnterCriticalSection
+ERROR : Unable to initialize critical section in CAtlBaseModule
+false literal
+fclose
+fflush
+fgetpos
+FileDescription
+FileVersion
+FindResourceExW
+FindResourceW
+FlushFileBuffers
+FreeLibrary
+FreeSid
+fsetpos
+fwrite
+GetCurrentProcess
+GetCurrentProcessId
+GetCurrentThreadId
+GetFileSizeEx
+GetLastError
+GetLocalTime
+GetModuleFileNameW
+GetProcAddress
+GetProcessHeap
+GetSystemTimeAsFileTime
+Global\{E1E6E8C5-6E1C-465A-ADB8-3E213B1E2E36}
+GR6'Xn
+Groups
+h9l9p9t9x9|9
+HeapAlloc
+HeapDestroy
+HeapFree
+HeapReAlloc
+HeapSize
+http://ocsp.digicert.com0]
+http://ocsp.digicert.com0\
+http://ocsp.digicert.com0A
+http://ocsp.digicert.com0C
+http://www.digicert.com/CPS0
+incomplete UTF-8 string; last byte: 0x
+InitializeCriticalSectionEx
+InitializeSecurityDescriptor
+InitializeSListHead
+InitServiceModule
+InstallPath
+InternalName
+invalid BOM; must be 0xEF 0xBB 0xBF if given
+invalid hash bucket count
+invalid literal
+invalid number; expected '+', '-', or digit after exponent
+invalid number; expected digit after '-'
+invalid number; expected digit after '.'
+invalid number; expected digit after exponent sign
+invalid string position
+invalid string: '\u' must be followed by 4 hex digits
+invalid string: control character U+0000 (NUL) must be escaped to \u0000
+invalid string: control character U+0001 (SOH) must be escaped to \u0001
+invalid string: control character U+0002 (STX) must be escaped to \u0002
+invalid string: control character U+0003 (ETX) must be escaped to \u0003
+invalid string: control character U+0004 (EOT) must be escaped to \u0004
+invalid string: control character U+0005 (ENQ) must be escaped to \u0005
+invalid string: control character U+0006 (ACK) must be escaped to \u0006
+invalid string: control character U+0007 (BEL) must be escaped to \u0007
+invalid string: control character U+0008 (BS) must be escaped to \u0008 or \b
+invalid string: control character U+0009 (HT) must be escaped to \u0009 or \t
+invalid string: control character U+000A (LF) must be escaped to \u000A or \n
+invalid string: control character U+000B (VT) must be escaped to \u000B
+invalid string: control character U+000C (FF) must be escaped to \u000C or \f
+invalid string: control character U+000D (CR) must be escaped to \u000D or \r
+invalid string: control character U+000E (SO) must be escaped to \u000E
+invalid string: control character U+000F (SI) must be escaped to \u000F
+invalid string: control character U+0010 (DLE) must be escaped to \u0010
+invalid string: control character U+0011 (DC1) must be escaped to \u0011
+invalid string: control character U+0012 (DC2) must be escaped to \u0012
+invalid string: control character U+0013 (DC3) must be escaped to \u0013
+invalid string: control character U+0014 (DC4) must be escaped to \u0014
+invalid string: control character U+0015 (NAK) must be escaped to \u0015
+invalid string: control character U+0016 (SYN) must be escaped to \u0016
+invalid string: control character U+0017 (ETB) must be escaped to \u0017
+invalid string: control character U+0018 (CAN) must be escaped to \u0018
+invalid string: control character U+0019 (EM) must be escaped to \u0019
+invalid string: control character U+001A (SUB) must be escaped to \u001A
+invalid string: control character U+001B (ESC) must be escaped to \u001B
+invalid string: control character U+001C (FS) must be escaped to \u001C
+invalid string: control character U+001D (GS) must be escaped to \u001D
+invalid string: control character U+001E (RS) must be escaped to \u001E
+invalid string: control character U+001F (US) must be escaped to \u001F
+invalid string: forbidden character after backslash
+invalid string: ill-formed UTF-8 byte
+invalid string: missing closing quote
+invalid string: surrogate U+DC00..U+DFFF must be followed by U+DC00..U+DFFF
+invalid string: surrogate U+DC00..U+DFFF must follow U+D800..U+DBFF
+invalid unordered_map<K, T> key
+invalid UTF-8 byte at index 
+invalid_iterator
+IpAddress
+Irvine1
+IsDebuggerPresent
+IsProcessorFeaturePresent
+iterator does not fit current value
+iterator out of range
+jj@0HK4
+jjjjjjjj
+KERNEL32.dll
+L?n(Zy&
+LeaveCriticalSection
+LegalCopyright
+LightChannels
+Lights
+LoadLibraryExW
+LoadResource
+LocalAlloc
+localeconv
+LocalFree
+LockResource
+malloc
+map/set too long
+memcpy
+memmove
+memset
+Mhttp://crl3.digicert.com/DigiCertTrustedG4CodeSigningRSA4096SHA3842021CA1.crl0S
+Mhttp://crl4.digicert.com/DigiCertTrustedG4CodeSigningRSA4096SHA3842021CA1.crl0
+MoveFileW
+MSVCP140.dll
+MultiByteToWideChar
+N8;N<s
+Nhttp://crl3.digicert.com/DigiCertTrustedG4TimeStampingRSA4096SHA2562025CA1.crl0 
+null literal
+number
+number literal
+number overflow parsing '
+object
+object key
+object separator
+OnServiceEvent
+OriginalFilename
+other_error
+out_of_range
+OutputDebugStringW
+p%w+q4
+PAq=?Mp#
+parse error
+parse_error
+PathAppendW
+PathFileExistsW
+PathFindFileNameW
+PathStripPathW
+Phttp://cacerts.digicert.com/DigiCertTrustedG4CodeSigningRSA4096SHA3842021CA1.crt0
+ProductName
+ProductVersion
+Qhttp://cacerts.digicert.com/DigiCertTrustedG4TimeStampingRSA4096SHA2562025CA1.crt0_
+QueryPerformanceCounter
+r&fR{a|
+Razer Chroma SDK Service Module
+Razer Chroma SDK Smartlighting Device Manager Module
+Razer Inc.
+Razer USA Ltd.0
+Razer USA Ltd.1
+RegCloseKey
+RegOpenKeyExW
+RegQueryValueExW
+ReleaseSRWLockExclusive
+ResetEvent
+RQPRQP
+Rz0x1532Hue0x0301
+RzSmartlightingDeviceManager.dll
+SA|X=G
+SelectedGroup
+SetEntriesInAclW
+SetEvent
+SetFilePointer
+SetLastError
+SetSecurityDescriptorDacl
+SetUnhandledExceptionFilter
+setvbuf
+SHLWAPI.dll
+SizeofResource
+SleepConditionVariableSRW
+Software\Razer Chroma SDK
+Software\Razer Chroma SDK\Devices\SmartLighting\PhilipsHue
+string
+string literal
+string too long
+StringFileInfo
+strtod
+strtoll
+strtoull
+syntax error 
+terminate
+TerminateProcess
+Translation
+true literal
+type must be number, but is 
+type must be string, but is 
+type_error
+u,PPPPP
+u0PPPPP
+unexpected 
+ungetc
+UnhandledExceptionFilter
+UnInit
+UnInitServiceModule
+Unknown exception
+unknown token
+unordered_map/set too long
+v=Y]Bv
+VarFileInfo
+VCRUNTIME140.dll
+vector too long
+vector<bool> too long
+VS_VERSION_INFO
+WaitForMultipleObjects
+WaitForSingleObject
+WakeAllConditionVariable
+wcscat_s
+wcscpy_s
+wcsnlen
+wcsstr
+while parsing 
+WideCharToMultiByte
+WINTRUST.dll
+WinVerifyTrust
+wmemcpy_s
+WriteFile
+www.digicert.com1!0
+www.digicert.com1$0"
+y0L1x1

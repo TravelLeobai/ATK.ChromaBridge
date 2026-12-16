@@ -1,0 +1,465 @@
+ 0O0^0
+__current_exception
+__current_exception_context
+__CxxFrameHandler3
+__std_exception_copy
+__std_exception_destroy
+__std_type_info_destroy_list
+__stdio_common_vsnwprintf_s
+__stdio_common_vswprintf
+__stdio_common_vswprintf_s
+_callnewh
+_cexit
+_configure_narrow_argv
+_crt_atexit
+_CxxThrowException
+_errno
+_except_handler4_common
+_execute_onexit_table
+_initialize_narrow_environment
+_initialize_onexit_table
+_initterm
+_initterm_e
+_invalid_parameter_noinfo
+_invoke_watson
+_register_onexit_function
+_seh_filter_dll
+_wcsnicmp
+; ;(;4;T;\;h;
+;,<0<8<
+;9;S;Z;z;
+;J<O<Y<
+;Y;`;p;u;{;
+:!:1:;:E:O:
+:(:H:P:X:`:l:
+:);3;=;G;Q;[;
+:@;E;h;w;
+:@:Z:d:k:p:z:H;j;
+:5:::D:~:
+:U|r*C
+!This program cannot be run in DOS mode.
+? ?4?8?P?T?X?l?|?
+?_Xlength_error@std@@YAXPBD@Z
+??0critical_section@Concurrency@@QAE@XZ
+??0scoped_lock@critical_section@Concurrency@@QAE@AAV12@@Z
+??1critical_section@Concurrency@@QAE@XZ
+??1scoped_lock@critical_section@Concurrency@@QAE@XZ
+?'?<?C?`?j?
+?N9^wM
+.?AUIAtlMemMgr@ATL@@
+.?AUIAtlStringMgr@ATL@@
+.?AVbad_alloc@std@@
+.?AVbad_array_new_length@std@@
+.?AVCAtlException@ATL@@
+.?AVCAtlStringMgr@ATL@@
+.?AVCServiceModule@@
+.?AVCServiceModuleImpl@@
+.?AVCWin32Heap@ATL@@
+.?AVexception@std@@
+.?AVtype_info@@
+.00cfg
+.CRT$XCA
+.CRT$XCL
+.CRT$XCU
+.CRT$XCZ
+.CRT$XIA
+.CRT$XIZ
+.CRT$XLA
+.CRT$XLZ
+.CRT$XPA
+.CRT$XPZ
+.CRT$XTA
+.CRT$XTZ
+.D&f%p
+.data$r
+.data$rs
+.edata
+.idata$2
+.idata$3
+.idata$4
+.idata$5
+.idata$6
+.rdata
+.rdata$r
+.rdata$sxdata
+.rdata$T
+.rdata$voltmd
+.rdata$zzzdbg
+.rsrc$01
+.rsrc$02
+.rtc$IAA
+.rtc$IZZ
+.rtc$TAA
+.rtc$TZZ
+.text$di
+.text$mn
+.text$x
+.text$yd
+.tls$ZZZ
+.xdata$x
+(24282
+[K]taM?
+]J<0"0i3
+@.data
+@.reloc
+/1(0&0$0"
+%02d:%02d:%02d:%03d
+%4d-%02d-%02d
+%d WDL devices detected.
+%s | [%d] %s
+%s | Authenticode verification failed for %s
+%s | CopyFile failed for %s | error = %d
+%s | DeleteFile(%s) error %d (will retry on next start)
+%s | END
+%s | END | Result = %d
+%s | Rejected invalid ContainerId: %s
+%s | Rejected NewFilePath outside bin dir: %s
+%s | Skipping invalid WDL subkey name: %s
+%s | START
+%s | SUCCESS | total connected device = %d
+%s_%d.bak
+%s_1.bak
+%s,%s,%s,,%s
+%s,%s,%s,%s (%d),%s
+%s\bin\
+%s\bin\*.mod
+%s\bin\%s
+%s\bin\%s.mod
+`.rdata
+< <_<z<
+< <@<\<`<
+<?xml version='1.0' encoding='UTF-8' standalone='yes'?>
+<(<0<5<H<\<a<t<
+<@=D=H=L=d=h=x=|=
+<*</<5<
+</assembly>
+<6<a<l<x<
+<assembly xmlns='urn:schemas-microsoft-com:asm.v1' manifestVersion='1.0'>
+<v5WaX
+=(=8=@=D=H=P=d=l=
+=1=B=X={=
+=i>n>x>
+>->f>v>
+>)???F?R?`?
+>&>3>B>P>
+>%>:>R>Y>_>q>{>
+>=?I?v?
+>$>4>D>T>X>h>l>|>
+~qj#k"
+0%0+01070=0C0I0O0U0[0a0g0m0s0y0
+0B8959B5-5594-4761-9432-78ED542BAF42.dll
+0E89EB0D-C63C-428B-B765-86D69AB356EF.dll
+0F985EE0-D71D-4529-B21C-3E5B5692B64D.dll
+0O0`0t0
+1!1?1W1o1
+1?2K2v2
+1.0.0.10
+1]1k1q1}1
+1/1@1I1o1
+1/2;2t2
+1&282b2w2
+1$1-12181B1L1\1l1|1
+101H1h1
+1070<0F0
+130801120000Z
+160ABD6E-38B2-4FFC-B58B-BF76FFC84A84.dll
+1700FB36-15DD-4985-B11E-32244D5B0A20.dll
+1B375B0D-1538-4B73-B592-2A73D7D4D8CB.dll
+2 2+20262@2J2]2b2q2
+2-2G2e2
+2-3G3b3
+20260708003042Z
+210429000000Z
+220801000000Z
+250114000000Z
+250507000000Z
+250604000000Z
+260708003042Z0+
+280411235959Z0e1
+283g3t3
+2980B2EA-827E-49A6-A545-4C1DA85A6CCB.dll
+2C3E685D-4A25-4268-B4D8-FB627E5EA8E4.dll
+2DigiCert SHA256 RSA4096 Timestamp Responder 2025 10
+2http://crl3.digicert.com/DigiCertTrustedRootG4.crl0
+2http://crl3.digicert.com/DigiCertTrustedRootG4.crl0 
+3%3?3D3N3
+3034383
+311109235959Z0b1
+3195586B-0F0E-4EB9-8297-7C4629FF5C21.dll
+360428235959Z0i1
+360903235959Z0c1
+373U3s3
+380114235959Z0i1
+380115120000Z0b1
+3ADDDBCD-0FB2-40DC-ACF3-EF02C2889B9C.dll
+3C1ABAC1-E1C4-4298-A3F0-35B2B42BDA04.dll
+4,6>6i6
+4.0.1.07080826
+4'4E4c4
+4(515>5L5X5d5j5o5u5y5~5
+4[5`5j5
+4*404:4D4N4X4b4l4v4
+480904b0
+4966923E-10C1-4D00-8EA2-518789FF81D1.dll
+4B13C8B1-F1FA-43B1-BD70-628A15F5BFD7.dll
+4B4L4Z4x4
+4FE6D485-08A6-4C32-8484-2BD6A1451025.dll
+4http://crl3.digicert.com/DigiCertAssuredIDRootCA.crl0
+5 5(545T5`5
+5018AB45-3008-45D4-85AA-A5B3CF32E048.dll
+525<5N5z5
+555S5q5
+599D24BA-A24B-4AAB-98F1-41264CCCDF27.dll
+5FEBC6FD-A56C-4E37-BDE1-35DD0ABAC1C8.dll
+5FFCCBCC-C049-4E8A-85B0-DE5FC5D20008.dll
+5http://cacerts.digicert.com/DigiCertTrustedRootG4.crt0C
+6%6,6@6
+6%6C6a6
+6$6,646<6D6L6T6\6d6l6t6|6
+6$6h6n6
+69BCF836-310A-4BFF-9663-8134CC04A7B5.dll
+6CC98B1D-5CEE-4DDB-A256-E973B40FB5B8.dll
+7,8L8T8`8
+7"7/7>7L7
+7$7,747<7D7L7T7\7d7l7t7|7
+704A4B8F-0CD6-4D79-BFE7-8B1190E4A85C.dll
+716E631F-CDA1-4B3F-8AC9-6B7FEA59121D.dll
+72A2AAD5-2222-46E4-8CDF-DA8AC1FB350A.dll
+737Q7o7
+7http://cacerts.digicert.com/DigiCertAssuredIDRootCA.crt0E
+7qEVZ 
+8-868D8L8
+8!8U8y8
+8'8,868
+8B8BC4A3-E531-495C-A831-4AD2AEF3CC32.dll
+8DigiCert Trusted G4 Code Signing RSA4096 SHA384 2021 CA1
+8DigiCert Trusted G4 Code Signing RSA4096 SHA384 2021 CA10
+8DigiCert Trusted G4 TimeStamping RSA4096 SHA256 2025 CA1
+8DigiCert Trusted G4 TimeStamping RSA4096 SHA256 2025 CA10
+9$9,949<9D9L9T9\9d9l9x9
+91969j9x9
+93A4D42E-01BE-4E17-A9FD-68C027ABF682.dll
+9859A36E-F09D-42BF-99DD-3A0278ABD0D6.dll
+98BF1022-9230-4ACA-B11A-D3BC8A319606.dll
+9FA77D1C-28C0-4322-B658-B37E2DE25071.dll
+A03145E0-1A58-4F3B-9B08-AABF286BD5EE.dll
+A3160366-F498-437C-8D0D-0CFCC4E091FB.dll
+A83F96C8-1F78-465E-892B-ABE403760394.dll
+AABB341B-2E5F-42B4-AA69-93AF778651CA.dll
+aAbBcCdDeFgGhHIjmMnprRStTuUVwWxXyYzZ
+aAbBcCdDeFgGhHIjmMnprRStTuUVwWxXyYzZaAbBcCdDeFgGhHIjmMnprRStTuUVwWxXyYzZ
+AB3D60C2-F9FC-4C05-AA0D-9EDE0303F9B7.dll
+accessory
+AcquireSRWLockExclusive
+ADVAPI32.dll
+AllocateAndInitializeSid
+api-ms-win-crt-heap-l1-1-0.dll
+api-ms-win-crt-math-l1-1-0.dll
+api-ms-win-crt-runtime-l1-1-0.dll
+api-ms-win-crt-stdio-l1-1-0.dll
+api-ms-win-crt-string-l1-1-0.dll
+B36598AE-1703-4DAD-807F-C1637F1546A8.dll
+bad allocation
+bad array new length
+BD6FFEFA-572B-480D-88D8-6E12A203736C.dll
+BF5C4CC2-C6E4-49D1-9E4B-5517F6780540.dll
+c:\workspace\chromasdk\Beta\4.0.1\Core\bin\Win32\Release_Package\RzWDLDeviceManager.pdb
+c:\workspace\chromasdk\Beta\4.0.1\Core\WDLDeviceManager\WDLDeviceManager.cpp
+California1
+CBD61838-187C-4A48-95CC-F34F6C741ED9.dll
+CEB0A1E3-165D-4560-92CB-6A313976C26D.dll
+CertCloseStore
+CertFindCertificateInStore
+CertFreeCertificateContext
+CertGetNameStringW
+chromalink
+chromamodule
+CloseHandle
+CompanyName
+CONCRT140.dll
+controller
+CopyFileW
+Copyright (c) 2011-2025 Razer Inc. All rights reserved.
+CreateEventW
+CreateFileW
+CreateThread
+CRYPT32.dll
+CryptMsgClose
+CryptMsgGetParam
+CryptQueryObject
+CWDLDeviceManager::AddDevice
+CWDLDeviceManager::ClearDevices
+CWDLDeviceManager::DetectWDLDevice
+CWDLDeviceManager::Init
+CWDLDeviceManager::RemoveDevice
+CWDLDeviceManager::UpdateDevices
+D3ED2CE4-AF6D-48C3-A912-13D29FC1C575.dll
+D652FD4F-C88B-4185-974D-5FDD1E789925.dll
+D7DB125D-DFAA-4CCF-BB17-80A467153001.dll
+D9BCAB19-28D0-43DF-B8C8-E6F2D46BBBA0.dll
+DECA94FC-5917-4D16-85C1-AB498BCC8467.dll
+DeleteCriticalSection
+DeleteFileW
+DigiCert Assured ID Root CA0
+DigiCert Inc1
+DigiCert Trusted Root G40
+DigiCert, Inc.1;09
+DigiCert, Inc.1A0?
+e0D1Z1
+E78202AB-415E-4680-AD16-D4484286B61F.dll
+E891300D-E78E-47EA-ADA2-7CF7A79EC541.dll
+EnterCriticalSection
+ERROR : Unable to initialize critical section in CAtlBaseModule
+external
+Failed to remove stale .mod file: %s | error = %d
+FBD0BAC9-7FC1-4195-B060-B77F279646FA.dll
+FD0EE1BE-6055-4925-ACC2-2DFAF4102F8B.dll
+FE69988D-971D-4A6F-99FD-910CA2102E8F.dll
+FileDescription
+FileVersion
+FindClose
+FindFirstFileW
+FindNextFileW
+FindResourceExW
+FindResourceW
+FlushFileBuffers
+FreeLibrary
+FreeSid
+GetCurrentProcess
+GetCurrentProcessId
+GetCurrentThreadId
+GetFileSizeEx
+GetFullPathNameW
+GetLastError
+GetLocalTime
+GetModuleFileNameW
+GetProcAddress
+GetProcessHeap
+GetSystemTimeAsFileTime
+Global\{42CF9272-6711-4255-813C-032EFC944D80}
+GR6'Xn
+graphics
+headset
+HeapAlloc
+HeapDestroy
+HeapFree
+HeapReAlloc
+HeapSize
+homelighting
+http://ocsp.digicert.com0]
+http://ocsp.digicert.com0\
+http://ocsp.digicert.com0A
+http://ocsp.digicert.com0C
+http://www.digicert.com/CPS0
+InitializeCriticalSectionEx
+InitializeSecurityDescriptor
+InitializeSListHead
+InitServiceModule
+InstallPath
+InternalName
+invalid hash bucket count
+Irvine1
+IsDebuggerPresent
+IsProcessorFeaturePresent
+jj@0HK4
+jjjjjjjj
+KERNEL32.dll
+keyboard
+keypad
+L?n(Zy&
+LeaveCriticalSection
+LegalCopyright
+LoadLibraryExW
+LoadResource
+LocalAlloc
+LocalFree
+LockResource
+malloc
+map/set too long
+memcpy
+memmove
+memset
+Mhttp://crl3.digicert.com/DigiCertTrustedG4CodeSigningRSA4096SHA3842021CA1.crl0S
+Mhttp://crl4.digicert.com/DigiCertTrustedG4CodeSigningRSA4096SHA3842021CA1.crl0
+mousemat
+MoveFileW
+MSVCP140.dll
+MultiByteToWideChar
+Nhttp://crl3.digicert.com/DigiCertTrustedG4TimeStampingRSA4096SHA2562025CA1.crl0 
+OnServiceEvent
+OriginalFilename
+OutputDebugStringW
+oXuc=f
+p%w+q4
+PAq=?Mp#
+PathAppendW
+PathFileExistsW
+PathFindFileNameW
+PathStripPathW
+Phttp://cacerts.digicert.com/DigiCertTrustedG4CodeSigningRSA4096SHA3842021CA1.crt0
+PPPPPP
+ProductName
+ProductVersion
+Qhttp://cacerts.digicert.com/DigiCertTrustedG4TimeStampingRSA4096SHA2562025CA1.crt0_
+QueryPerformanceCounter
+r&fR{a|
+Razer Chroma SDK WDL Device Manager Module
+Razer Inc.
+Razer USA Ltd.0
+Razer USA Ltd.1
+RegCloseKey
+RegEnumKeyExW
+RegOpenKeyExW
+RegQueryInfoKeyW
+RegQueryValueExW
+ReleaseSRWLockExclusive
+Removed stale .mod file: %s
+ResetEvent
+RzWDLDeviceManager.dll
+SA|X=G
+SetEntriesInAclW
+SetEvent
+SetFilePointer
+SetLastError
+SetSecurityDescriptorDacl
+SetUnhandledExceptionFilter
+SHLWAPI.dll
+SizeofResource
+SleepConditionVariableSRW
+Software\Razer Chroma SDK
+Software\Razer Chroma SDK\Devices\WDL
+string too long
+StringFileInfo
+system
+terminate
+TerminateProcess
+Translation
+u'PPPPP
+u%PPPPP
+Unable to init WDLDevice DLL for containerId: %s
+UnhandledExceptionFilter
+UnInit
+UnInitServiceModule
+Unknown exception
+unordered_map/set too long
+v=Y]Bv
+VarFileInfo
+VCRUNTIME140.dll
+vector too long
+VS_VERSION_INFO
+VupWjt
+WaitForMultipleObjects
+WaitForSingleObject
+WakeAllConditionVariable
+wcscat_s
+wcscpy_s
+wcsnlen
+wcsstr
+WINTRUST.dll
+WinVerifyTrust
+wmemcpy_s
+WriteFile
+www.digicert.com1!0
+www.digicert.com1$0"
+z&-uJf
+zJ}u_f

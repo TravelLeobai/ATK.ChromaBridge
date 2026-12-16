@@ -1,0 +1,384 @@
+warning: unused import: `ConnectionState`
+   --> crates\bridge-core\src\windows_transport.rs:291:31
+    |
+291 |         classify_win32_error, ConnectionState, ErrorSeverity, LatestFrameSlot,
+    |                               ^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: value assigned to `detail` is never read
+   --> crates\bridge-core\src\sources.rs:630:26
+    |
+630 |         let mut detail = String::from("waiting for the first frame");
+    |                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this value is reassigned later and never used
+...
+637 |                 detail = format!("driver ABI {}, {} lamps", info.abi_version, info.lamp_count);
+    |                 ------ `detail` is overwritten here before the previous value is read
+    |
+    = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+warning: `bridge-core` (lib) generated 2 warnings (run `cargo fix --lib -p bridge-core` to apply 1 suggestion)
+warning: `bridge-core` (lib test) generated 2 warnings (2 duplicates)
+   Compiling atkbridge-cli v0.1.0 (E:\Documents\deepseek-harness\default-workspace\ATK.ChromaBridge\native\crates\atkbridge-cli)
+warning: unused dependency `tracing-subscriber`
+  --> crates\atkbridge-cli\Cargo.toml:24:1
+   |
+24 | tracing-subscriber = { workspace = true }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `tracing-subscriber`
+warning: `atkbridge-cli` (manifest) generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.25s
+     Running unittests src\lib.rs (target\debug\build\atk-hid/b5d91c26db822279\out\atk_hid-b5d91c26db822279.exe)
+
+running 32 tests
+test mock::tests::firmware_read_matches_the_real_layout ... ok
+test mock::tests::travel_limits_round_trip ... ok
+test mock::tests::dropped_reports_surface_as_timeouts ... ok
+test mock::tests::key_light_write_is_readable_back ... ok
+test mock::tests::out_of_range_led_is_rejected_like_the_board_does ... ok
+test record::tests::hex_round_trips ... ok
+test discovery::tests::the_keyboard_collection_is_not_the_config_collection ... ok
+test mock::tests::unsupported_commands_time_out_instead_of_inventing_a_reply ... ok
+test discovery::tests::unknown_product_on_the_right_vendor_is_refused ... ok
+test mock::tests::reconnect_restores_service ... ok
+test mock::tests::disconnect_is_reported_as_fatal ... ok
+test discovery::tests::other_vendor_is_refused ... ok
+test discovery::tests::a_catalogued_product_id_wins_without_strings ... ok
+test discovery::tests::fuzzy_product_string_is_accepted_but_flagged ... ok
+test session::tests::rate_limiter_refuses_instead_of_blocking ... ok
+test session::tests::verify_target_accepts_a_matching_live_identity ... ok
+test session::tests::verify_target_fails_closed_when_identity_is_unavailable ... ok
+test session::tests::a_magnet_write_is_refused_before_reaching_the_wire ... ok
+test session::tests::verify_target_rejects_a_changed_collection ... ok
+test session::tests::verify_target_rejects_a_changed_vid_pid ... ok
+test session::tests::verify_target_rejects_an_endpoint_that_cannot_carry_a_frame ... ok
+test win::tests::a_truncated_descriptor_does_not_panic ... ok
+test session::tests::verify_target_passes_for_the_simulator ... ok
+test session::tests::write_failure_stays_dirty_for_the_next_frame ... ok
+test session::tests::a_mid_frame_disconnect_stops_writes_and_keeps_the_rest_dirty ... ok
+test win::tests::parser_ignores_nested_collections ... ok
+test win::tests::report_descriptor_parser_finds_a_vendor_collection ... ok
+test session::tests::identify_reads_protocol_and_firmware ... ok
+test record::tests::replay_reruns_recorded_requests_against_the_simulator ... ok
+test record::tests::recorder_writes_one_line_per_entry ... ok
+test session::tests::status_reports_partial_reads_instead_of_failing ... ok
+test session::tests::led_writes_respect_the_budget ... ok
+
+test result: ok. 32 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running unittests src\lib.rs (target\debug\build\atk-protocol/dadadecf9a5f7c45\out\atk_protocol-dadadecf9a5f7c45.exe)
+
+running 21 tests
+test rgb_stream::tests::a_frame_that_already_fits_is_not_split ... ok
+test rgb_stream::tests::a_frame_that_does_not_fit_is_an_error_not_a_truncation ... ok
+test rgb_stream::tests::a_small_endpoint_falls_back_to_its_own_report_size ... ok
+test rgb_stream::tests::a_vendor_report_carries_126_leds ... ok
+test rgb_stream::tests::a_large_endpoint_prefers_the_vendor_report ... ok
+test tests::default_policy_allows_lighting_and_refuses_magnet_writes ... ok
+test rgb_stream::tests::splitting_covers_every_led_exactly_once ... ok
+test tests::custom_replies_match_on_three_bytes ... ok
+test rgb_stream::tests::the_column_advances_across_runs ... ok
+test rgb_stream::tests::the_tail_is_zero_padded_not_garbage ... ok
+test tests::frame_is_zero_padded_to_32_bytes ... ok
+test tests::key_light_set_encodes_four_data_bytes ... ok
+test rgb_stream::tests::the_header_matches_the_vendor_driver ... ok
+test tests::keymap_chunking_covers_the_whole_matrix ... ok
+test rgb_stream::tests::exactly_the_capacity_is_accepted ... ok
+test tests::firmware_2_1_moves_decoration_to_zone_53 ... ok
+test tests::plain_commands_match_on_command_byte_only ... ok
+test tests::the_lighting_block_channel_is_read_from_byte_1 ... ok
+test tests::light_config_round_trips_through_its_builder ... ok
+test tests::payload_longer_than_a_frame_is_rejected ... ok
+test tests::travel_limits_decode_millimetres ... ok
+
+test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\main.rs (target\debug\build\atkbridge-cli/556217aab789da0a\out\atkbridge-556217aab789da0a.exe)
+
+running 42 tests
+test backend::tests::device_present_stays_true_when_hardware_is_ignored_on_purpose ... ok
+test backend::tests::explicit_simulator_wins_even_when_hardware_is_present ... ok
+test backend::tests::a_failed_real_open_never_opens_the_simulator ... ok
+test backend::tests::a_write_without_a_device_fails_by_default ... ok
+test backend::tests::inspect_may_still_offer_the_simulator_when_nothing_forbids_it ... ok
+test lamparray_cmd::tests::a_path_without_a_vendor_id_does_not_invent_one ... ok
+test lamparray_cmd::tests::an_ambiguous_fragment_lists_the_candidates ... ok
+test lamparray_cmd::tests::a_pinned_container_guid_also_matches ... ok
+test lamparray_cmd::tests::guids_render_the_way_windows_prints_them ... ok
+test lamparray_cmd::tests::inspect_resolves_an_index_or_a_fragment ... ok
+test backend::tests::provenance_marks_simulator_and_real_apart ... ok
+test backend::tests::require_real_overrides_the_legacy_inspect_fallback ... ok
+test backend::tests::require_real_and_simulator_together_are_a_usage_error ... ok
+test backend::tests::require_real_without_a_device_fails_instead_of_simulating ... ok
+test lamparray_cmd::tests::instance_path_yields_vendor_product_and_interface_class ... ok
+test lamparray_cmd::tests::kinds_and_purposes_read_back_as_names ... ok
+test lamparray_cmd::tests::lamp_positions_convert_from_the_winrt_float_to_millimetres ... ok
+test lamparray_cmd::tests::selector_names_the_lamp_interface_class_and_usage ... ok
+test lamparray_cmd::tests::the_attached_keyboard_enumerates ... ignored, needs a real LampArray attached (Razer Huntsman V3 Pro TKL, 86 lamps)
+test lamparray_cmd::tests::selector_takes_its_usage_from_the_arguments ... ok
+test lamparray_cmd::tests::snapshot_diff_reports_what_appeared_and_disappeared ... ok
+test lamparray_cmd::tests::the_default_selector_matches_the_one_winrt_builds ... ok
+test lamparray_cmd::tests::the_update_interval_round_trips_from_ticks ... ok
+test lamparray_test_cmd::tests::generators_produce_expected_lengths_and_variations ... ok
+test backend::tests::require_real_with_a_device_selects_the_real_backend ... ok
+test lamparray_cmd::tests::the_virtual_device_is_recognised_by_hardware_prefix ... ok
+test lamparray_test_cmd::tests::safety_gate_never_accepts_razer_or_other_physical_keyboards ... ok
+test lamparray_cmd::tests::the_inf_and_the_installer_agree_with_this_module ... ok
+test lamparray_test_cmd::tests::mock_roundtrip_verifies_63_and_126_patterns ... ok
+test lamparray_test_cmd::tests::safety_gate_requires_exact_container_id_kind_and_lamp_count ... ok
+test lamparray_test_cmd::tests::safety_gate_accepts_verified_virtual_device_63_and_126 ... ok
+test backend::tests::explicit_simulator_mode_opens_and_writes_normally ... ok
+test lamparray_test_cmd::tests::verify_frame_matches_detects_corrupted_lamp ... ok
+test restore::tests::a_dead_device_at_start_aborts_without_writing ... ok
+test restore::tests::identity_mismatch_aborts_before_any_write ... ok
+test restore::tests::disconnect_before_the_write_sends_nothing_and_reports_incomplete ... ok
+test restore::tests::exactly_two_single_key_writes_and_no_board_effect_write ... ok
+test restore::tests::the_hold_is_capped_at_five_seconds ... ok
+test restore::tests::disconnect_during_hold_reports_restore_incomplete_and_never_simulates ... ok
+test restore::tests::a_nonblack_original_colour_is_restored_exactly ... ok
+test restore::tests::cancel_during_hold_still_restores ... ok
+test restore::tests::happy_path_writes_once_restores_and_persists_state ... ok
+
+test result: ok. 41 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.07s
+
+     Running unittests src\lib.rs (target\debug\build\bridge-core/f9369ad9f3462a1c\out\bridge_core-f9369ad9f3462a1c.exe)
+
+running 84 tests
+test config::tests::simulated_is_the_default_so_a_fresh_install_shows_light ... ok
+test driver_ipc::tests::a_frame_past_the_lamp_count_is_zero_filled_like_the_driver_does_it ... ok
+test driver_ipc::tests::a_buffer_of_the_wrong_abi_version_is_refused ... ok
+test driver_ipc::tests::a_committed_frame_carries_complete_and_the_autonomous_flag ... ok
+test driver_ipc::tests::a_colour_count_that_does_not_fit_the_geometry_is_refused ... ok
+test config::tests::defaults_round_trip_through_json ... ok
+test config::tests::hand_edited_values_are_clamped ... ok
+test driver_ipc::tests::a_declared_size_smaller_than_the_structure_is_refused ... ok
+test driver_ipc::tests::a_frame_round_trips_for_both_topologies ... ok
+test driver_ipc::tests::a_hundred_and_twenty_six_lamp_frame_maps_index_for_index ... ok
+test driver_ipc::tests::a_layout_that_cannot_describe_this_board_is_refused ... ok
+test driver_ipc::tests::a_sixty_three_lamp_frame_lights_both_leds_of_every_key ... ok
+test driver_ipc::tests::a_set_request_with_the_wrong_declared_size_is_refused_like_the_driver ... ok
+test driver_ipc::tests::a_frame_built_for_the_wrong_topology_is_refused ... ok
+test driver_ipc::tests::a_truncated_buffer_names_what_it_needed ... ok
+test driver_ipc::tests::an_illegal_autonomous_mode_is_refused ... ok
+test driver_ipc::tests::an_illegal_lamp_count_is_refused_where_a_frame_is_built_or_decoded ... ok
+test driver_ipc::tests::an_illegal_topology_selector_is_refused ... ok
+test driver_ipc::tests::an_empty_queue_returns_invalid_frame_snapshot_and_consumes_nothing ... ok
+test driver_ipc::tests::an_unavailable_driver_reports_not_installed_everywhere ... ok
+test driver_ipc::tests::deprecated_set_ioctls_return_not_supported_and_leave_state_unchanged ... ok
+test driver_ipc::tests::device_info_round_trips_and_is_sixty_bytes ... ok
+test driver_ipc::tests::every_truncation_of_every_output_structure_is_an_error ... ok
+test driver_ipc::tests::set_autonomous_round_trips ... ok
+test driver_ipc::tests::state_round_trips_and_is_forty_eight_bytes ... ok
+test driver_ipc::tests::state_reports_the_ring_and_the_counters_without_consuming_a_frame ... ok
+test driver_ipc::tests::the_frame_header_sits_at_the_offsets_the_driver_writes ... ok
+test driver_ipc::tests::the_descriptor_round_trips_byte_for_byte ... ok
+test driver_ipc::tests::the_interface_guid_is_stored_in_guid_memory_order ... ok
+test driver_ipc::tests::set_topology_round_trips_and_names_the_lamp_count ... ok
+test driver_ipc::tests::the_ioctl_codes_match_ctl_code_arithmetic ... ok
+test driver_ipc::tests::the_mock_answers_get_info_from_the_topology_table ... ok
+test driver_ipc::tests::the_frame_decoder_accepts_the_padded_size_the_driver_reports ... ok
+test driver_ipc::tests::the_wire_size_constants_agree_with_the_lamp_limit ... ok
+test driver_ipc::tests::the_two_topologies_share_one_report_descriptor ... ok
+test driver_ipc::tests::the_mock_client_reaches_the_server_through_the_wire_format ... ok
+test driver_ipc::tests::the_ring_keeps_the_newest_eight_and_get_frame_is_non_destructive_snapshot ... ok
+test driver_ipc::tests::the_zero_selector_is_the_default_keyboard_topology ... ok
+test config::tests::save_then_load_returns_the_same_settings ... ok
+test engine::tests::a_real_device_without_verified_evidence_does_not_stream ... ok
+test config::tests::a_corrupt_file_is_moved_aside_not_fatal ... ok
+test engine::tests::a_bootloader_device_is_refused_outright ... ok
+test engine::tests::a_closed_batch_path_does_not_fall_back_to_unverified_per_led_writes ... ok
+test engine::tests::a_frame_never_holds_more_colours_than_the_board_has_leds ... ok
+test engine::tests::a_matching_product_id_alone_does_not_open_the_gate ... ok
+test engine::tests::a_simulated_bridge_still_streams_after_the_gate_work ... ok
+test engine::tests::a_simulated_board_receives_real_batch_colour_reports ... ok
+test engine::tests::source_switch_resets_the_diff ... ok
+test engine::tests::disabling_lighting_stops_the_loop ... ok
+test engine::tests::releasing_without_a_captured_block_is_an_honest_error ... ok
+test engine::tests::no_device_is_reported_rather_than_silently_dropped ... ok
+test ipc::tests::an_absurd_length_is_refused_before_allocating ... ok
+test engine::tests::an_unverified_board_is_never_written_to ... ok
+test engine::tests::a_simulated_bridge_produces_frames_and_writes_leds ... ok
+test ipc::tests::encode_prefixes_the_exact_body_length ... ok
+test engine::tests::static_colour_reaches_every_led ... ok
+test ipc::tests::request_round_trips_through_json ... ok
+test output::tests::a_known_device_without_realtime_verification_stays_on_the_diff_path ... ok
+test engine::tests::one_changed_frame_produces_exactly_one_batch_report ... ok
+test output::tests::a_simulated_device_streams_frames ... ok
+test output::tests::a_small_endpoint_is_named_as_the_reason ... ok
+test output::tests::an_empty_gate_allows_nothing ... ok
+test output::tests::authorising_writes_does_not_bypass_the_evidence ... ok
+test output::tests::an_unconfirmed_descriptor_is_named_as_the_reason ... ok
+test output::tests::the_bootloader_blocks_everything_even_when_authorised ... ok
+test output::tests::unverified_volatility_keeps_the_device_out_of_continuous_output ... ok
+test ipc::tests::preview_keeps_plane_major_order ... ok
+test engine::tests::user_authorisation_alone_does_not_open_the_gate ... ok
+test engine::tests::the_preview_slot_tracks_the_frame ... ok
+test sources::lamp_array_tests::a_lamp_array_frame_reaches_every_key_and_both_leds ... ok
+test sources::lamp_array_tests::a_missing_driver_reports_itself_unavailable_instead_of_going_black_silently ... ok
+test sources::tests::off_source_is_black ... ok
+test sources::lamp_array_tests::a_repeated_snapshot_frame_is_not_worked_on_twice ... ok
+test sources::tests::split_modes_request_bands ... ok
+test sources::tests::screen_source_samples_two_regions_per_key_when_splitting ... ok
+test sources::tests::test_pattern_fills_every_key_and_moves ... ok
+test windows_transport::tests::the_interface_guid_is_built_in_win32_memory_order ... ok
+test windows_transport::tests::latest_frame_slot_holds_latest_valid_frame_without_blocking ... ok
+test windows_transport::tests::reconnect_state_machine_backs_off_on_fatal_and_resets_on_connect ... ok
+test windows_transport::tests::error_classification_distinguishes_benign_recoverable_and_fatal ... ok
+test engine::tests::release_restores_what_was_read ... ok
+test windows_transport::tests::enumerating_the_interface_never_panics_and_never_lies ... ok
+test engine::tests::the_budget_bounds_a_frame_and_the_rest_rides_the_next ... ok
+test engine::tests::chroma_source_reports_why_it_cannot_run ... ok
+
+test result: ok. 84 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running unittests src\main.rs (target\debug\build\bridge-host/5479a84150b1c309\out\atkbridge_host-5479a84150b1c309.exe)
+
+running 10 tests
+test autostart::tests::the_command_line_is_quoted_and_absolute ... ok
+test autostart::tests::reading_the_current_value_never_panics ... ok
+test logbuf::tests::a_limit_is_respected_without_losing_the_marker ... ok
+test logbuf::tests::since_returns_only_new_entries_and_the_new_marker ... ok
+test shutdown::tests::a_request_is_visible_and_carries_a_reason ... ok
+test shutdown::tests::a_time_up_run_is_still_a_success ... ok
+test ui::tests::event_names_are_session_scoped ... ok
+test ui::tests::signalling_an_absent_event_is_false_not_a_panic ... ok
+test logbuf::tests::the_ring_is_bounded_and_reports_what_it_dropped ... ok
+test ui::tests::looking_for_the_app_never_panics ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\debug\build\capture-backend/cff8f3da2220c08e\out\capture_backend-cff8f3da2220c08e.exe)
+
+running 5 tests
+test tests::hue_sweep_stays_in_range ... ok
+test tests::selecting_a_missing_monitor_is_an_error ... ok
+test tests::mock_sampler_moves_between_frames ... ok
+test tests::vertical_bands_cover_the_region_without_gaps ... ok
+test tests::mock_sampler_returns_one_colour_per_region ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\debug\build\device-models/6932f6b08daf9d7c\out\device_models-6932f6b08daf9d7c.exe)
+
+running 5 tests
+test tests::out_of_matrix_key_is_rejected ... ok
+test tests::fuzzy63_v2_declares_its_uncertainty ... ok
+test tests::led_owner_round_trips ... ok
+test tests::duplicate_led_ownership_is_rejected ... ok
+test tests::builtin_definitions_are_valid ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\main.rs (target\debug\build\lamp-probe/acc24e076119829f\out\lamp_probe-acc24e076119829f.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\debug\build\lamparray/f3d552ff28f59a6d\out\lamparray-f3d552ff28f59a6d.exe)
+
+running 36 tests
+test descriptor::length_tests::the_descriptor_is_the_length_the_c_driver_generates ... ok
+test frame::tests::a_delivered_frame_is_not_delivered_twice ... ok
+test descriptor::tests::both_topologies_produce_the_same_descriptor ... ok
+test descriptor::tests::collections_are_balanced ... ok
+test descriptor::tests::item_encoding_uses_the_smallest_size ... ok
+test descriptor::tests::it_opens_with_the_lighting_usage_page_and_an_application_collection ... ok
+test frame::tests::the_complete_flag_commits_the_whole_batch_atomically ... ok
+test descriptor::tests::every_report_id_in_the_protocol_appears_exactly_once ... ok
+test descriptor::tests::the_descriptor_round_trips_through_the_decoder ... ok
+test frame::tests::an_identical_recommit_reports_zero_changes ... ok
+test frame::tests::a_partial_batch_is_not_a_frame ... ok
+test protocol::tests::a_multi_update_round_trips ... ok
+test frame::tests::an_out_of_range_lamp_is_ignored_rather_than_panicking ... ok
+test frame::tests::invalidating_delivered_repaints_the_same_frame ... ok
+test frame::tests::commits_are_counted_for_the_statistics ... ok
+test protocol::tests::a_multi_update_cannot_carry_more_lamps_than_a_report_holds ... ok
+test descriptor::tests::the_declared_multi_update_size_matches_the_encoder ... ok
+test protocol::tests::a_range_update_expands_to_every_lamp_in_the_range ... ok
+test protocol::tests::a_truncated_multi_update_is_rejected_with_the_sizes ... ok
+test protocol::tests::an_empty_report_is_an_error_not_a_panic ... ok
+test protocol::tests::an_inverted_range_is_rejected ... ok
+test protocol::tests::an_out_of_range_lamp_is_rejected_rather_than_clamped ... ok
+test protocol::tests::an_unknown_report_id_names_the_byte ... ok
+test protocol::tests::array_attributes_round_trip ... ok
+test protocol::tests::attributes_round_trip_including_both_ends_of_the_range ... ok
+test protocol::tests::the_complete_flag_is_only_bit_zero ... ok
+test protocol::tests::the_control_report_carries_autonomous_mode ... ok
+test protocol::tests::the_report_size_matches_the_slot_count ... ok
+test topology::tests::a_broken_topology_reports_the_problem_instead_of_panicking ... ok
+test topology::tests::every_lamp_id_is_dense_and_matches_its_index ... ok
+test topology::tests::dual_lamps_inherit_the_keys_input_binding ... ok
+test topology::tests::lamps_sit_inside_the_bounding_box ... ok
+test topology::tests::letters_and_digits_get_hid_bindings_that_match_the_table ... ok
+test topology::tests::the_dual_layout_gives_each_key_two_lamps_upper_first ... ok
+test topology::tests::the_dual_topology_is_126_lamps_and_valid ... ok
+test topology::tests::the_standard_topology_is_63_lamps_and_valid ... ok
+
+test result: ok. 36 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running unittests src\lib.rs (target\debug\build\lighting-engine/44923278ea0b1a60\out\lighting_engine-44923278ea0b1a60.exe)
+
+running 15 tests
+test tests::a_rejected_write_stays_dirty_until_it_is_committed ... ok
+test tests::brightness_scales_and_max_level_clamps ... ok
+test tests::diff_encoder_emits_everything_then_only_changes ... ok
+test tests::scheduler_never_exceeds_the_device_ceiling ... ok
+test tests::linear_average_beats_byte_average ... ok
+test tests::latest_slot_reports_only_newer_frames ... ok
+test tests::neutral_settings_are_detected ... ok
+test tests::scheduler_does_not_burst_after_a_stall ... ok
+test tests::scheduler_lowers_the_rate_when_writes_are_slow ... ok
+test tests::accent_mode_dims_the_lower_led ... ok
+test tests::smoothing_converges_toward_the_target ... ok
+test tests::scheduler_p95_is_monotonic_in_the_sample ... ok
+test tests::srgb_round_trip_is_stable ... ok
+test tests::mapper_fills_every_led_of_the_model ... ok
+test tests::grid_mapping_keeps_regions_inside_the_frame ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests atk_hid
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests atk_protocol
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests bridge_core
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests capture_backend
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests device_models
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests lamparray
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests lighting_engine
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

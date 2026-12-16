@@ -1,0 +1,11 @@
+timestamp: 2026-12-15T20:56:41+08:00
+agent: A (ATK.ChromaBridge 子 agent)
+status: READY_NEEDS_USER
+reason: 子 agent 无浏览器桥（browser_list_tabs / browser_navigate 均报 "no browser extension is connected to the bridge"）；WebHID 设备授权必须由用户手势在设备选择器点击，自动化无法代做。未硬试。
+captured: false — 未捕获任何报文，未向设备发送任何命令
+ready_files:
+  - _coord\A-hub-capture\observer.js        (只观察注入脚本)
+  - _coord\A-observer-ready.md              (用户接手详细步骤：注入→授权→音乐律动捕获→导出→断开→写 A-firstbatch.done)
+  - _coord\A-hub-capture\analysis-PLAN.md   (分析计划，非结果)
+next: 主对话/用户按 A-observer-ready.md 接手；导出 jsonl 放 _coord\A-hub-capture\raw\；断开 HUB 后写 A-firstbatch.done
+B_gate: B 见到本标记不得抢写设备，等主对话协调（BRIEF.md 第 52 行）。A-firstbatch.done 写出前设备写权限不放行。

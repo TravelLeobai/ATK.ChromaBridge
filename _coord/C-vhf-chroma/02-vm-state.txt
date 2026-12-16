@@ -1,0 +1,6 @@
+=== 2026-12-15T20:57:24.8906330+08:00 ===
+Get-VM failed: 你没有完成此任务所需的权限。请与计算机“LEOBAI”授权策略的管理员联系。
+
+--- whoami / elevation ---
+leobai\黎翱白leobai
+False

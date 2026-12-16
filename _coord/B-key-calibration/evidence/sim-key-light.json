@@ -1,0 +1,15 @@
+{
+  "b": 0,
+  "backend": "simulator",
+  "color_hex": "000000",
+  "device_present": false,
+  "firmware": "2.10",
+  "g": 0,
+  "key": 0,
+  "pid": 0,
+  "pid_hex": "0000",
+  "r": 0,
+  "simulated": true,
+  "vid": 0,
+  "vid_hex": "0000"
+}

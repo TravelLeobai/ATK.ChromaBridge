@@ -1,0 +1,1265 @@
+      
+                        
+                                                                
+        <requestedExecutionLevel level="asInvoker" uiAccess="false"></requestedExecutionLevel>
+      </requestedPrivileges>
+      <requestedPrivileges>
+    </security>
+    <security>
+  </trustInfo>
+  <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3">
+ !!"!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!#!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$%&&&&&&&&&&&&'&&()))*f
+ [DLL_PROCESS_ATTACH] Dll Version:{}
+ [DLL_PROCESS_ATTACH] LocalAppData:{}
+ #%&(38:HJLPSUVXZ\^`cefksx}
+ `*",j*Z0
+ 2023 Razer Inc. All rights reserved
+ A_A\_
+ A_A\_^]
+ A_A^_
+ A_A^_][
+ A_A^_^[
+ A_A^_^]
+ A_A^]
+ A_A^A]_^
+ A_A^A]A\_
+ A_A^A]A\_^]
+ A_A^A\
+ A_A^A\_]
+ A_A^A\_^
+ A^_^][
+ A^A\_^[
+ at byte 
+ at line 
+ for writing
+ H3E H3E
+ Hcl$`I
+ is not a permitted optimized array type
+___lc_codepage_func
+__acrt_iob_func
+__C_specific_handler
+__current_exception
+__current_exception_context
+__CxxFrameHandler4
+__std_exception_copy
+__std_exception_destroy
+__std_terminate
+__std_type_info_compare
+__std_type_info_destroy_list
+__stdio_common_vfprintf
+__stdio_common_vsprintf
+__stdio_common_vsprintf_s
+__stdio_common_vswprintf_s
+_ArrayData_
+_ArraySize_
+_ArrayType_
+_beginthreadex
+_callnewh
+_cexit
+_Cnd_broadcast
+_Cnd_do_broadcast_at_thread_exit
+_Cnd_signal
+_Cnd_wait
+_configure_narrow_argv
+_crt_at_quick_exit
+_crt_atexit
+_CxxThrowException
+_dclass
+_dsign
+_errno
+_execute_onexit_table
+_fdclass
+_filelengthi64
+_fileno
+_get_osfhandle
+_gmtime64_s
+_initialize_narrow_environment
+_initialize_onexit_table
+_initterm
+_initterm_e
+_invoke_watson
+_isatty
+_ldclass
+_localtime64_s
+_lock_file
+_Mbrtowc
+_Mtx_lock
+_Mtx_unlock
+_purecall
+_Query_perf_counter
+_Query_perf_frequency
+_register_onexit_function
+_seh_filter_dll
+_Thrd_id
+_Thrd_join
+_time64
+_unlock_file
+_wfopen_s
+_wfsopen
+_wmkdir
+_wremove
+_wrename
+_wstat64i32
+_Xtime_get_ticks
+, column 
+,"*lVb*
+; expected 
+; last read: '
+:AM:am:PM:pm
+:U|r*C
+!This program cannot be run in DOS mode.
+!x-sys-default-locale
+?_Decref@facet@locale@std@@UEAAPEAV_Facet_base@3@XZ
+?_Getcvt@_Locinfo@std@@QEBA?AU_Cvtvec@@XZ
+?_Getfalse@_Locinfo@std@@QEBAPEBDXZ
+?_Getgloballocale@locale@std@@CAPEAV_Locimp@12@XZ
+?_Gettrue@_Locinfo@std@@QEBAPEBDXZ
+?_Id_cnt@id@locale@std@@0HA
+?_Incref@facet@locale@std@@UEAAXXZ
+?_Init@locale@std@@CAPEAV_Locimp@12@_N@Z
+?_Lock@?$basic_streambuf@_WU?$char_traits@_W@std@@@std@@UEAAXXZ
+?_Lock@?$basic_streambuf@DU?$char_traits@D@std@@@std@@UEAAXXZ
+?_Osfx@?$basic_ostream@_WU?$char_traits@_W@std@@@std@@QEAAXXZ
+?_Pninc@?$basic_streambuf@_WU?$char_traits@_W@std@@@std@@IEAAPEA_WXZ
+?_Pninc@?$basic_streambuf@DU?$char_traits@D@std@@@std@@IEAAPEADXZ
+?_Syserror_map@std@@YAPEBDH@Z
+?_Throw_Cpp_error@std@@YAXH@Z
+?_Unlock@?$basic_streambuf@_WU?$char_traits@_W@std@@@std@@UEAAXXZ
+?_Unlock@?$basic_streambuf@DU?$char_traits@D@std@@@std@@UEAAXXZ
+?_W_Getdays@_Locinfo@std@@QEBAPEBGXZ
+?_W_Getmonths@_Locinfo@std@@QEBAPEBGXZ
+?_Winerror_map@std@@YAHH@Z
+?_Xbad_alloc@std@@YAXXZ
+?_Xbad_function_call@std@@YAXXZ
+?_Xlength_error@std@@YAXPEBD@Z
+?_Xout_of_range@std@@YAXPEBD@Z
+??0_Locinfo@std@@QEAA@PEBD@Z
+??0_Lockit@std@@QEAA@H@Z
+??0?$basic_ios@_WU?$char_traits@_W@std@@@std@@IEAA@XZ
+??0?$basic_ios@DU?$char_traits@D@std@@@std@@IEAA@XZ
+??0?$basic_iostream@_WU?$char_traits@_W@std@@@std@@QEAA@PEAV?$basic_streambuf@_WU?$char_traits@_W@std@@@1@@Z
+??0?$basic_istream@DU?$char_traits@D@std@@@std@@QEAA@PEAV?$basic_streambuf@DU?$char_traits@D@std@@@1@_N@Z
+??0?$basic_streambuf@_WU?$char_traits@_W@std@@@std@@IEAA@XZ
+??0?$basic_streambuf@DU?$char_traits@D@std@@@std@@IEAA@XZ
+??0facet@locale@std@@IEAA@_K@Z
+??1_Locinfo@std@@QEAA@XZ
+??1_Lockit@std@@QEAA@XZ
+??1?$basic_ios@_WU?$char_traits@_W@std@@@std@@UEAA@XZ
+??1?$basic_ios@DU?$char_traits@D@std@@@std@@UEAA@XZ
+??1?$basic_iostream@_WU?$char_traits@_W@std@@@std@@UEAA@XZ
+??1?$basic_istream@DU?$char_traits@D@std@@@std@@UEAA@XZ
+??1?$basic_streambuf@_WU?$char_traits@_W@std@@@std@@UEAA@XZ
+??1?$basic_streambuf@DU?$char_traits@D@std@@@std@@UEAA@XZ
+??1facet@locale@std@@MEAA@XZ
+??5?$basic_istream@DU?$char_traits@D@std@@@std@@QEAAAEAV01@AEAH@Z
+?c_str@?$_Yarn@D@std@@QEBAPEBDXZ
+?eback@?$basic_streambuf@DU?$char_traits@D@std@@@std@@IEBAPEADXZ
+?egptr@?$basic_streambuf@DU?$char_traits@D@std@@@std@@IEBAPEADXZ
+?epptr@?$basic_streambuf@DU?$char_traits@D@std@@@std@@IEBAPEADXZ
+?flush@?$basic_ostream@_WU?$char_traits@_W@std@@@std@@QEAAAEAV12@XZ
+?gbump@?$basic_streambuf@DU?$char_traits@D@std@@@std@@IEAAXH@Z
+?gptr@?$basic_streambuf@DU?$char_traits@D@std@@@std@@IEBAPEADXZ
+?id@?$numpunct@_W@std@@2V0locale@2@A
+?id@?$numpunct@D@std@@2V0locale@2@A
+?imbue@?$basic_streambuf@_WU?$char_traits@_W@std@@@std@@MEAAXAEBVlocale@2@@Z
+?imbue@?$basic_streambuf@DU?$char_traits@D@std@@@std@@MEAAXAEBVlocale@2@@Z
+?pptr@?$basic_streambuf@DU?$char_traits@D@std@@@std@@IEBAPEADXZ
+?setbuf@?$basic_streambuf@_WU?$char_traits@_W@std@@@std@@MEAAPEAV12@PEA_W_J@Z
+?setbuf@?$basic_streambuf@DU?$char_traits@D@std@@@std@@MEAAPEAV12@PEAD_J@Z
+?setg@?$basic_streambuf@DU?$char_traits@D@std@@@std@@IEAAXPEAD00@Z
+?setp@?$basic_streambuf@DU?$char_traits@D@std@@@std@@IEAAXPEAD0@Z
+?setp@?$basic_streambuf@DU?$char_traits@D@std@@@std@@IEAAXPEAD00@Z
+?setstate@?$basic_ios@_WU?$char_traits@_W@std@@@std@@QEAAXH_N@Z
+?showmanyc@?$basic_streambuf@_WU?$char_traits@_W@std@@@std@@MEAA_JXZ
+?showmanyc@?$basic_streambuf@DU?$char_traits@D@std@@@std@@MEAA_JXZ
+?sputc@?$basic_streambuf@_WU?$char_traits@_W@std@@@std@@QEAAG_W@Z
+?sputn@?$basic_streambuf@_WU?$char_traits@_W@std@@@std@@QEAA_JPEB_W_J@Z
+?sync@?$basic_streambuf@_WU?$char_traits@_W@std@@@std@@MEAAHXZ
+?sync@?$basic_streambuf@DU?$char_traits@D@std@@@std@@MEAAHXZ
+?uflow@?$basic_streambuf@_WU?$char_traits@_W@std@@@std@@MEAAGXZ
+?uflow@?$basic_streambuf@DU?$char_traits@D@std@@@std@@MEAAHXZ
+?uncaught_exceptions@std@@YAHXZ
+?xsgetn@?$basic_streambuf@_WU?$char_traits@_W@std@@@std@@MEAA_JPEA_W_J@Z
+?xsgetn@?$basic_streambuf@DU?$char_traits@D@std@@@std@@MEAA_JPEAD_J@Z
+?xsputn@?$basic_streambuf@_WU?$char_traits@_W@std@@@std@@MEAA_JPEB_W_J@Z
+?xsputn@?$basic_streambuf@DU?$char_traits@D@std@@@std@@MEAA_JPEBD_J@Z
+.?AU_Crt_new_delete@std@@
+.?AU?$output_adapter_protocol@D@detail@json_abi_v3_11_2@nlohmann@@
+.?AV_Facet_base@std@@
+.?AV_Generic_error_category@std@@
+.?AV_Ref_count_base@std@@
+.?AV_System_error_category@std@@
+.?AV_System_error@std@@
+.?AV?$_Func_base@X$$V@std@@
+.?AV?$_Func_base@XAEBUlog_msg@details@spdlog@@@std@@
+.?AV?$_Func_base@XAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@@std@@
+.?AV?$_Func_impl_no_alloc@P6AXAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@@ZXAEBV12@@std@@
+.?AV?$_Func_impl_no_alloc@V<lambda_1>@?1??init_thread_pool@spdlog@@YAX_K0@Z@X$$V@std@@
+.?AV?$_Func_impl_no_alloc@V<lambda_1c9eced788abdd60991b20e810089efe>@@X$$V@std@@
+.?AV?$_Func_impl_no_alloc@V<lambda_2>@?1??init_thread_pool@spdlog@@YAX_K0@Z@X$$V@std@@
+.?AV?$_Func_impl_no_alloc@V<lambda_376606126fe086a2064fd069f6827e9f>@@XAEBUlog_msg@details@spdlog@@@std@@
+.?AV?$_Func_impl_no_alloc@V<lambda_6b9fb3b4fa3d90fc21039863ad00122c>@@X$$V@std@@
+.?AV?$_Func_impl_no_alloc@V<lambda_eacce56ac4fe5fd66a0d68a966722cce>@@X$$V@std@@
+.?AV?$_Iosb@H@std@@
+.?AV?$_Ref_count_obj2@V?$msvc_sink@Vmutex@std@@@sinks@spdlog@@@std@@
+.?AV?$_Ref_count_obj2@V?$output_string_adapter@DV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@@detail@json_abi_v3_11_2@nlohmann@@@std@@
+.?AV?$_Ref_count_obj2@V?$rotating_file_sink@Vmutex@std@@@sinks@spdlog@@@std@@
+.?AV?$_Ref_count_obj2@V?$wincolor_stderr_sink@Uconsole_mutex@details@spdlog@@@sinks@spdlog@@@std@@
+.?AV?$_Ref_count_obj2@V?$wincolor_stderr_sink@Uconsole_nullmutex@details@spdlog@@@sinks@spdlog@@@std@@
+.?AV?$_Ref_count_obj2@V?$wincolor_stdout_sink@Uconsole_mutex@details@spdlog@@@sinks@spdlog@@@std@@
+.?AV?$_Ref_count_obj2@V?$wincolor_stdout_sink@Uconsole_nullmutex@details@spdlog@@@sinks@spdlog@@@std@@
+.?AV?$_Ref_count_obj2@Vasync_logger@spdlog@@@std@@
+.?AV?$_Ref_count_obj2@Vlogger@spdlog@@@std@@
+.?AV?$_Ref_count_obj2@Vthread_pool@details@spdlog@@@std@@
+.?AV?$_Ref_count_resource@PEAU_CERT_CONTEXT@@V<lambda_3>@?1??GetSignerSubjectOfPeFile@?A0x9456bf7c@@YA?AUSignerSubject@4@PEB_W@Z@@std@@
+.?AV?$_Ref_count_resource@PEAXV<lambda_1>@?1??GetSignerSubjectOfPeFile@?A0x9456bf7c@@YA?AUSignerSubject@3@PEB_W@Z@@std@@
+.?AV?$_Ref_count_resource@PEAXV<lambda_2>@?1??GetSignerSubjectOfPeFile@?A0x9456bf7c@@YA?AUSignerSubject@3@PEB_W@Z@@std@@
+.?AV?$a_formatter@Unull_scoped_padder@details@spdlog@@@details@spdlog@@
+.?AV?$A_formatter@Vscoped_padder@details@spdlog@@@details@spdlog@@
+.?AV?$B_formatter@Unull_scoped_padder@details@spdlog@@@details@spdlog@@
+.?AV?$b_formatter@Vscoped_padder@details@spdlog@@@details@spdlog@@
+.?AV?$base_sink@Unull_mutex@details@spdlog@@@sinks@spdlog@@
+.?AV?$base_sink@Vmutex@std@@@sinks@spdlog@@
+.?AV?$basic_file_sink@Unull_mutex@details@spdlog@@@sinks@spdlog@@
+.?AV?$basic_file_sink@Vmutex@std@@@sinks@spdlog@@
+.?AV?$basic_ios@_WU?$char_traits@_W@std@@@std@@
+.?AV?$basic_ios@DU?$char_traits@D@std@@@std@@
+.?AV?$basic_iostream@_WU?$char_traits@_W@std@@@std@@
+.?AV?$basic_istream@_WU?$char_traits@_W@std@@@std@@
+.?AV?$basic_istream@DU?$char_traits@D@std@@@std@@
+.?AV?$basic_istringstream@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@
+.?AV?$basic_ostream@_WU?$char_traits@_W@std@@@std@@
+.?AV?$basic_streambuf@_WU?$char_traits@_W@std@@@std@@
+.?AV?$basic_streambuf@DU?$char_traits@D@std@@@std@@
+.?AV?$basic_stringbuf@_WU?$char_traits@_W@std@@V?$allocator@_W@2@@std@@
+.?AV?$basic_stringbuf@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@
+.?AV?$basic_stringstream@_WU?$char_traits@_W@std@@V?$allocator@_W@2@@std@@
+.?AV?$C_formatter@Unull_scoped_padder@details@spdlog@@@details@spdlog@@
+.?AV?$c_formatter@Vscoped_padder@details@spdlog@@@details@spdlog@@
+.?AV?$d_formatter@Unull_scoped_padder@details@spdlog@@@details@spdlog@@
+.?AV?$D_formatter@Vscoped_padder@details@spdlog@@@details@spdlog@@
+.?AV?$e_formatter@Unull_scoped_padder@details@spdlog@@@details@spdlog@@
+.?AV?$E_formatter@Vscoped_padder@details@spdlog@@@details@spdlog@@
+.?AV?$elapsed_formatter@Unull_scoped_padder@details@spdlog@@V?$duration@_JU?$ratio@$00$00@std@@@chrono@std@@@details@spdlog@@
+.?AV?$elapsed_formatter@Unull_scoped_padder@details@spdlog@@V?$duration@_JU?$ratio@$00$0DLJKMKAA@@std@@@chrono@std@@@details@spdlog@@
+.?AV?$elapsed_formatter@Unull_scoped_padder@details@spdlog@@V?$duration@_JU?$ratio@$00$0DOI@@std@@@chrono@std@@@details@spdlog@@
+.?AV?$elapsed_formatter@Unull_scoped_padder@details@spdlog@@V?$duration@_JU?$ratio@$00$0PECEA@@std@@@chrono@std@@@details@spdlog@@
+.?AV?$elapsed_formatter@Vscoped_padder@details@spdlog@@V?$duration@_JU?$ratio@$00$00@std@@@chrono@std@@@details@spdlog@@
+.?AV?$elapsed_formatter@Vscoped_padder@details@spdlog@@V?$duration@_JU?$ratio@$00$0DLJKMKAA@@std@@@chrono@std@@@details@spdlog@@
+.?AV?$elapsed_formatter@Vscoped_padder@details@spdlog@@V?$duration@_JU?$ratio@$00$0DOI@@std@@@chrono@std@@@details@spdlog@@
+.?AV?$elapsed_formatter@Vscoped_padder@details@spdlog@@V?$duration@_JU?$ratio@$00$0PECEA@@std@@@chrono@std@@@details@spdlog@@
+.?AV?$enable_shared_from_this@Vasync_logger@spdlog@@@std@@
+.?AV?$F_formatter@Unull_scoped_padder@details@spdlog@@@details@spdlog@@
+.?AV?$f_formatter@Vscoped_padder@details@spdlog@@@details@spdlog@@
+.?AV?$format_facet@Vlocale@std@@@v11@fmt@@
+.?AV?$H_formatter@Unull_scoped_padder@details@spdlog@@@details@spdlog@@
+.?AV?$H_formatter@Vscoped_padder@details@spdlog@@@details@spdlog@@
+.?AV?$I_formatter@Unull_scoped_padder@details@spdlog@@@details@spdlog@@
+.?AV?$I_formatter@Vscoped_padder@details@spdlog@@@details@spdlog@@
+.?AV?$level_formatter@Unull_scoped_padder@details@spdlog@@@details@spdlog@@
+.?AV?$level_formatter@Vscoped_padder@details@spdlog@@@details@spdlog@@
+.?AV?$m_formatter@Unull_scoped_padder@details@spdlog@@@details@spdlog@@
+.?AV?$M_formatter@Vscoped_padder@details@spdlog@@@details@spdlog@@
+.?AV?$mdc_formatter@Unull_scoped_padder@details@spdlog@@@details@spdlog@@
+.?AV?$mdc_formatter@Vscoped_padder@details@spdlog@@@details@spdlog@@
+.?AV?$msvc_sink@Vmutex@std@@@sinks@spdlog@@
+.?AV?$name_formatter@Unull_scoped_padder@details@spdlog@@@details@spdlog@@
+.?AV?$name_formatter@Vscoped_padder@details@spdlog@@@details@spdlog@@
+.?AV?$numpunct@_W@std@@
+.?AV?$numpunct@D@std@@
+.?AV?$output_string_adapter@DV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@@detail@json_abi_v3_11_2@nlohmann@@
+.?AV?$p_formatter@Unull_scoped_padder@details@spdlog@@@details@spdlog@@
+.?AV?$p_formatter@Vscoped_padder@details@spdlog@@@details@spdlog@@
+.?AV?$pid_formatter@Unull_scoped_padder@details@spdlog@@@details@spdlog@@
+.?AV?$pid_formatter@Vscoped_padder@details@spdlog@@@details@spdlog@@
+.?AV?$R_formatter@Unull_scoped_padder@details@spdlog@@@details@spdlog@@
+.?AV?$R_formatter@Vscoped_padder@details@spdlog@@@details@spdlog@@
+.?AV?$rotating_file_sink@Unull_mutex@details@spdlog@@@sinks@spdlog@@
+.?AV?$rotating_file_sink@Vmutex@std@@@sinks@spdlog@@
+.?AV?$S_formatter@Unull_scoped_padder@details@spdlog@@@details@spdlog@@
+.?AV?$S_formatter@Vscoped_padder@details@spdlog@@@details@spdlog@@
+.?AV?$short_filename_formatter@Unull_scoped_padder@details@spdlog@@@details@spdlog@@
+.?AV?$short_filename_formatter@Vscoped_padder@details@spdlog@@@details@spdlog@@
+.?AV?$short_level_formatter@Unull_scoped_padder@details@spdlog@@@details@spdlog@@
+.?AV?$short_level_formatter@Vscoped_padder@details@spdlog@@@details@spdlog@@
+.?AV?$source_filename_formatter@Unull_scoped_padder@details@spdlog@@@details@spdlog@@
+.?AV?$source_filename_formatter@Vscoped_padder@details@spdlog@@@details@spdlog@@
+.?AV?$source_funcname_formatter@Unull_scoped_padder@details@spdlog@@@details@spdlog@@
+.?AV?$source_funcname_formatter@Vscoped_padder@details@spdlog@@@details@spdlog@@
+.?AV?$source_linenum_formatter@Unull_scoped_padder@details@spdlog@@@details@spdlog@@
+.?AV?$source_linenum_formatter@Vscoped_padder@details@spdlog@@@details@spdlog@@
+.?AV?$source_location_formatter@Unull_scoped_padder@details@spdlog@@@details@spdlog@@
+.?AV?$source_location_formatter@Vscoped_padder@details@spdlog@@@details@spdlog@@
+.?AV?$t_formatter@Unull_scoped_padder@details@spdlog@@@details@spdlog@@
+.?AV?$t_formatter@Vscoped_padder@details@spdlog@@@details@spdlog@@
+.?AV?$v_formatter@Unull_scoped_padder@details@spdlog@@@details@spdlog@@
+.?AV?$v_formatter@Vscoped_padder@details@spdlog@@@details@spdlog@@
+.?AV?$wincolor_sink@Uconsole_mutex@details@spdlog@@@sinks@spdlog@@
+.?AV?$wincolor_sink@Uconsole_nullmutex@details@spdlog@@@sinks@spdlog@@
+.?AV?$wincolor_stderr_sink@Uconsole_mutex@details@spdlog@@@sinks@spdlog@@
+.?AV?$wincolor_stderr_sink@Uconsole_nullmutex@details@spdlog@@@sinks@spdlog@@
+.?AV?$wincolor_stdout_sink@Uconsole_mutex@details@spdlog@@@sinks@spdlog@@
+.?AV?$wincolor_stdout_sink@Uconsole_nullmutex@details@spdlog@@@sinks@spdlog@@
+.?AV?$Y_formatter@Unull_scoped_padder@details@spdlog@@@details@spdlog@@
+.?AV?$Y_formatter@Vscoped_padder@details@spdlog@@@details@spdlog@@
+.?AV?$z_formatter@Unull_scoped_padder@details@spdlog@@@details@spdlog@@
+.?AV?$z_formatter@Vscoped_padder@details@spdlog@@@details@spdlog@@
+.?AV<lambda_1>@?1??GetSignerSubjectOfPeFile@?A0x9456bf7c@@YA?AUSignerSubject@2@PEB_W@Z@
+.?AV<lambda_1>@?1??init_thread_pool@spdlog@@YAX_K0@Z@
+.?AV<lambda_1c9eced788abdd60991b20e810089efe>@@
+.?AV<lambda_2>@?1??GetSignerSubjectOfPeFile@?A0x9456bf7c@@YA?AUSignerSubject@2@PEB_W@Z@
+.?AV<lambda_2>@?1??init_thread_pool@spdlog@@YAX_K0@Z@
+.?AV<lambda_3>@?1??GetSignerSubjectOfPeFile@?A0x9456bf7c@@YA?AUSignerSubject@2@PEB_W@Z@
+.?AV<lambda_376606126fe086a2064fd069f6827e9f>@@
+.?AV<lambda_6b9fb3b4fa3d90fc21039863ad00122c>@@
+.?AV<lambda_eacce56ac4fe5fd66a0d68a966722cce>@@
+.?AVaggregate_formatter@details@spdlog@@
+.?AVasync_logger@spdlog@@
+.?AVbad_alloc@std@@
+.?AVbad_array_new_length@std@@
+.?AVbad_cast@std@@
+.?AVbad_weak_ptr@std@@
+.?AVch_formatter@details@spdlog@@
+.?AVcolor_start_formatter@details@spdlog@@
+.?AVcolor_stop_formatter@details@spdlog@@
+.?AVerror_category@std@@
+.?AVexception@detail@json_abi_v3_11_2@nlohmann@@
+.?AVexception@std@@
+.?AVfacet@locale@std@@
+.?AVfilesystem_error@filesystem@std@@
+.?AVflag_formatter@details@spdlog@@
+.?AVformat_error@v11@fmt@@
+.?AVformatter@spdlog@@
+.?AVfull_formatter@details@spdlog@@
+.?AVinvalid_iterator@detail@json_abi_v3_11_2@nlohmann@@
+.?AVios_base@std@@
+.?AVlogger@spdlog@@
+.?AVother_error@detail@json_abi_v3_11_2@nlohmann@@
+.?AVout_of_range@detail@json_abi_v3_11_2@nlohmann@@
+.?AVparse_error@detail@json_abi_v3_11_2@nlohmann@@
+.?AVpattern_formatter@spdlog@@
+.?AVruntime_error@std@@
+.?AVsink@sinks@spdlog@@
+.?AVspdlog_ex@spdlog@@
+.?AVsystem_error@std@@
+.?AVtype_error@detail@json_abi_v3_11_2@nlohmann@@
+.?AVtype_info@@
+./?\]_
+.00cfg
+.P6AXAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@@Z
+.pdata
+' already exists
+'[', '{', or a literal
+"0(28486 :<4 2
+"bytes": [
+"data":"
+"data":"H
+"deviceId":"
+"deviceSettings":[
+"globalProviders":[
+"globalSettings":[
+"name":"
+"providers":[
+"subtype": 
+"values":[
+(|$PfL
+(A_A^_^][
+(A_A^A]A\_^][
+(A]A\_[
+(A^_][
+(A^_^[
+(A^_^]
+(D$ D+
+(D$@fH
+(L$@M;
+(Unsupported type)
+)14:;EFIJ^de
+)14:EFIJNOde\
+)147:;=IJ]
+)d$ fD
+)D$ H;
+)EIWde
+)l$ fD
+)L$@E3
+)L$0fD
+)L$PE3
+)t$@H;
+)t$@H+
+)T$0fD
+[*** LOG ERROR #%04zu ***] [%s] [%s] %s
+[%Y-%m-%d %H:%M:%S.%e][%P][%t] [%n] [%l] %v
+[json.exception.
+[K]taM?
+],"subtype":
+]J<0"0i3
+{ ATAVAWH
+{"action":"device_get_all"}
+{"bytes":[
+{} [{}({})]
+{} data:{}
+{} devInfo is null 
+{} Error creating process snapshot
+{} Establishing connection to WDL RPC with session
+{} Failed to build the full RazerWDL target path
+{} Failed to terminate previous instance of {}
+{} Failed to terminate process: {} error: {}
+{} RazerWDL not signed by Razer
+{} RPC already connected
+{} RPC exception {}
+{} rpcExePath={}, packagePath={}
+{} rzJsonFilePath:{}
+{} Successfully terminated process: {}
+{}.{}{}
+}1D$ H
+}3D$ H
+@.data
+@.idata
+@.reloc
+@.rsrc
+@@8 6P
+@8n thL
+@A_A]]
+@A_A^_
+@A_A^_^]
+@A_A^A]A\_
+@A_A^A]A\_^]
+@A_A^A\
+@A_A^A\_^
+@A^A\_
+@SUATAWH
+@SUVAVAWH
+@SUVAVH
+@SUVWATAUAVAWH
+@SUVWATAUAWH
+@SUVWATAVAWH
+@SUVWAVAWH
+@SUVWAVH
+@SUVWAWH
+@SUVWH
+@SUWATAVH
+@SUWAVAWH
+@SUWAVH
+@SVAVH
+@SVAWH
+@SVWATAUAVAWH
+@SVWATAVH
+@SVWAVAWH
+@SVWAVH
+@SVWAWH
+@SWATAUAVH
+@SWAUAVH
+@SWAVAWH
+@SWAVH
+@SWAWH
+@UAVAWH
+@USVWATAUAVAWH
+@USVWATAVAWH
+@USVWAVAWH
+@USVWAVH
+@USVWH
+@UVWAVH
+@UWATAVAWH
+@UWAVH
+@UWAWH
+@VWAVAWH
+@VWAWH
+* *$**
+*",rD$H$L&R
+****************** Backtrace End ********************
+****************** Backtrace Start ******************
+*<}u&H;
+/1(0&0$0"
+\\?\GLOBALROOT
+\$ AVH
+\$ UAUAWH
+\$ UAVAWH
+\$ UVWATAUAVAWH
+\$ UVWAVAWH
+\$ UVWH
+\$ UWAVH
+\$ UWAWH
+\$ VWAVH
+\$ WAVAWH
+\$`fff
+\$0fff
+\$0t,I;
+\$0t+I;
+\$8fff
+\$H@8k
+\pipe\rzwdl_%s
+\providers
+\Razer\RazerAppEngine\User Data\Apps\Common\LampArray
+\Razer\RazerAppEngine\User Data\Logs\rz_lamp_array.log
+\u%04x
+\u%04x\u%04x
+\ufffd
+&Fb(#$
+%.2hhX
+%localappdata%
+%s:%d: assertion failed: %s
+%Y-%m-%d %H:%M:%S
+`.rdata
+`A_A^_
+`A_A^_][
+`A_A^_^]
+`A_A^A]A\_^]
+`A_A^A\_^[]
+`A_A^A\_^][
+`A^_^][
+^(I+^ H
+++ !"#$+%&'()+
+++++++++++++++++++++
++sP+s0
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+</assembly>
+<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+<discarded>
+<end of file>
+<parse error>
+<U+%.4X>
+<uninitialized>
+<v5WaX
+>@<d:282
+|$ ATAUAVAWE3
+|$ ATAUAVAWL
+|$ ATAVAWH
+|$ AVD
+|$ AVH
+|$ UATAUAVAWH
+|$ UAVAWH
+|$@A_A^A]A\
+|$@fff
+|$@H;_
+|$0fE;
+|$0L+T$pI
+|$0u'H
+~qj#k"
+0000000000000000
+00010203040506070809101112131415161718192021222324252627282930313233343536373839404142434445464748495051525354555657585960616263646566676869707172737475767778798081828384858687888990919293949596979899
+0123456789ABCDEF
+06280:
+0A_A^_
+0A_A^_][
+0A_A^_^[
+0A_A^_^]
+0A_A^^
+0A_A^A]_^
+0A_A^A]A\_
+0A_A^A]A\_^]
+0A_A^A\
+0A_A^A\_^
+0A^_^][
+0A^A]A\_[
+0A^A\_][
+0B2D.F
+0n4F8@<@@@D@H@L^P@T^X^
+1.0.46.0
+1.0.46.0H
+130801120000Z
+2.5.4.10
+2.5.4.3
+20250811010224Z
+210429000000Z
+220801000000Z
+250114000000Z
+250507000000Z
+250604000000Z
+250811010224Z0+
+280411235959Z0e1
+2DigiCert SHA256 RSA4096 Timestamp Responder 2025 10
+2http://crl3.digicert.com/DigiCertTrustedRootG4.crl0
+2http://crl3.digicert.com/DigiCertTrustedRootG4.crl0 
+311109235959Z0b1
+3333333
+360428235959Z0i1
+360903235959Z0c1
+380114235959Z0i1
+380115120000Z0b1
+480904b0
+4http://crl3.digicert.com/DigiCertAssuredIDRootCA.crl0
+5http://cacerts.digicert.com/DigiCertTrustedRootG4.crt0C
+7http://cacerts.digicert.com/DigiCertAssuredIDRootCA.crt0E
+7qEVZ 
+8"6Z>,6n4&
+8A_A^_[
+8A_A^_^
+8A_A^A]A\
+8A^_^[
+8A^A]_[
+8DigiCert Trusted G4 Code Signing RSA4096 SHA384 2021 CA1
+8DigiCert Trusted G4 Code Signing RSA4096 SHA384 2021 CA10
+8DigiCert Trusted G4 TimeStamping RSA4096 SHA256 2025 CA1
+8DigiCert Trusted G4 TimeStamping RSA4096 SHA256 2025 CA10
+8warnu
+9|$ v7H
+961c151d2e87f2686a955a9be24d316f1362bf21 3.11.2
+A_A^_][
+A_A^_^[
+A_A^_^[]
+A_A^_^]
+A_A^_^][
+A_A^^][
+A_A^A]_^
+A_A^A]A\_
+A_A^A]A\_^[
+A_A^A]A\_^[]
+A_A^A]A\_^]
+A_A^A]A\_^][
+A_A^A]A\]
+A_A^A\
+A_A^A\_]
+A_A^A\_^
+A_A^A\_^[]
+A_A^A\_^][
+A),$I;
+A^_^[]
+A^_^][
+aAbBcCdDeFgGhHIjmMnprRStTuUVwWxXyYzZ
+AcquireSRWLockExclusive
+AcquireSRWLockShared
+ADVAPI32.dll
+api-ms-win-core-console-l1-1-0.dll
+api-ms-win-core-console-l2-1-0.dll
+api-ms-win-core-debug-l1-1-0.dll
+api-ms-win-core-errorhandling-l1-1-0.dll
+api-ms-win-core-file-l1-1-0.dll
+api-ms-win-core-file-l1-2-0.dll
+api-ms-win-core-file-l1-2-2.dll
+api-ms-win-core-file-l2-1-0.dll
+api-ms-win-core-file-l2-1-2.dll
+api-ms-win-core-handle-l1-1-0.dll
+api-ms-win-core-heap-l2-1-0.dll
+api-ms-win-core-interlocked-l1-1-0.dll
+api-ms-win-core-io-l1-1-0.dll
+api-ms-win-core-kernel32-legacy-l1-1-2.dll
+api-ms-win-core-libraryloader-l1-2-0.dll
+api-ms-win-core-localization-l1-2-0.dll
+api-ms-win-core-processenvironment-l1-1-0.dll
+api-ms-win-core-processthreads-l1-1-0.dll
+api-ms-win-core-processthreads-l1-1-1.dll
+api-ms-win-core-profile-l1-1-0.dll
+api-ms-win-core-registry-l1-1-0.dll
+api-ms-win-core-rtlsupport-l1-1-0.dll
+api-ms-win-core-string-l1-1-0.dll
+api-ms-win-core-synch-l1-1-0.dll
+api-ms-win-core-synch-l1-2-0.dll
+api-ms-win-core-sysinfo-l1-1-0.dll
+api-ms-win-core-timezone-l1-1-0.dll
+api-ms-win-core-toolhelp-l1-1-0.dll
+api-ms-win-crt-convert-l1-1-0.dll
+api-ms-win-crt-environment-l1-1-0.dll
+api-ms-win-crt-filesystem-l1-1-0.dll
+api-ms-win-crt-heap-l1-1-0.dll
+api-ms-win-crt-locale-l1-1-0.dll
+api-ms-win-crt-math-l1-1-0.dll
+api-ms-win-crt-runtime-l1-1-0.dll
+api-ms-win-crt-stdio-l1-1-0.dll
+api-ms-win-crt-string-l1-1-0.dll
+api-ms-win-crt-time-l1-1-0.dll
+AreFileApisANSI
+argument not found
+async flush: thread pool doesn't exist anymore
+async log: thread pool doesn't exist anymore
+ATAUAVAWH
+ATAVAWH
+August
+bad allocation
+bad array new length
+bad cast
+bad_weak_ptr
+binary
+BJData
+BJData object does not support ND-array size in optimized format
+boolean
+byte after 'C' must be in range 0x00..0x7F; last byte: 0x
+byte array length cannot be negative, is 
+C:\tools\jenkins-agent\workspace\rz-lamp-array_master\lamprpc\src\LampRpcClient.cpp
+C:\tools\jenkins-agent\workspace\rz-lamp-array_master\out\bin\rz_lamp_array.pdb
+California1
+calloc
+cannot compare iterators of different containers
+cannot get value
+cannot switch from automatic to manual argument indexing
+cannot switch from manual to automatic argument indexing
+cannot use erase() with 
+cannot use operator[] with a string argument with 
+Cannot use size() on closed file 
+cannot write to file
+CertCloseStore
+CertFindCertificateInStore
+CertFreeCertificateContext
+CheckRpcCallback: {} RPC exception {} m_IsRpcConnected:{}
+CloseHandle
+CompanyName
+CopyFileW
+Copyright 
+count in an optimized container must be positive
+CreateDirectoryExW
+CreateDirectoryW
+CreateFileW
+CreateHardLinkW
+CreateProcessW
+CreateProcessW failed with error {0} (0x{0:X})
+CreateSymbolicLinkW
+CreateToolhelp32Snapshot
+critical
+CRYPT32.dll
+CryptDecodeObject
+CryptMsgClose
+CryptMsgGetParam
+CryptQueryObject
+cstring
+D$ F;\
+D$ H;Q
+D$ HcH
+d$(H;U
+D$@A;,
+D$@F;,8uwH
+D$@H;Q
+D$`H;Q
+D$0,fD
+D$0.fD
+D$0H;Q
+D$8fff
+D$8LcD$$L
+D$H9D$ s"
+D$hH;U
+D$PF;4 
+D8]ffI
+D8t$PtyH
+D8v thL
+DD$xH+
+December
+Decrypt fread content failed
+Decrypt fread length failed or invalid length
+DeviceIoControl
+devices
+DFF<H0J
+DigiCert Assured ID Root CA0
+DigiCert Inc1
+DigiCert Trusted Root G40
+DigiCert, Inc.1;09
+DigiCert, Inc.1A0?
+discarded
+double
+DPBH@L
+dr@fff
+element list
+Encrypt fwrite content failed
+Encrypt fwrite length failed or invalid length
+end of input
+error 
+Error parsing JSON :{}
+Exception in GetControllerFilePath: {}
+Exception in SetDeviceInfoToFile: {}
+excessive array size: 
+excessive ndarray size caused overflow
+excessive object size: 
+exists
+ExpandEnvironmentStringsW
+expected '#' after type information; last byte: 0x
+expected end of input; last byte: 0x
+expected length specification (0x40-0x5B) or indefinite binary array type (0x5F); last byte: 0x
+expected length specification (0x60-0x7B) or indefinite string type (0x7F); last byte: 0x
+expected length specification (0xA0-0xBF, 0xD9-0xDB); last byte: 0x
+expected length type specification (U, i, I, l, L) after '#'; last byte: 0x
+expected length type specification (U, i, I, l, L); last byte: 0x
+expected length type specification (U, i, u, I, m, l, M, L) after '#'; last byte: 0x
+expected length type specification (U, i, u, I, m, l, M, L); last byte: 0x
+F I;F(t
+Failed flush to file 
+Failed getting file size from fd
+Failed getting file size. fd is null
+Failed getting timezone info. 
+Failed opening file 
+Failed re opening file - was not opened before
+Failed to construct the RPC server endpoint
+Failed to fsync file 
+Failed writing to file 
+false literal
+fclose
+February
+fffffff
+fflush
+FGNOXZ\^~
+FileDescription
+FileVersion
+FindClose
+FindFirstFileExW
+FindFirstFileW
+FindNextFileW
+FlushFileBuffers
+format specifier requires numeric argument
+FormatMessageA
+FreeMalloc
+Friday
+fwrite
+generic
+GetConsoleMode
+GetConsoleScreenBufferInfo
+GetControllerFilePath
+GetCurrentDirectoryW
+GetCurrentProcess
+GetCurrentProcessId
+GetCurrentThreadId
+GetDiskFreeSpaceExW
+GetDLLVersion
+GetDynamicTimeZoneInformation
+getenv_s
+GetFileAttributesExW
+GetFileAttributesW
+GetFileInformationByHandle
+GetFileInformationByHandleEx
+GetFinalPathNameByHandleW
+GetFullPathNameW
+GetLastError
+GetLightingSettings
+GetLocaleInfoEx
+GetModuleHandleW
+GetProcAddress
+GetStartupInfoW
+GetStdHandle
+GetSystemTimeAsFileTime
+GetTempPath2W
+GetTempPathW
+GetTickCount64
+GetUserNameW
+gfffffffH
+gfffffffH+
+gfffffffI
+gfffffffL
+gfffffffLi
+GR6'Xn
+H;\$`I
+H;\$xu
+H;t$ r
+H;T$`A
+H;T$`v
+H;T$pA
+H;T$pM
+H;T$Pv
+H;t$xt*L
+H;Yxt%L
+H+|$ H
+H8H+H0H
+H9+u33
+hA_A^_^][
+HA_A^A]A\_^][
+HA^^][
+HcD$0H
+HcT$$H;
+high-precision number
+http://ocsp.digicert.com0]
+http://ocsp.digicert.com0\
+http://ocsp.digicert.com0A
+http://ocsp.digicert.com0C
+http://www.digicert.com/CPS0
+I;?tYL
+I9<$tA
+incomplete UTF-8 string; last byte: 0x
+InitializeSListHead
+INOWY^_
+install
+InternalName
+invalid BOM; must be 0xEF 0xBB 0xBF if given
+invalid byte: 0x
+invalid comment; expecting '/' or '*' after '/'
+invalid comment; missing closing '*/'
+invalid fill character '{'
+invalid format specifier
+invalid format specifier for char
+invalid format string
+invalid hash bucket count
+invalid literal
+invalid number text: 
+invalid number; expected '+', '-', or digit after exponent
+invalid number; expected digit after '-'
+invalid number; expected digit after '.'
+invalid number; expected digit after exponent sign
+invalid precision
+invalid string position
+invalid string: '\u' must be followed by 4 hex digits
+invalid string: control character U+0000 (NUL) must be escaped to \u0000
+invalid string: control character U+0001 (SOH) must be escaped to \u0001
+invalid string: control character U+0002 (STX) must be escaped to \u0002
+invalid string: control character U+0003 (ETX) must be escaped to \u0003
+invalid string: control character U+0004 (EOT) must be escaped to \u0004
+invalid string: control character U+0005 (ENQ) must be escaped to \u0005
+invalid string: control character U+0006 (ACK) must be escaped to \u0006
+invalid string: control character U+0007 (BEL) must be escaped to \u0007
+invalid string: control character U+0008 (BS) must be escaped to \u0008 or \b
+invalid string: control character U+0009 (HT) must be escaped to \u0009 or \t
+invalid string: control character U+000A (LF) must be escaped to \u000A or \n
+invalid string: control character U+000B (VT) must be escaped to \u000B
+invalid string: control character U+000C (FF) must be escaped to \u000C or \f
+invalid string: control character U+000D (CR) must be escaped to \u000D or \r
+invalid string: control character U+000E (SO) must be escaped to \u000E
+invalid string: control character U+000F (SI) must be escaped to \u000F
+invalid string: control character U+0010 (DLE) must be escaped to \u0010
+invalid string: control character U+0011 (DC1) must be escaped to \u0011
+invalid string: control character U+0012 (DC2) must be escaped to \u0012
+invalid string: control character U+0013 (DC3) must be escaped to \u0013
+invalid string: control character U+0014 (DC4) must be escaped to \u0014
+invalid string: control character U+0015 (NAK) must be escaped to \u0015
+invalid string: control character U+0016 (SYN) must be escaped to \u0016
+invalid string: control character U+0017 (ETB) must be escaped to \u0017
+invalid string: control character U+0018 (CAN) must be escaped to \u0018
+invalid string: control character U+0019 (EM) must be escaped to \u0019
+invalid string: control character U+001A (SUB) must be escaped to \u001A
+invalid string: control character U+001B (ESC) must be escaped to \u001B
+invalid string: control character U+001C (FS) must be escaped to \u001C
+invalid string: control character U+001D (GS) must be escaped to \u001D
+invalid string: control character U+001E (RS) must be escaped to \u001E
+invalid string: control character U+001F (US) must be escaped to \u001F
+invalid string: forbidden character after backslash
+invalid string: ill-formed UTF-8 byte
+invalid string: missing closing quote
+invalid string: surrogate U+D800..U+DBFF must be followed by U+DC00..U+DFFF
+invalid string: surrogate U+DC00..U+DFFF must follow U+D800..U+DBFF
+invalid UTF-8 byte at index 
+invalid utf8
+invalid vector subscript
+invalid_iterator
+Irvine1
+IsDebuggerPresent
+isdigit
+IsProcessorFeaturePresent
+iterator does not fit current value
+iterator out of range
+January
+jj@0HK4
+JsonApi
+JsonApiNoReturn
+k VWATAVAWH
+k VWAVH
+kernel32.dll
+L;|$xu
+L?n(Zy&
+L+|$0L
+L+T$`I
+L+T$`M
+L+T$p3
+L+T$PI
+L+T$pM
+l$ ATAVAWH
+l$ AVH
+L$ H;WHt
+L$ SUVWH
+L$ SVWH
+L$ SWATAUH
+L$ t@H+
+L$ tAL+
+L$ UVWATAUAVAWH
+l$ VWATAVAWH
+L$ VWAUAVAWH
+l$ VWAVH
+L$ WATAUAVAWH
+l$@tHH
+l$`fff
+l$`H;U
+L$0H;SHt
+l$0IcD$
+L$8H;L$X
+L$8H;SHt
+l$hH;U
+L$PH;SHt
+L$xH9o
+LegalCopyright
+localeconv
+LocalFree
+logger with name '
+M(L9M0v^E3
+M8I+M0H
+malloc
+map/set too long
+marker 0x
+memchr
+memcmp
+memcpy
+memmove
+memset
+MessagePack
+Mhttp://crl3.digicert.com/DigiCertTrustedG4CodeSigningRSA4096SHA3842021CA1.crl0S
+Mhttp://crl4.digicert.com/DigiCertTrustedG4CodeSigningRSA4096SHA3842021CA1.crl0
+missing '}' in format string
+Monday
+MoveFileExW
+MSVCP140.dll
+MultiByteToWideChar
+MultiByteToWideChar failed. Last error: {}
+N0I;V@t
+ncacn_np
+ndarray can not be recursive
+ndarray dimensional vector is not allowed
+ndarray requires both type and size
+NdrClientCall2
+NdrServerCall2
+negative precision
+negative width
+Nhttp://crl3.digicert.com/DigiCertTrustedG4TimeStampingRSA4096SHA2562025CA1.crl0 
+no7=?BE
+November
+null literal
+number
+number is too big
+number literal
+number overflow parsing '
+O(L9O0v^E3
+O0Lcl$0L
+object
+object key
+object separator
+October
+OpenProcess
+OriginalFilename
+ot$ H;
+ot$ I;
+other_error
+out_of_range
+OutputDebugStringA
+OutputDebugStringW
+p UWATAVAWH
+p UWAVH
+p WATAUAVAWH
+p WAVAWH
+p%w+q4
+PA__^][
+pA_A]A\_^][
+PA_A^_
+pA_A^_][
+pA_A^_^[
+pA_A^_^]
+PA_A^]
+PA_A^A]A\_^]
+pA_A^A\_^
+PA_A^A\_^[]
+PA_A^A\_^][
+pA^_^][
+PAq=?Mp#
+parse error
+parse_error
+Path is empty
+Phttp://cacerts.digicert.com/DigiCertTrustedG4CodeSigningRSA4096SHA3842021CA1.crt0
+PhV<X8Z
+precision is not integer
+Process32First
+Process32Next
+ProductName
+ProductVersion
+Qhttp://cacerts.digicert.com/DigiCertTrustedG4TimeStampingRSA4096SHA2562025CA1.crt0_
+QueryPerformanceCounter
+r:u,Hc
+r&fR{a|
+r6u)Ic
+r9u+Hc
+Razer Inc.
+Razer Lamp Array Wrapper
+Razer USA Ltd.0
+Razer USA Ltd.1
+razerwdl
+razerwdlH
+RegCloseKey
+RegEnumKeyExA
+RegEnumValueA
+RegOpenKeyExA
+ReleaseSRWLockExclusive
+ReleaseSRWLockShared
+RemoveUwpPackage
+Rethrowing unknown exception in logger
+rGIc8H
+rotating sink constructor: max_files arg cannot exceed 200000
+rotating sink constructor: max_size arg cannot be zero
+rotating_file_sink: failed renaming 
+rpc::LampRpcClient::ExecuteRpcServer
+rpc::LampRpcClient::FilterDuplicateLogs
+rpc::LampRpcClient::InitRpc
+rpc::LampRpcClient::JsonApi
+rpc::LampRpcClient::KillProcessByName
+rpc::LampRpcClient::OnLampArrayCallback
+rpc::LampRpcClient::parseDeviceIds
+rpc::LampRpcClient::RemoveUwpPackage
+rpc::LampRpcClient::SetCallback
+rpc::LampRpcClient::SetupRpc
+rpc::LampRpcClient::Shutdown
+rpc::LampRpcClient::StartRpcServer
+rpc::LampRpcClient::Startup
+rpc::LampRpcClient::StartWatcher
+rpc::LampRpcClient::StopWatcher
+rpc.client
+RpcBindingFree
+RpcBindingFromStringBinding failed with error 0x{:X}
+RpcBindingFromStringBindingA
+rpcExe or package Path does not exist
+RPCRT4.dll
+RpcStringBindingCompose failed with error 0x{:X}
+RpcStringBindingComposeA
+RpcStringFreeA
+RtlCaptureContext
+RtlLookupFunctionEntry
+RtlVirtualUnwind
+rz_lamp_array
+rz_lamp_array.dll
+RzLampArray
+RzLampArray.json
+s WAVAWH
+S`H9Sht5
+S`H9Shu
+S0H+S(H
+SA|X=G
+Saturday
+September
+SetConsoleTextAttribute
+SetCurrentDirectoryW
+SetDeviceInfoToFile
+SetFileAttributesW
+SetFileInformationByHandle
+SetFileTime
+SetNodeFFIEvent
+SetUnhandledExceptionFilter
+SetupRPC
+Shutdown
+single
+SleepConditionVariableSRW
+Software\Microsoft\Lighting
+Software\Microsoft\Lighting\Devices
+Software\Microsoft\Lighting\Providers
+spdlog::thread_pool(): invalid threads_n param (valid range is 1-1000)
+Startup
+StartWatcher
+StopWatcher
+strcmp
+strftime
+string
+string length must be at least 1, is 
+string literal
+string pointer is null
+string too long
+StringFileInfo
+strlen
+strncpy_s
+strtod
+strtoll
+strtoull
+Sunday
+SUVWATAUAVAWH
+SUVWAVAWH
+SUVWAVH
+SVWATAUAVAWH
+SVWAVAWH
+SVWAVH
+syntax error 
+syntax error while parsing 
+system
+t,|*H+
+t$ AVH
+t$ AWH
+T$ H;A
+t$ I;]
+t$ UWATAVAWH
+t$ UWAVH
+t$ WATAUAVAWH
+t$ WATAVH
+t$ WATAWH
+t$ WAVAWH
+T$(tIH
+T$(tS@
+t$@fff
+t$@Lcq
+T$`H;A
+t$0t.ff
+T$8H;A
+t$8H;w@v$H
+t$8x+Hc
+t$HA_A^A]A\_
+T$hH;T$pt
+t$Hy*H
+T$Pfff
+t$pH;S
+t2I9<$u
+t6x4Li
+terminate
+TerminateProcess
+Thursday
+tolower
+tQ|OH+
+Translation
+true literal
+TryAcquireSRWLockExclusive
+TryAcquireSRWLockShared
+Tuesday
+tY|WH+
+type must be string, but is 
+type_error
+u0HcH<
+UATAUAVAWH
+UAVAWH
+UBJSON
+uint16
+uint32
+uint64
+unexpected 
+unexpected end of input
+UnhandledExceptionFilter
+uninstall
+unknown error
+Unknown exception
+unknown format specifier
+unknown token
+unmatched '}' in format string
+unordered_map/set too long
+Unsupported BSON record type 0x
+USVAVH
+USVWATAUAVAWH
+USVWATAVAWH
+USVWAVH
+UTF-16 string is too big to be converted to UTF-8
+UTF-8 string is too big to be converted to UTF-16
+UUUUUUU
+UVWATAUAVAWH
+UVWATAWH
+UVWAVAWH
+UWATAVAWH
+v=Y]Bv
+VarFileInfo
+VAVAWH
+VCRUNTIME140_1.dll
+VCRUNTIME140.dll
+vector too long
+vector<bool> too long
+VS_VERSION_INFO
+VWATAVAWH
+VWAUAVAWH
+WaitForSingleObject
+WakeAllConditionVariable
+warning
+WATAUAVAWD
+WATAUAVAWH
+WATAVH
+WAVAWH
+wcscpy_s
+wcslen
+wdlrpc_cH
+Wednesday
+while parsing 
+WideCharToMultiByte
+WideCharToMultiByte failed. Last error: {}
+width is not integer
+width/precision is not integer
+WINTRUST.dll
+WinVerifyTrust
+WriteConsoleA
+WriteConsoleW
+WriteFile
+www.digicert.com1!0
+www.digicert.com1$0"
+x ATAVAWH
+x UATAUAVAWH
+x UAVAWH
+X X$d(d,
+x)<$H;
+x)D$pH
+xA__^[
+XA_A\][
+XA_A^_^][
+XA_A^A]A\_^][
+XA^_^[

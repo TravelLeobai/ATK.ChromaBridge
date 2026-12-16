@@ -1,0 +1,13 @@
+# Refusal smoke checks (release exe, all exit BEFORE any HID enumeration — zero device I/O)
+## light without --allow-write
+error: lighting writes need --allow-write. Nothing was sent.
+exit=1
+## key-restore without --allow-write
+error: key-restore writes need --allow-write. Nothing was sent.
+exit=1
+## --require-real + --simulator conflict
+error: --require-real and --simulator are mutually exclusive; nothing was sent
+exit=2
+## glow without --allow-write
+error: lighting writes need --allow-write. Nothing was sent.
+exit=1

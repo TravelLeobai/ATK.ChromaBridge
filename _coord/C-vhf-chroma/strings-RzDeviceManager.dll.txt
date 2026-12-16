@@ -1,0 +1,819 @@
+__current_exception
+__current_exception_context
+__CxxFrameHandler3
+__std_exception_copy
+__std_exception_destroy
+__std_type_info_destroy_list
+__stdio_common_vsnwprintf_s
+__stdio_common_vsprintf
+__stdio_common_vswprintf
+__stdio_common_vswprintf_s
+_callnewh
+_cexit
+_Cnd_broadcast
+_Cnd_wait
+_configure_narrow_argv
+_crt_at_quick_exit
+_crt_atexit
+_CxxThrowException
+_dsign
+_dtest
+_errno
+_except_handler4_common
+_except1
+_execute_onexit_table
+_fseeki64
+_ftelli64
+_initialize_narrow_environment
+_initialize_onexit_table
+_initterm
+_initterm_e
+_invalid_parameter_noinfo
+_invoke_watson
+_Mtx_lock
+_Mtx_unlock
+_purecall
+_recalloc
+_register_onexit_function
+_seh_filter_dll
+_wcsicmp
+_wcsupr_s
+_wfopen_s
+; ;(;0;8;@;H;P;X;`;h;p;x;
+;,;<;@;P;T;X;`;x;
+;*;4;<;F;N;X;
+;&;3;8;X;h;m;z;
+;#;L;U;`;g;z;
+;2;9;W;
+;g;;>N>
+;H<R<v<
+;M<f=s=
+: ;f;u;:<R<t<
+: :(:0:8:@:H:P:X:`:h:p:x:
+: :@:d:p:x:
+: :$:4:8:<:@:H:`:p:t:|:
+: :$:X:\:`:d:X<\<`<d<h<
+: :d:p:
+:.;Y;^;
+:*<O<s<
+:#:@:E:R:c:w:|:
+:%:+:=:G:
+:4;@;`;l;
+:4:@:`:l:
+:6;E;$<?<N<]<
+:6;V=e=
+:6:E:t:
+:AM:am:PM:pm
+:U|r*C
+!0D0d0
+!This program cannot be run in DOS mode.
+? ?&?F?L?V?\?e?k?s?x?
+?__ExceptionPtrCopy@@YAXPAXPBX@Z
+?__ExceptionPtrCreate@@YAXPAX@Z
+?__ExceptionPtrCurrentException@@YAXPAX@Z
+?__ExceptionPtrDestroy@@YAXPAX@Z
+?_CallInContext@_ContextCallback@details@Concurrency@@QBEXV?$function@$$A6AXXZ@std@@_N@Z
+?_Capture@_ContextCallback@details@Concurrency@@AAEXXZ
+?_Getcvt@_Locinfo@std@@QBE?AU_Cvtvec@@XZ
+?_LogCancelTask@_TaskEventLogger@details@Concurrency@@QAEXXZ
+?_LogScheduleTask@_TaskEventLogger@details@Concurrency@@QAEX_N@Z
+?_LogTaskCompleted@_TaskEventLogger@details@Concurrency@@QAEXXZ
+?_LogTaskExecutionCompleted@_TaskEventLogger@details@Concurrency@@QAEXXZ
+?_LogWorkItemCompleted@_TaskEventLogger@details@Concurrency@@QAEXXZ
+?_LogWorkItemStarted@_TaskEventLogger@details@Concurrency@@QAEXXZ
+?_Release_chore@details@Concurrency@@YAXPAU_Threadpool_chore@12@@Z
+?_ReportUnobservedException@details@Concurrency@@YAXXZ
+?_Reset@_ContextCallback@details@Concurrency@@AAEXXZ
+?_Schedule_chore@details@Concurrency@@YAHPAU_Threadpool_chore@12@@Z
+?_Throw_Cpp_error@std@@YAXH@Z
+?_W_Getdays@_Locinfo@std@@QBEPBGXZ
+?_W_Getmonths@_Locinfo@std@@QBEPBGXZ
+?_Xbad_alloc@std@@YAXXZ
+?_Xbad_function_call@std@@YAXXZ
+?_Xinvalid_argument@std@@YAXPBD@Z
+?_Xlength_error@std@@YAXPBD@Z
+?_Xout_of_range@std@@YAXPBD@Z
+??0critical_section@Concurrency@@QAE@XZ
+??0scoped_lock@critical_section@Concurrency@@QAE@AAV12@@Z
+??0task_continuation_context@Concurrency@@AAE@XZ
+??1critical_section@Concurrency@@QAE@XZ
+??1scoped_lock@critical_section@Concurrency@@QAE@XZ
+?*?`?s?
+?*?3?9???E?K?Q?[?`?f?q?
+?#?7?K?i?
+?>?j?t?
+?$?(?8?<?D?\?l?p?
+?$?*?0?6?<?B?H?N?T?Z?`?f?l?r?x?~?
+?GetCurrentThreadId@platform@details@Concurrency@@YAJXZ
+?L?X?x?
+?ReportUnhandledError@_ExceptionHolder@details@Concurrency@@AAEXXZ
+.?AU_Task_impl_base@details@Concurrency@@
+.?AU_TaskProcHandle@details@Concurrency@@
+.?AU?$_InitialTaskHandle@XV<lambda_1>@?1??RunAppPipeServer@CGUIDCoordinator@@QAEJXZ@U_TypeSelectorNoAsync@details@Concurrency@@@?$task@E@Concurrency@@
+.?AU?$_PPLTaskHandle@EU?$_InitialTaskHandle@XV<lambda_1>@?1??RunAppPipeServer@CGUIDCoordinator@@QAEJXZ@U_TypeSelectorNoAsync@details@Concurrency@@@?$task@E@Concurrency@@U_TaskProcHandle@details@3@@details@Concurrency@@
+.?AU?$_Task_impl@E@details@Concurrency@@
+.?AU?$output_adapter_protocol@D@detail@nlohmann@@
+.?AUIAtlMemMgr@ATL@@
+.?AUIAtlStringMgr@ATL@@
+.?AUscheduler_interface@Concurrency@@
+.?AV_CancellationTokenRegistration@details@Concurrency@@
+.?AV_DefaultPPLTaskScheduler@details@Concurrency@@
+.?AV_Interruption_exception@details@Concurrency@@
+.?AV_Ref_count_base@std@@
+.?AV_RefCounter@details@Concurrency@@
+.?AV?$_CancellationTokenCallback@V<lambda_1>@?1??_RegisterCancellation@_Task_impl_base@details@Concurrency@@QAEXV?$weak_ptr@U_Task_impl_base@details@Concurrency@@@std@@@Z@@details@Concurrency@@
+.?AV?$_Func_base@E$$V@std@@
+.?AV?$_Func_base@X$$V@std@@
+.?AV?$_Func_impl_no_alloc@V<lambda_1>@?1??_MakeVoidToUnitFunc@details@Concurrency@@YA?AV?$function@$$A6AEXZ@std@@ABV?$function@$$A6AXXZ@6@@Z@E$$V@std@@
+.?AV?$_Func_impl_no_alloc@V<lambda_1>@?1??RunAppPipeServer@CGUIDCoordinator@@QAEJXZ@X$$V@std@@
+.?AV?$_Func_impl_no_alloc@V<lambda_1>@?4??_ScheduleContinuationTask@_Task_impl_base@details@Concurrency@@QAEXPAU_ContinuationTaskHandleBase@45@@Z@X$$V@std@@
+.?AV?$_Func_impl_no_alloc@V<lambda_1>@?7???R1?4??_ScheduleContinuationTask@_Task_impl_base@details@Concurrency@@QAEXPAU_ContinuationTaskHandleBase@45@@Z@QBE@XZ@X$$V@std@@
+.?AV?$_Func_impl_no_alloc@V<lambda_1>@?CC@??_CancelAndRunContinuations@?$_Task_impl@E@details@Concurrency@@UAE_N_N00ABV?$shared_ptr@U_ExceptionHolder@details@Concurrency@@@std@@@Z@X$$V@std@@
+.?AV?$_Ref_count_obj2@U_ExceptionHolder@details@Concurrency@@@std@@
+.?AV?$_Ref_count_obj2@U?$_Task_impl@E@details@Concurrency@@@std@@
+.?AV?$_Ref_count_obj2@V?$output_string_adapter@DV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@@detail@nlohmann@@@std@@
+.?AV?$_Ref_count_obj2@VCGUIDCoordinator@@@std@@
+.?AV?$_Ref_count_obj2@VCSpecificDevicePipeClient@@@std@@
+.?AV?$output_string_adapter@DV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@@detail@nlohmann@@
+.?AV<lambda_1>@?1??_MakeVoidToUnitFunc@details@Concurrency@@YA?AV?$function@$$A6AEXZ@std@@ABV?$function@$$A6AXXZ@5@@Z@
+.?AV<lambda_1>@?1??RunAppPipeServer@CGUIDCoordinator@@QAEJXZ@
+.?AV<lambda_1>@?4??_ScheduleContinuationTask@_Task_impl_base@details@Concurrency@@QAEXPAU_ContinuationTaskHandleBase@34@@Z@
+.?AV<lambda_1>@?7???R0?4??_ScheduleContinuationTask@_Task_impl_base@details@Concurrency@@QAEXPAU_ContinuationTaskHandleBase@34@@Z@QBE@XZ@
+.?AV<lambda_1>@?CC@??_CancelAndRunContinuations@?$_Task_impl@E@details@Concurrency@@UAE_N_N00ABV?$shared_ptr@U_ExceptionHolder@details@Concurrency@@@std@@@Z@
+.?AVbad_alloc@std@@
+.?AVbad_array_new_length@std@@
+.?AVCAtlException@ATL@@
+.?AVCAtlStringMgr@ATL@@
+.?AVCDevice@@
+.?AVCHIDDevice@@
+.?AVCJSDevice@@
+.?AVCKeyboardDevice@@
+.?AVCMouseDevice@@
+.?AVCRzDevice@@
+.?AVCServiceModule@@
+.?AVCServiceModuleImpl@@
+.?AVCWin32Heap@ATL@@
+.?AVexception@detail@nlohmann@@
+.?AVexception@std@@
+.?AVother_error@detail@nlohmann@@
+.?AVruntime_error@std@@
+.?AVtask_canceled@Concurrency@@
+.?AVtype_error@detail@nlohmann@@
+.?AVtype_info@@
+.@[2=FB
+.00cfg
+.CRT$XCA
+.CRT$XCL
+.CRT$XCU
+.CRT$XCZ
+.CRT$XIA
+.CRT$XIZ
+.CRT$XLA
+.CRT$XLZ
+.CRT$XPA
+.CRT$XPZ
+.CRT$XTA
+.CRT$XTZ
+.data$r
+.data$rs
+.edata
+.idata$2
+.idata$3
+.idata$4
+.idata$5
+.idata$6
+.rdata
+.rdata$CastGuardVftablesA
+.rdata$CastGuardVftablesC
+.rdata$r
+.rdata$sxdata
+.rdata$T
+.rdata$voltmd
+.rdata$zzzdbg
+.rsrc$01
+.rsrc$02
+.rtc$IAA
+.rtc$IZZ
+.rtc$TAA
+.rtc$TZZ
+.text$di
+.text$mn
+.text$x
+.text$yd
+.tls$ZZZ
+.xdata$x
+'+?2LF
+"3V3c3>7L7Z7
+[DeviceManager] Acquiring COM port devices
+[DeviceManager] Acquiring HID devices
+[DeviceManager] Acquiring USB devices
+[DeviceManager] Added %s
+[DeviceManager] Authenticode verification failed for %s
+[DeviceManager] COM Port Device connected: %s
+[DeviceManager] COM Port device disconnected: %s
+[DeviceManager] CopyFile failed for %s | error = %d
+[DeviceManager] Created
+[DeviceManager] Deleted
+[DeviceManager] Detected device, checking IsDeviceSupported for %s
+[DeviceManager] HID device connected: %s
+[DeviceManager] HID device disconnected: %s
+[DeviceManager] Initialized
+[DeviceManager] Initializing...
+[DeviceManager] Releasing devices.
+[DeviceManager] Same instanceId found for device: %s
+[DeviceManager] Uninitialized
+[DeviceManager] Uninitializing...
+[DeviceManager] USB device connected: %s
+[DeviceManager] USB device disconnected: %s
+[json.exception.
+[K]taM?
+]J<0"0i3
+{%04X%04X-%02X%02X-%02X%01X%01X-%04X-%s}
+{%04X%04X-%02X%02X-%04X-%04X-%s}
+@!z\0%=
+@.data
+@.reloc
+@@@@@@@@@@
+*0f051q1
+/1(0&0$0"
+\\.\pipe\
+\Devices.xml
+\u%04x
+\u%04x\u%04x
+\ufffd
+#M4#U8
+%02d:%02d:%02d:%03d
+%4d-%02d-%02d
+%s_%d.bak
+%s_1.bak
+%s,%s,%s,,%s
+%s,%s,%s,%s (%d),%s
+%s\bin\%s
+%s\Devices\%s
+`.rdata
+< <(<4<x<
+< <@<L<l<x<
+< <$<(<,<0<4<8<<<@<D<H<L<P<T<X<\<`<d<h<
+< <$<4<8<<<D<\<l<p<
+< <D<d<l<t<|<
+<?xml version='1.0' encoding='UTF-8' standalone='yes'?>
+<)<6<F<R<c<r<
+</assembly>
+<#<3<C<S<\<
+<$<D<P<p<|<
+<0=C=:>M>
+<4=@=x=
+<5Q5d9
+<assembly xmlns='urn:schemas-microsoft-com:asm.v1' manifestVersion='1.0'>
+<D<K<i<
+<d=n>~?
+<discarded>
+<v5WaX
+<X?\?`?d?h?l?p?t?
+= =(=@=P=T=d=h=l=p=x=
+= =8=@=H=P=`=h=t=
+= >,>L>X>x>
+= >4>@>H>`>h>x>
+=!=4=9=R=`=f=l=r=x=~=
+=$=0=T=t=|=
+=$=D=L=X=
+=$>@>e>u>
+=7=e=y=
+=F>L>U>^>g>m>s>
+=J>i>r>z>
+=S=Z=a=h=o=
+> >4><>D>L>P>X>`>h>p>x>
+> >P>p>|>
+>(>8><>L>P>T>\>t>
+>#>N>U>f>m>}>
+>$>D>d>
+>4>L>h>
+>8?D?d?p?
+>A?N?\?
+~qj#k"
+0 0&0,02080>0D0J0P0V0\0b0h0n0t0z0
+0 0$0(000H0L0d0t0x0
+0'040F0P0Z0u0
+0(0D0T0d0t0
+0@1Z1u1
+0/0\0v0
+0+0>0Q0^2h2r2
+0001020304050607080910111213141516171819202122232425262728293031323334353637383940414243444546474849505152535455565758596061626364656667686970717273747576777879808182838485868788899091929394959697989900010203040506070809101112131415161718192021222324252627282930313233343536373839404142434445464748495051525354555657585960616263646566676869707172737475767778798081828384858687888990919293949596979899
+060K0v0
+0B8959B5-5594-4761-9432-78ED542BAF42.dll
+0C1V1g6
+0E89EB0D-C63C-428B-B765-86D69AB356EF.dll
+0F985EE0-D71D-4529-B21C-3E5B5692B64D.dll
+0V0`0F1S1
+1 1(1@1P1T1d1h1l1t1
+1 1(10181@1L1l1t1|1
+1 1@1h1
+1-1L1k1
+1.0.1.39
+1'2$3P3
+1*2K2j2
+1/2B2{2
+1&232|2
+1&232g2
+1$1D1d1
+102C2W4j4
+130801120000Z
+160ABD6E-38B2-4FFC-B58B-BF76FFC84A84.dll
+1700FB36-15DD-4985-B11E-32244D5B0A20.dll
+171D1V1`1j1
+1B375B0D-1538-4B73-B592-2A73D7D4D8CB.dll
+1b3u3`4s4
+1H1T1t1
+1K2c2}2
+2 20242D2H2L2T2l2|2
+2 333p3
+2,2j2w2
+2'3f5u5F6U6&757
+2(20282D2d2l2x2
+2(272@2M2c2
+2(2H2T2t2
+2&333v3
+2#303I3
+2$2)2D2I2d2i2
+2$202t2
+2$2D2d2
+2$3<3T3h3
+20261015065242Z
+210429000000Z
+220801000000Z
+23L\M4<H
+250114000000Z
+250507000000Z
+260805000000Z
+261015065242Z0+
+273D3~3
+280411235959Z0e1
+2980B2EA-827E-49A6-A545-4C1DA85A6CCB.dll
+2C3E685D-4A25-4268-B4D8-FB627E5EA8E4.dll
+2DigiCert SHA256 RSA4096 Timestamp Responder 2026 10
+2f3s364C4
+2http://crl3.digicert.com/DigiCertTrustedRootG4.crl0
+2http://crl3.digicert.com/DigiCertTrustedRootG4.crl0 
+3 3@3L3l3x3
+3,343H3P3X3`3d3h3p3
+3,40484
+3,595V5e5&656
+3!343G3M3S3Y3_3e3k3q3w3}3
+3&:5:u>
+3$3,343<3D3L3T3\3d3l3t3|3
+3$3)3D3I3d3i3
+3$3C3b3
+311109235959Z0b1
+3195586B-0F0E-4EB9-8297-7C4629FF5C21.dll
+335C5c5s5
+360428235959Z0i1
+371104235959Z0c1
+380114235959Z0i1
+380115120000Z0b1
+384O4c4v4
+393J3T3h3
+3ADDDBCD-0FB2-40DC-ACF3-EF02C2889B9C.dll
+3C1ABAC1-E1C4-4298-A3F0-35B2B42BDA04.dll
+3C3R3q3y3
+3F4U4p4
+3V4f4v5
+3V4l4r4x4~4
+4.1.0.10151444
+4'8f:s:
+4(4H4N4
+4(5P5T5X5\5`5d5h5l5p5
+4\465E5k5
+4&555V5`5(6
+4#4B4a4
+4%4,434:4H4L4P4T4X4\4`4d4h4l4p4t4x4|4
+4%4+41474=4C4I4O4U4[4a4g4m4s4y4
+4$4,444<4D4L4T4\4d4l4x4
+4$4)4D4I4d4i4
+444C4P4^4f4s4
+480904b0
+4966923E-10C1-4D00-8EA2-518789FF81D1.dll
+4B13C8B1-F1FA-43B1-BD70-628A15F5BFD7.dll
+4f5u5V7e768E8
+4FE6D485-08A6-4C32-8484-2BD6A1451025.dll
+4http://crl3.digicert.com/DigiCertAssuredIDRootCA.crl0
+5 5(50585@5H5P5X5`5h5p5x5
+5 6,686C6
+5!5'5-53595?5[5
+5'5L5q5
+5"5(5.545:5@5F5L5R5X5^5d5j5p5v5|5
+5)666b6j6w6
+5&505:5T5u5
+5<5n5F6U6
+5$5,545d5l5
+5018AB45-3008-45D4-85AA-A5B3CF32E048.dll
+575D7f7u7
+599D24BA-A24B-4AAB-98F1-41264CCCDF27.dll
+5FEBC6FD-A56C-4E37-BDE1-35DD0ABAC1C8.dll
+5FFCCBCC-C049-4E8A-85B0-DE5FC5D20008.dll
+5http://cacerts.digicert.com/DigiCertTrustedRootG4.crt0C
+6 6(60686@6H6P6X6`6h6p6x6
+6 6$6<6L6P6X6p6
+6(6L6p6
+6(7;7|7
+6*6O6t6
+6&757p7
+6&858G9
+6#6b6u6
+60C0F3S3
+667H7q7
+66E6`6
+677C7u7
+69BCF836-310A-4BFF-9663-8134CC04A7B5.dll
+6CC98B1D-5CEE-4DDB-A256-E973B40FB5B8.dll
+6J7O7r7
+6J7V8e8
+6J8F=U=
+6P6T6X6\6`6d6h6l6
+7 7(70787@7H7P7X7`7h7p7x7
+7 8D8h8
+7-7R7w7
+7,707@7D7H7L7T7l7p7
+7&787n7~7
+7%7@7<9
+7|8V9c9
+7$7H7l7
+704A4B8F-0CD6-4D79-BFE7-8B1190E4A85C.dll
+70757B7
+716E631F-CDA1-4B3F-8AC9-6B7FEA59121D.dll
+72A2AAD5-2222-46E4-8CDF-DA8AC1FB350A.dll
+767I7}7
+788O8c8
+7http://cacerts.digicert.com/DigiCertAssuredIDRootCA.crt0E
+7qEVZ 
+7W8(:8:H:X:o:
+8 8(808<8\8h8
+8 80848D8H8L8T8l8|8
+8(9;9|9
+8&8:8Z8
+80@0L0l0x0
+808T8`8h8
+808U8z8
+8B8BC4A3-E531-495C-A831-4AD2AEF3CC32.dll
+8DigiCert Trusted G4 Code Signing RSA4096 SHA384 2021 CA1
+8DigiCert Trusted G4 Code Signing RSA4096 SHA384 2021 CA10
+8DigiCert Trusted G4 TimeStamping RSA4096 SHA256 2025 CA1
+8DigiCert Trusted G4 TimeStamping RSA4096 SHA256 2025 CA10
+8V9e9&;5;
+8w<&=5=
+9 9(90989@9H9P9X9`9h9p9x9
+9 9@9d9p9x9
+9 9$9<9@9D9H9L9P9|9
+9,989X9d9
+9$9(9,949L9\9`9p9t9|9
+9$9e9w9
+90f0u0
+939X9}9
+93A4D42E-01BE-4E17-A9FD-68C027ABF682.dll
+94:f:s:
+949J9t9
+961c151d2e87f2686a955a9be24d316f1362bf21 3.6.1
+9859A36E-F09D-42BF-99DD-3A0278ABD0D6.dll
+989\9h9p9
+98BF1022-9230-4ACA-B11A-D3BC8A319606.dll
+9F9S9k9
+9FA77D1C-28C0-4322-B658-B37E2DE25071.dll
+9V:e:6;E;
+9X;\;`;d;h;l;p;t;x;|;
+A03145E0-1A58-4F3B-9B08-AABF286BD5EE.dll
+A3160366-F498-437C-8D0D-0CFCC4E091FB.dll
+A83F96C8-1F78-465E-892B-ABE403760394.dll
+AABB341B-2E5F-42B4-AA69-93AF778651CA.dll
+aAbBcCdDeFgGhHIjmMnprRStTuUVwWxXyYzZtype must be number, but is 
+AB3D60C2-F9FC-4C05-AA0D-9EDE0303F9B7.dll
+accessory
+AcquireSRWLockExclusive
+ADVAPI32.dll
+AllocateAndInitializeSid
+api-ms-win-crt-convert-l1-1-0.dll
+api-ms-win-crt-heap-l1-1-0.dll
+api-ms-win-crt-locale-l1-1-0.dll
+api-ms-win-crt-math-l1-1-0.dll
+api-ms-win-crt-runtime-l1-1-0.dll
+api-ms-win-crt-stdio-l1-1-0.dll
+api-ms-win-crt-string-l1-1-0.dll
+api-ms-win-crt-utility-l1-1-0.dll
+ASRock device found: %s
+ATL$__a
+ATL$__z
+atlTraceAllocation
+atlTraceCache
+atlTraceCOM
+atlTraceControls
+atlTraceDBClient
+atlTraceDBProvider
+atlTraceException
+atlTraceGeneral
+atlTraceHosting
+atlTraceISAPI
+atlTraceMap
+atlTraceNotImpl
+atlTraceQI
+atlTraceRefcount
+atlTraceRegistrar
+atlTraceSecurity
+atlTraceSnapin
+atlTraceStencil
+atlTraceString
+atlTraceSync
+atlTraceTime
+atlTraceUtil
+atlTraceWindowing
+B36598AE-1703-4DAD-807F-C1637F1546A8.dll
+bad allocation
+bad array new length
+BD6FFEFA-572B-480D-88D8-6E12A203736C.dll
+boolean
+c:\workspace\chromasdk\Beta\4.1.0\Core\bin\Win32\Release_Package\RzDeviceManager.pdb
+c:\workspace\chromasdk\Beta\4.1.0\Core\common\Device\SpecificDeviceManager.cpp
+c:\workspace\chromasdk\Beta\4.1.0\Core\common\Device\SpecificDevicePipeClient.cpp
+c:\workspace\chromasdk\Beta\4.1.0\Core\DeviceManager\DeviceManager.cpp
+California1
+calloc
+CancelIo
+cannot create object from initializer list
+cannot use operator[] with a numeric argument with 
+cannot use operator[] with a string argument with 
+CBD61838-187C-4A48-95CC-F34F6C741ED9.dll
+CEB0A1E3-165D-4560-92CB-6A313976C26D.dll
+CFGMGR32.dll
+chromalink
+chromamodule
+CloseHandle
+CLSIDFromString
+CM_Register_Notification
+CM_Unregister_Notification
+CompanyName
+Component Categories
+CONCRT140.dll
+ConnectNamedPipe
+ContainerId
+controller
+CopyFileW
+Copyright (c) 2011-2025 Razer Inc. All rights reserved.
+CreateEventW
+CreateFileMappingW
+CreateFileW
+CreateNamedPipeW
+CreateThread
+CreateWaitableTimerW
+D3ED2CE4-AF6D-48C3-A912-13D29FC1C575.dll
+D652FD4F-C88B-4185-974D-5FDD1E789925.dll
+D7DB125D-DFAA-4CCF-BB17-80A467153001.dll
+D9BCAB19-28D0-43DF-B8C8-E6F2D46BBBA0.dll
+DECA94FC-5917-4D16-85C1-AB498BCC8467.dll
+DecodePointer
+Delete
+DeleteCriticalSection
+DeleteFileW
+Deleting file (%s)
+Device removed (%s)
+deviceid
+DevicePipeClient added with instanceId: %s
+devices
+DigiCert Assured ID Root CA0
+DigiCert Inc1
+DigiCert Trusted Root G40
+DigiCert, Inc.1;09
+DigiCert, Inc.1A0?
+discarded
+DisconnectNamedPipe
+E78202AB-415E-4680-AD16-D4484286B61F.dll
+E891300D-E78E-47EA-ADA2-7CF7A79EC541.dll
+Edition
+eHid.dll
+EnterCriticalSection
+ERROR : Unable to initialize critical section in CAtlBaseModule
+Error (%ld): %s
+Error = 0x%08X
+eSoftware\Razer Chroma SDK
+eventId
+external
+Fail to schedule the chore!
+FBD0BAC9-7FC1-4195-B060-B77F279646FA.dll
+fclose
+FD0EE1BE-6055-4925-ACC2-2DFAF4102F8B.dll
+FE69988D-971D-4A6F-99FD-910CA2102E8F.dll
+FileDescription
+FileType
+FileVersion
+FindResourceExW
+FindResourceW
+FlushFileBuffers
+ForceRemove
+FormatMessageW
+FreeLibrary
+FreeSid
+G,;w0|
+g162E2
+GetCurrentProcess
+GetCurrentProcessId
+GetCurrentThreadId
+GetEID
+GetFileSizeEx
+GetLastError
+GetLocalTime
+GetModuleFileNameW
+GetModuleHandleW
+GetOverlappedResult
+GetProcAddress
+GetProcessHeap
+GetStartupInfoW
+GetSystemTimeAsFileTime
+Global\{96264859-7FDE-4DA1-A433-BB5109D17DB2}
+Global\%s
+GR6'Xn
+graphics
+Hardware
+headset
+HeapAlloc
+HeapDestroy
+HeapFree
+HeapReAlloc
+HeapSize
+Hid.dll
+HidD_FreePreparsedData
+HidD_GetFeature
+HidD_GetPreparsedData
+HidD_SetFeature
+HidP_GetCaps
+homelighting
+http://ocsp.digicert.com0]
+http://ocsp.digicert.com0\
+http://ocsp.digicert.com0A
+http://ocsp.digicert.com0C
+http://www.digicert.com/CPS0
+incomplete UTF-8 string; last byte: 0x
+InitializeCriticalSection
+InitializeCriticalSectionEx
+InitializeSecurityDescriptor
+InitializeSListHead
+InitOnceBeginInitialize
+InitOnceComplete
+InitServiceModule
+InstallPath
+Interface
+InternalName
+invalid stoul argument
+invalid string position
+invalid UTF-8 byte at index 
+Irvine1
+IsDebuggerPresent
+IsProcessorFeaturePresent
+jj@0HK4
+jjjjjjjj
+KERNEL32.dll
+keyboard
+keypad
+kxXgMt
+L?n(Zy&
+Layout
+LeaveCriticalSection
+LegalCopyright
+LoadLibraryExW
+LoadLibraryW
+LoadResource
+LocalAlloc
+localeconv
+LocalFree
+LockResource
+malloc
+map/set too long
+mapping
+MapViewOfFile
+memcmp
+memcpy
+memmove
+memset
+Mhttp://crl3.digicert.com/DigiCertTrustedG4CodeSigningRSA4096SHA3842021CA1.crl0S
+Mhttp://crl4.digicert.com/DigiCertTrustedG4CodeSigningRSA4096SHA3842021CA1.crl0
+mousemat
+MoveFileW
+MSVCP140.dll
+MultiByteToWideChar
+Nhttp://crl3.digicert.com/DigiCertTrustedG4TimeStampingRSA4096SHA2562025CA1.crl0 
+NoRemove
+number
+numCol
+numRow
+object
+ole32.dll
+OnServiceEvent
+OpenFileMappingW
+OpenMutexW
+OriginalFilename
+other_error
+OutputDebugStringW
+P0T0X0\0f2u2
+P3T3X3x3|3
+PAq=?Mp#
+PathAppendW
+PathFileExistsW
+PathFindFileNameW
+PathRemoveFileSpecW
+PathStripPathW
+payload
+Phttp://cacerts.digicert.com/DigiCertTrustedG4CodeSigningRSA4096SHA3842021CA1.crt0
+Pipe opened with pipename: %s
+PollingRate
+PQQSVW
+ProductName
+ProductVersion
+Qhttp://cacerts.digicert.com/DigiCertTrustedG4TimeStampingRSA4096SHA2562025CA1.crt0_
+QueryPerformanceCounter
+RaiseException
+Razer Chroma SDK DeviceManager Module
+Razer Chroma SDK DeviceManagerManager Module
+Razer COM Port Device found: %s
+Razer HID Device found: %s
+Razer Inc.
+Razer USA Ltd.0
+Razer USA Ltd.1
+Razer USB Device found: %s
+ReadFile
+RegCloseKey
+RegCreateKeyExW
+regionId
+RegOpenKeyExW
+RegQueryValueExW
+RegSetValueExW
+ReleaseMutex
+ReleaseSRWLockExclusive
+Removing device (%s)
+rowIndex
+RzDeviceManager.dll
+RzProtocolMutex_%04X_%X
+RzSvcHost.exe
+SA|X=G
+SECURITY
+SetEntriesInAclW
+SetEvent
+SetFilePointer
+SetLastError
+SetSecurityDescriptorDacl
+SetUnhandledExceptionFilter
+SETUPAPI.dll
+SetupDiDestroyDeviceInfoList
+SetupDiEnumDeviceInfo
+SetupDiEnumDeviceInterfaces
+SetupDiGetClassDevsW
+SetupDiGetDeviceInterfaceDetailW
+SetupDiGetDevicePropertyW
+SetWaitableTimer
+SHLWAPI.dll
+SizeofResource
+SleepConditionVariableSRW
+Software
+Software\Razer Chroma SDK
+stoul argument out of range
+string
+string too long
+StringFileInfo
+StringFromCLSID
+StringFromGUID2
+strlen
+SYSTEM
+terminate
+TerminateProcess
+timeEndPeriod
+Translation
+type_error
+TypeLib
+UnhandledExceptionFilter
+UnInit
+UnInitServiceModule
+Unknown exception
+UnmapViewOfFile
+UnregisterClassW
+usbdevice
+USER32.dll
+v=Y]Bv
+V1e1f2u2
+VarFileInfo
+VCRUNTIME140.dll
+vector too long
+VS_VERSION_INFO
+W1f4u4
+WaitForMultipleObjects
+WaitForSingleObject
+WakeAllConditionVariable
+wcscat_s
+wcschr
+wcscmp
+wcscpy_s
+wcslen
+wcsnlen
+wcsrchr
+wcsstr
+wcstoul
+WINMM.dll
+WINTRUST.dll
+WinVerifyTrust
+wmemcpy_s
+WriteFile
+www.digicert.com1!0
+www.digicert.com1$0"
