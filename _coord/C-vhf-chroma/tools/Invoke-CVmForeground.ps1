@@ -44,6 +44,9 @@ L 'guest session ok (network logon, used for staging only)'
 Invoke-Command -Session $s -ScriptBlock { New-Item -ItemType Directory 'C:\atk-lab' -Force | Out-Null }
 Copy-Item -ToSession $s -Path "$tools\guest\winrt-probe2.ps1" -Destination 'C:\atk-lab\winrt-probe2.ps1' -Force
 Copy-Item -ToSession $s -Path "$tools\guest\AtkNative.ps1" -Destination 'C:\atk-lab\AtkNative.ps1' -Force
+# Rust contrast probes V1 (main-thread) / V2 (--mta), built host-side (commit 359bc00)
+$probeExe = 'E:\Documents\deepseek-harness\default-workspace\ATK.ChromaBridge\native\target\release\lamp-probe.exe'
+if (Test-Path $probeExe) { Copy-Item -ToSession $s -Path $probeExe -Destination 'C:\atk-lab\lamp-probe.exe' -Force; L 'staged lamp-probe.exe (V1/V2)' } else { L 'WARN: lamp-probe.exe not built; V1/V2 Rust contrast skipped' }
 
 # baseline: session + service state in the NETWORK logon
 L '--- baseline (PS Direct network logon) ---'
@@ -71,9 +74,21 @@ function W($m){ Add-Content -Path $wlog -Value ('{0} {1}' -f (Get-Date -Format '
 W 'opening ms-settings:personalization-lighting (Windows Dynamic Lighting settings)'
 try { Start-Process 'explorer.exe' 'ms-settings:personalization-lighting'; W 'settings launch issued' } catch { W ("settings launch err: " + $_.Exception.Message) }
 Start-Sleep -Seconds 3
-W 'running winrt-probe2.ps1 in this interactive session'
+W 'running winrt-probe2.ps1 (PS reference) in this interactive session'
 & powershell.exe -NoProfile -ExecutionPolicy Bypass -File 'C:\atk-lab\winrt-probe2.ps1' *>> $wlog
-W 'probe returned'
+W 'PS probe returned'
+# C-line contrast: V1 (main-thread) then V2 (--mta), same session/driver, sequential.
+if (Test-Path 'C:\atk-lab\lamp-probe.exe') {
+    W 'V1 Rust probe (main thread) start'
+    & 'C:\atk-lab\lamp-probe.exe' --timeout 45 *> 'C:\atk-lab\v1.log'
+    W ("V1 exit={0}" -f $LASTEXITCODE)
+    W 'V2 Rust probe (--mta) start'
+    & 'C:\atk-lab\lamp-probe.exe' --mta --timeout 45 *> 'C:\atk-lab\v2.log'
+    W ("V2 exit={0}" -f $LASTEXITCODE)
+} else { W 'lamp-probe.exe absent; V1/V2 skipped' }
+# V3 (MS official LampArray sample) placeholder: build/deploy pending; record absence.
+W 'V3 MS official sample: NOT YET DEPLOYED (build pending UAC-free prep)'
+W 'wrapper done'
 '@
 $wrapperBytes = [System.Text.Encoding]::UTF8.GetBytes($wrapper)
 Invoke-Command -Session $s -ScriptBlock { param($b) [System.IO.File]::WriteAllBytes('C:\atk-lab\foreground-wrap.ps1', $b) } -ArgumentList (,$wrapperBytes)
@@ -116,6 +131,8 @@ Invoke-Command -Session $s -ScriptBlock {
     (query session 2>&1 | Out-String)
     Get-CimInstance Win32_Service | Where-Object { $_.Name -match 'DevicesFlowUserSvc|DeviceAssociation|LampArray|Lighting' } | Select-Object Name, State, StartMode | Format-Table -AutoSize | Out-String
     if (Test-Path 'C:\atk-lab\foreground-wrap.log') { '--- foreground-wrap.log ---'; Get-Content 'C:\atk-lab\foreground-wrap.log' }
+    if (Test-Path 'C:\atk-lab\v1.log') { '--- V1 Rust main-thread ---'; Get-Content 'C:\atk-lab\v1.log' } else { 'NO V1 LOG' }
+    if (Test-Path 'C:\atk-lab\v2.log') { '--- V2 Rust MTA ---'; Get-Content 'C:\atk-lab\v2.log' } else { 'NO V2 LOG' }
     if (Test-Path 'C:\atk-lab\winrt-probe2.log') { '--- winrt-probe2.log ---'; Get-Content 'C:\atk-lab\winrt-probe2.log' } else { 'NO PROBE LOG' }
     . 'C:\atk-lab\AtkNative.ps1'
     $ctrl = @(Get-AtkControlPaths)
@@ -124,6 +141,8 @@ Invoke-Command -Session $s -ScriptBlock {
 
 Copy-Item -FromSession $s -Path 'C:\atk-lab\winrt-probe2.log' -Destination 'D:\lab\C-guest-winrt-foreground.log' -Force -ErrorAction SilentlyContinue
 Copy-Item -FromSession $s -Path 'C:\atk-lab\foreground-wrap.log' -Destination 'D:\lab\C-foreground-wrap.log' -Force -ErrorAction SilentlyContinue
+Copy-Item -FromSession $s -Path 'C:\atk-lab\v1.log' -Destination 'D:\lab\C-v1-mainthread.log' -Force -ErrorAction SilentlyContinue
+Copy-Item -FromSession $s -Path 'C:\atk-lab\v2.log' -Destination 'D:\lab\C-v2-mta.log' -Force -ErrorAction SilentlyContinue
 Remove-PSSession $s
 Copy-Item $log "$coord\03-vm-foreground.txt" -Force
 Copy-Item 'D:\lab\C-guest-winrt-foreground.log' "$coord\03-guest-winrt-foreground.log" -Force -ErrorAction SilentlyContinue
