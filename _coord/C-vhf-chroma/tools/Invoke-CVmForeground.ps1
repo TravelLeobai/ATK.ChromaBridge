@@ -47,6 +47,9 @@ Copy-Item -ToSession $s -Path "$tools\guest\AtkNative.ps1" -Destination 'C:\atk-
 # Rust contrast probes V1 (main-thread) / V2 (--mta), built host-side (commit 359bc00)
 $probeExe = 'E:\Documents\deepseek-harness\default-workspace\ATK.ChromaBridge\native\target\release\lamp-probe.exe'
 if (Test-Path $probeExe) { Copy-Item -ToSession $s -Path $probeExe -Destination 'C:\atk-lab\lamp-probe.exe' -Force; L 'staged lamp-probe.exe (V1/V2)' } else { L 'WARN: lamp-probe.exe not built; V1/V2 Rust contrast skipped' }
+# V3 Desktop Async Probe (CsWinRT await-based, self-contained single-file ~93MB; no .NET install needed in guest)
+$v3Exe = "$tools\v3-desktop-async\publish-single\V3DesktopAsyncProbe.exe"
+if (Test-Path $v3Exe) { L 'staging V3 single-file (~93MB, may take a moment)...'; Copy-Item -ToSession $s -Path $v3Exe -Destination 'C:\atk-lab\V3DesktopAsyncProbe.exe' -Force; L 'staged V3DesktopAsyncProbe.exe' } else { L 'WARN: V3 not published; V3 skipped' }
 
 # baseline: session + service state in the NETWORK logon
 L '--- baseline (PS Direct network logon) ---'
@@ -77,17 +80,29 @@ Start-Sleep -Seconds 3
 W 'running winrt-probe2.ps1 (PS reference) in this interactive session'
 & powershell.exe -NoProfile -ExecutionPolicy Bypass -File 'C:\atk-lab\winrt-probe2.ps1' *>> $wlog
 W 'PS probe returned'
-# C-line contrast: V1 (main-thread) then V2 (--mta), same session/driver, sequential.
+# C-line contrast: V1 (main-thread) -> V2 (--mta) -> V3 (CsWinRT await), same session/driver, sequential.
+# Fast 45s each; if V1 times out (exit 2), one 330s extended observation to tell a ~300s
+# service retry loop from a permanent hang (ChatGPT 2026-12-16). 45s timeout = "exceeded
+# observation window", NOT proven permanent deadlock.
 if (Test-Path 'C:\atk-lab\lamp-probe.exe') {
-    W 'V1 Rust probe (main thread) start'
+    W 'V1 Rust probe (main thread, 45s) start'
     & 'C:\atk-lab\lamp-probe.exe' --timeout 45 *> 'C:\atk-lab\v1.log'
-    W ("V1 exit={0}" -f $LASTEXITCODE)
-    W 'V2 Rust probe (--mta) start'
+    $v1exit = $LASTEXITCODE
+    W ("V1 exit={0}" -f $v1exit)
+    if ($v1exit -eq 2) {
+        W 'V1 timed out at 45s -> one 330s extended observation'
+        & 'C:\atk-lab\lamp-probe.exe' --timeout 330 *> 'C:\atk-lab\v1-extended.log'
+        W ("V1 extended exit={0}" -f $LASTEXITCODE)
+    }
+    W 'V2 Rust probe (--mta, 45s) start'
     & 'C:\atk-lab\lamp-probe.exe' --mta --timeout 45 *> 'C:\atk-lab\v2.log'
     W ("V2 exit={0}" -f $LASTEXITCODE)
 } else { W 'lamp-probe.exe absent; V1/V2 skipped' }
-# V3 (MS official LampArray sample) placeholder: build/deploy pending; record absence.
-W 'V3 MS official sample: NOT YET DEPLOYED (build pending UAC-free prep)'
+if (Test-Path 'C:\atk-lab\V3DesktopAsyncProbe.exe') {
+    W 'V3 Desktop Async Probe (CsWinRT await, 45s) start'
+    & 'C:\atk-lab\V3DesktopAsyncProbe.exe' --timeout 45 *> 'C:\atk-lab\v3.log'
+    W ("V3 exit={0}" -f $LASTEXITCODE)
+} else { W 'V3DesktopAsyncProbe.exe absent; V3 skipped' }
 W 'wrapper done'
 '@
 $wrapperBytes = [System.Text.Encoding]::UTF8.GetBytes($wrapper)
@@ -99,7 +114,7 @@ Invoke-Command -Session $s -ScriptBlock {
     Remove-Item 'C:\atk-lab\winrt-probe2.log','C:\atk-lab\foreground-wrap.log' -Force -ErrorAction SilentlyContinue
     $act = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument '-NoProfile -ExecutionPolicy Bypass -WindowStyle Normal -File C:\atk-lab\foreground-wrap.ps1'
     $prin = New-ScheduledTaskPrincipal -UserId 'User' -LogonType Interactive -RunLevel Limited
-    $set = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 4)
+    $set = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 15)
     Register-ScheduledTask -TaskName 'AtkForegroundProbe' -Action $act -Principal $prin -Settings $set -Force | Out-Null
     Start-ScheduledTask -TaskName 'AtkForegroundProbe'
     Start-Sleep -Seconds 2
@@ -111,17 +126,20 @@ Invoke-Command -Session $s -ScriptBlock {
 L '--- launching VMConnect (host) for visual confirmation ---'
 try { Start-Process 'vmconnect.exe' -ArgumentList 'localhost','ATKLampLab25H2' -ErrorAction Stop; L 'vmconnect launched' } catch { L ("vmconnect err: " + $_.Exception.Message) }
 
-# wait for the probe log (interactive task runs only if a console session is logged on)
-$deadline = (Get-Date).AddMinutes(3)
+# wait for the wrapper to finish (interactive task runs only if a console session is logged on).
+# Full experiment can take ~8min if V1 hits the 330s extended observation; allow 13min.
+$deadline = (Get-Date).AddMinutes(13)
 $haveLog = $false
 while ((Get-Date) -lt $deadline) {
-    $haveLog = Invoke-Command -Session $s -ScriptBlock { Test-Path 'C:\atk-lab\winrt-probe2.log' }
+    $haveLog = Invoke-Command -Session $s -ScriptBlock {
+        (Test-Path 'C:\atk-lab\foreground-wrap.log') -and ((Get-Content 'C:\atk-lab\foreground-wrap.log' -Raw -ErrorAction SilentlyContinue) -match 'wrapper done')
+    }
     if ($haveLog) { break }
-    Start-Sleep -Seconds 8
+    Start-Sleep -Seconds 10
 }
-L ("probe log present: {0}" -f $haveLog)
+L ("wrapper finished: {0}" -f $haveLog)
 if (-not $haveLog) {
-    L 'NOTE: no probe log — the interactive task likely did not run because no console session is logged on (lock screen?). Unlock the VM via VMConnect, then re-run this script. NO reboot performed.'
+    L 'NOTE: wrapper not finished within window — interactive task may not have run (no console session / lock screen?) or V1 extended still running. Unlock VM via VMConnect and re-run. NO reboot performed.'
     Invoke-Command -Session $s -ScriptBlock { (Get-ScheduledTaskInfo -TaskName 'AtkForegroundProbe' | Out-String); (query session 2>&1 | Out-String) } | ForEach-Object { L $_ }
 }
 
@@ -131,8 +149,10 @@ Invoke-Command -Session $s -ScriptBlock {
     (query session 2>&1 | Out-String)
     Get-CimInstance Win32_Service | Where-Object { $_.Name -match 'DevicesFlowUserSvc|DeviceAssociation|LampArray|Lighting' } | Select-Object Name, State, StartMode | Format-Table -AutoSize | Out-String
     if (Test-Path 'C:\atk-lab\foreground-wrap.log') { '--- foreground-wrap.log ---'; Get-Content 'C:\atk-lab\foreground-wrap.log' }
-    if (Test-Path 'C:\atk-lab\v1.log') { '--- V1 Rust main-thread ---'; Get-Content 'C:\atk-lab\v1.log' } else { 'NO V1 LOG' }
+    if (Test-Path 'C:\atk-lab\v1.log') { '--- V1 Rust main-thread (45s) ---'; Get-Content 'C:\atk-lab\v1.log' } else { 'NO V1 LOG' }
+    if (Test-Path 'C:\atk-lab\v1-extended.log') { '--- V1 extended (330s) ---'; Get-Content 'C:\atk-lab\v1-extended.log' }
     if (Test-Path 'C:\atk-lab\v2.log') { '--- V2 Rust MTA ---'; Get-Content 'C:\atk-lab\v2.log' } else { 'NO V2 LOG' }
+    if (Test-Path 'C:\atk-lab\v3.log') { '--- V3 Desktop Async (CsWinRT await) ---'; Get-Content 'C:\atk-lab\v3.log' } else { 'NO V3 LOG' }
     if (Test-Path 'C:\atk-lab\winrt-probe2.log') { '--- winrt-probe2.log ---'; Get-Content 'C:\atk-lab\winrt-probe2.log' } else { 'NO PROBE LOG' }
     . 'C:\atk-lab\AtkNative.ps1'
     $ctrl = @(Get-AtkControlPaths)
@@ -142,7 +162,9 @@ Invoke-Command -Session $s -ScriptBlock {
 Copy-Item -FromSession $s -Path 'C:\atk-lab\winrt-probe2.log' -Destination 'D:\lab\C-guest-winrt-foreground.log' -Force -ErrorAction SilentlyContinue
 Copy-Item -FromSession $s -Path 'C:\atk-lab\foreground-wrap.log' -Destination 'D:\lab\C-foreground-wrap.log' -Force -ErrorAction SilentlyContinue
 Copy-Item -FromSession $s -Path 'C:\atk-lab\v1.log' -Destination 'D:\lab\C-v1-mainthread.log' -Force -ErrorAction SilentlyContinue
+Copy-Item -FromSession $s -Path 'C:\atk-lab\v1-extended.log' -Destination 'D:\lab\C-v1-extended.log' -Force -ErrorAction SilentlyContinue
 Copy-Item -FromSession $s -Path 'C:\atk-lab\v2.log' -Destination 'D:\lab\C-v2-mta.log' -Force -ErrorAction SilentlyContinue
+Copy-Item -FromSession $s -Path 'C:\atk-lab\v3.log' -Destination 'D:\lab\C-v3-desktop-async.log' -Force -ErrorAction SilentlyContinue
 Remove-PSSession $s
 Copy-Item $log "$coord\03-vm-foreground.txt" -Force
 Copy-Item 'D:\lab\C-guest-winrt-foreground.log' "$coord\03-guest-winrt-foreground.log" -Force -ErrorAction SilentlyContinue
