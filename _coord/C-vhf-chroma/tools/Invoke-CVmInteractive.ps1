@@ -66,20 +66,27 @@ Invoke-Command -Session $s -ScriptBlock {
     Register-ScheduledTask -TaskName 'AtkWinrtProbe' -Action $act -Trigger $trg -Principal $prin -Settings $set -Force | Out-Null
     'autologon + AtkWinrtProbe task registered'
 } | ForEach-Object { L $_ }
+$preBoot = Invoke-Command -Session $s -ScriptBlock { (Get-CimInstance Win32_OperatingSystem).LastBootUpTime }
+L ("guest pre-reboot boot time: {0}" -f $preBoot)
 Remove-PSSession $s
 
 L '--- rebooting VM for interactive logon ---'
 Restart-VM -Name ATKLampLab25H2 -Force
 Start-Sleep -Seconds 20
 
-# wait for guest to come back + interactive logon + probe to run
+# wait for guest to come back AND confirm it actually rebooted (boot time changed);
+# 2026-12-16: the last run went from reboot to done in 29s - it never really rebooted.
 $s = $null
 $deadline = (Get-Date).AddMinutes(8)
-while ($null -eq $s -and (Get-Date) -lt $deadline) {
-    try { $s = New-PSSession -VMName ATKLampLab25H2 -Credential $cred -ErrorAction Stop }
-    catch { Start-Sleep -Seconds 15 }
+while ((Get-Date) -lt $deadline) {
+    try {
+        $cand = New-PSSession -VMName ATKLampLab25H2 -Credential $cred -ErrorAction Stop
+        $bt = Invoke-Command -Session $cand -ScriptBlock { (Get-CimInstance Win32_OperatingSystem).LastBootUpTime }
+        if ($bt -ne $preBoot) { $s = $cand; L ("guest rebooted; last boot={0}" -f $bt); break }
+        L ("still old boot ({0}) - waiting for the reboot" -f $bt); Remove-PSSession $cand; Start-Sleep -Seconds 10
+    } catch { Start-Sleep -Seconds 10 }
 }
-if ($null -eq $s) { L 'FATAL: guest did not return after reboot'; exit 1 }
+if ($null -eq $s) { L 'FATAL: guest did not return after reboot (boot time unchanged)'; exit 1 }
 L 'guest back after reboot'
 
 # wait for probe log to appear (interactive task runs at logon)
