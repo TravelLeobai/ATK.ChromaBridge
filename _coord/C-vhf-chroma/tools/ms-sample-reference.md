@@ -29,6 +29,17 @@ ChatGPT 指定 P0 对照：`Windows-universal-samples/Samples/LampArray`。已 s
 3. 开 ms-settings:personalization-lighting 看设备是否显示。
 4. 按上表判读，再决定是否查 SIPC。
 
+## V3 构建可行性（2026-12-16 17:26 实测）
+- Windows SDK 10.0.22621.0 **已装**（Include+bin 在 C:\Program Files (x86)\Windows Kits\10）。
+- **UWP 工作负载未装**：MSBuild WindowsXaml targets 在 VS/BuildTools/EWDK 各路径均未找到；
+  C:\Program Files\Microsoft Visual Studio\2022 无实例（只有 F:\ EWDK BuildTools，供驱动用）。
+- cs 版是 UWP AppContainerExe（TargetPlatformIdentifier=UAP，ProjectTypeGuids UWP，.NET Native），
+  cppwinrt 版同样需 UWP targets。**故 V3 官方示例当前无法离线构建**，需装 VS+UWP 工作负载（管理员、大下载）——属用户授权项。
+- 可构建替代：SDK 22621 在，可用 CsWinRT 投影 Windows.Devices.Lights 写一个最小 C# 控制台复现官方
+  DeviceWatcher+await 链路（非 UWP），作为 V3 等价阳性对照；待 V1/V2 结果出来再决定是否值得做。
+- **主对照 V1/V2 已就绪**（lamp-probe.exe，359bc00）：V2 已用官方 GetDeviceSelector+MTA，足以检验 apartment 假设；
+  V1 主线程实测 CO_E_NOTINITIALIZED（首次 WinRT 调用自动初始化），host count=0 正常完成（无设备不触发 FromIdAsync 挂起）。
+
 ## 本仓库探针 vs 官方模式（2026-12-16 17:40 离线核对）
 `native/crates/lamp-probe/src/main.rs` 已用**官方枚举链路**：`LampArray::GetDeviceSelector()` →
 `DeviceInformation::FindAllAsyncAqsFilter(&selector).join()` → `LampArray::FromIdAsync(&id).join()`。
