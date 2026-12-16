@@ -69,6 +69,27 @@ ChatGPT 担心 HUB 走 `sendReport(0,[0,32,1,…])` 会产生**双 0**（`00 00 
   e57c44f 的 125 上限正确，但「第二包 col=125 线性」假设需真机 matrix 布局核实；63 键/126 灯/6×15 矩阵映射待 P2 收尾。
 - 证据落盘：D:\lab\hub-callers{,2,3,4,5,6}.txt（extract-callers*.py 提取）。全程未发任何 HID 命令。
 
+## 0d. 离线 Mock WebHID 实跑 HUB 编码链：col=矩阵行内 x 坐实，线性分包证伪（2026-12-16 17:35，回应 ChatGPT「不必等单键校准」）
+把 HUB bundle 的 `si()`、`li` 类（getDeviceRGBCommands/resolveProtocol/getRGBCommands/configs）、Velota(4774) matrix
+逐字抽出，在 Node 里离线跑 `li.getDeviceRGBCommands(gut, colors, 300)`，截获它本要发的全部报文（**不连真机**）。
+脚本 [mock-webhid-capture.js](mock-webhid-capture.js)，结果 D:\lab\mock-webhid-result.txt。
+- **matrix 真容**：10 行、140 个键位、140 个保留（6 个 hide 全带 keepInProtocol:!0 故不删）、70 个 mt:0（下层）。
+  每行键数 14,14,14,14,13,13,14,14,15,15；5 对行（上层无 mt + 下层 mt:0 交替）。上层=行0/2/4/6/8 共70，下层=行1/3/5/7/9 共70。
+  `si(t){return t.map((n,i)=>n.map((r,s)=>({...r,y:i,x:s})))}` → **y=行号(0..9)，x=行内列号(0..14)**。
+- **getRGBCommands 的 0x20 分支**：按行遍历，`c.push({...D,y:行y,x:C++})`（C 每行从首键 x 起递增），
+  `d.push(color[f])`（f 逐键递增，hide&&!keepInProtocol 跳过）；再按 lightsPerPacket=125 切 d，
+  每包 `buildPacket(c[f].y, c[f].x, count, rgb)`——**row/col 取该包首颗灯在 matrix 里的 y/x，不是线性累加**。
+- **实跑截获（全白帧）**：
+  - 126 色 → 2 包：pkt0 row=0 col=0 count=125；**pkt1 row=9 col=0 count=1**（共126）。
+  - 140 色 → 2 包：pkt0 row=0 col=0 count=125；pkt1 row=9 col=0 count=15（共140）。
+  - 63 色 → 1 包 row=0 col=0 count=63；70 色 → 1 包 row=0 col=0 count=70。
+- **决定性结论**：第 126 颗灯落在 **matrix 行9 列0**（前125颗恰填满行0..8：14+14+14+14+13+13+14+14+15=125），
+  故第二包是 **row=9 col=0**，**绝不是 col=125**。本仓库 e57c44f 的 `split()` 用 `col += chunk.len()`（0→125）
+  **与 HUB 矩阵寻址直接矛盾，证伪**。col 永远 0..14（行内），row 0..9。
+- **126 vs 140 仍未定**：matrix 支持 140 位，但实际发多少色取决于 HUB 画布 deviceBlocks（可见键）数量；
+  物理板 63 键×2=126 是项目假定，固件是否暴露 140 位待真机/画布溯源。拓扑未验证前全帧写入门控保持关闭。
+- A 线状态判定（ChatGPT 认可）：protocol-source-verified / framing-verified / **topology-unverified** / hardware-write-unverified。
+
 ## 1. 本仓库 rgb_stream.rs 的 0x20 主张
 - 文件：native/crates/atk-protocol/src/rgb_stream.rs
 - `COMMAND_LIGHT_BUFFER: u8 = 0x20`（L26），帧 `[0x20, mode, row, col, count, R,G,B…]`（L8-17），

@@ -157,8 +157,17 @@ impl ColorFrame {
     /// Split a board-sized frame into runs that each fit one report.
     ///
     /// Each run is capped at both the endpoint room and the vendor's
-    /// `VENDOR_LIGHTS_PER_PACKET` (125), matching ATK HUB's chunking. `row`/`col`
-    /// advance linearly so the device can place each run.
+    /// `VENDOR_LIGHTS_PER_PACKET` (125), matching ATK HUB's chunking.
+    ///
+    /// WARNING — the `row`/`col` advance below is LINEAR and is KNOWN-WRONG for
+    /// real hardware. Offline Mock WebHID capture of HUB v3.2.36 (see
+    /// `_coord/A-hub-capture/static-analysis.md` §0d) proves `col` is the matrix
+    /// column index *within a row* (0..14) and `row` is the matrix row (0..9):
+    /// the 126th LED lands at row=9 col=0, so HUB's second packet is
+    /// `row=9 col=0 count=1`, NOT `col=125`. This linear placeholder is kept only
+    /// so mock/test frames still split by count; it MUST be replaced with the
+    /// verified matrix topology before any real full-frame write. The WriteGate
+    /// keeps continuous real writes disabled until topology is verified.
     pub fn split(&self, report_bytes: usize) -> Vec<ColorFrame> {
         let room = capacity(report_bytes)
             .min(VENDOR_LIGHTS_PER_PACKET)
@@ -275,14 +284,17 @@ mod tests {
     }
 
     #[test]
-    fn the_column_advances_across_runs() {
+    fn the_placeholder_column_advances_linearly_across_runs() {
+        // NOTE: this locks the MOCK placeholder's linear col advance only. Real
+        // HUB addressing is matrix-based (col = within-row x, 0..14); see the
+        // WARNING on `split` and static-analysis.md §0d. Not hardware-verified.
         let colors = ramp(45);
         let frames = ColorFrame::stream(colors).split(65);
         let columns: Vec<u8> = frames.iter().map(|frame| frame.col).collect();
         assert_eq!(
             columns,
             vec![0, 20, 40],
-            "each run starts where the last ended"
+            "placeholder: each run starts where the last ended (linear, mock only)"
         );
     }
 
@@ -302,7 +314,10 @@ mod tests {
         assert_eq!(frames[0].colors.len(), 125);
         assert_eq!(frames[1].colors.len(), 1);
         let columns: Vec<u8> = frames.iter().map(|f| f.col).collect();
-        assert_eq!(columns, vec![0, 125], "second run starts at linear index 125");
+        // Placeholder linear col (mock only). HUB's real second packet is
+        // row=9 col=0 count=1 (126th LED = matrix row 9, col 0), NOT col=125;
+        // see static-analysis.md §0d. Topology must replace this before real writes.
+        assert_eq!(columns, vec![0, 125], "placeholder linear index; real HUB = row9 col0");
         let rebuilt: Vec<[u8; 3]> = frames.iter().flat_map(|f| f.colors.clone()).collect();
         assert_eq!(rebuilt, colors, "splitting must be lossless and ordered");
         for frame in &frames {
