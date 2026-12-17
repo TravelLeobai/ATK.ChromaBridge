@@ -8,10 +8,7 @@
 use bridge_core::config::Settings;
 use bridge_core::engine::{Bridge, TickOutcome};
 use bridge_core::{DeviceEntry, Preview, Request, Response};
-use bridge_core::driver_ipc::DriverClient;
-use bridge_core::windows_transport::WindowsDriverClient;
 use device_models::DeviceModel;
-use lamparray::TopologyKind;
 use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 use tokio::sync::oneshot::Sender;
@@ -372,32 +369,15 @@ impl Worker {
     }
 
     fn set_topology(&mut self, topology: &str) -> Response {
-        let kind = match topology {
-            "keyboard63" => TopologyKind::Keyboard63,
-            "dual-led-126" => TopologyKind::DualLed126,
-            other => {
-                return Response::Error {
-                    message: format!("unknown topology `{other}`"),
-                }
+        match crate::chroma_access::set_topology(topology) {
+            Ok(detail) => {
+                self.chroma_cache = None;
+                tracing::info!(%topology, %detail, "virtual LampArray topology changed");
+                Response::Ok
             }
-        };
-        match WindowsDriverClient::connect_sync() {
-            Ok(mut client) => match client.set_topology(kind) {
-                Ok(()) => {
-                    self.chroma_cache = None;
-                    tracing::info!(%topology, "virtual LampArray topology changed");
-                    Response::Ok
-                }
-                Err(error) => Response::Error {
-                    message: format!("SET_TOPOLOGY failed: {error}"),
-                },
-            },
-            Err(error) => Response::Error {
-                message: format!("the virtual LampArray driver is not available: {error}"),
-            },
+            Err(message) => Response::Error { message },
         }
     }
-
     fn set_virtual_device(&mut self, enabled: bool) -> Response {
         match crate::chroma_access::set_advertised(enabled) {
             Ok(detail) => {
@@ -611,4 +591,6 @@ fn open_hardware_session(
         .map_err(|error| format!("the board did not answer identification: {error}"))?;
     Ok(session)
 }
+
+
 

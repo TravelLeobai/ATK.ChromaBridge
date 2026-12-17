@@ -141,13 +141,16 @@ fn virtual_device(topology: Option<&(TopologyKind, u16)>, installed: bool) -> Va
         Some((kind, count)) => (Some(topology_kind_id(*kind)), Some(*count), true),
         None => (None, None, false),
     };
-    // Measured on the lab guest (2026-12-17): driver ABI v2 retired
-    // SET_TOPOLOGY ("topology is fixed at install time") and the ATKVLamp
-    // service refuses SERVICE_CONTROL_STOP (error 1052), so neither the
-    // topology nor the advertisement can be switched at runtime.
-    let _ = installed;
-    let ready = false;
-    let blocked_reason = "驱动 ABI v2 不支持运行期切换：拓扑在安装时固定（SET_TOPOLOGY 已退役），ATKVLamp 服务也不接受停止（sc stop 返回 1052） / runtime switching is not supported by driver ABI v2: topology is fixed at install and the service cannot be stopped";
+    // Switching is real: the advertisement is the device node itself
+    // (`pnputil /disable-device` | `/enable-device`) and the topology is the
+    // driver's `LampCount` device parameter, read once when the device starts
+    // (`pnputil /restart-device` re-reads it). Both need an elevated host.
+    let ready = installed;
+    let blocked_reason = if ready {
+        ""
+    } else {
+        "这台机器没有安装 ATK 虚拟 LampArray 驱动 / the virtual LampArray driver is not installed on this machine"
+    };
     json!({
         "enabled": loaded,
         "advertised": loaded,
@@ -161,28 +164,79 @@ fn virtual_device(topology: Option<&(TopologyKind, u16)>, installed: bool) -> Va
     })
 }
 
-/// Start or stop the ATKVLamp service, which is what makes the virtual
-/// LampArray device exist. `sc.exe` does the SCM calls; the caller needs the
-/// rights to control a service.
-pub fn set_advertised(enabled: bool) -> Result<String, String> {
-    let action = if enabled { "start" } else { "stop" };
-    let output = std::process::Command::new("sc.exe")
-        .args([action, "ATKVLamp"])
+const DEVICE_ID: &str = r"ROOT\ATKCHROMABRIDGE\0000";
+
+fn pnputil(switch: &str) -> Result<String, String> {
+    let output = std::process::Command::new("pnputil")
+        .args([switch, DEVICE_ID])
         .output()
-        .map_err(|error| format!("sc.exe {action}: {error}"))?;
-    let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
-    let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        .map_err(|error| format!("pnputil {switch}: {error}"))?;
+    let text = format!(
+        "{} {}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
     if output.status.success() {
-        Ok(format!("sc {action} ATKVLamp: {}", stdout.lines().next().unwrap_or("")))
+        Ok(line)
     } else {
-        Err(format!(
-            "sc {action} ATKVLamp 失败 / failed: {} {}",
-            stdout.replace('\n', " "),
-            stderr
-        ))
+        Err(format!("pnputil {switch} 失败 / failed: {line}"))
     }
 }
 
+/// Write `LampCount` into the device's parameters key; the driver reads this
+/// once when it starts.
+fn write_lamp_count(count: u32) -> Result<(), String> {
+    use windows::core::PCWSTR;
+    use windows::Win32::Foundation::ERROR_SUCCESS;
+    use windows::Win32::System::Registry::{
+        RegCloseKey, RegOpenKeyExW, RegSetValueExW, HKEY, HKEY_LOCAL_MACHINE, KEY_SET_VALUE, REG_DWORD,
+    };
+    let path: Vec<u16> =
+        "SYSTEM\\CurrentControlSet\\Enum\\ROOT\\ATKCHROMABRIDGE\\0000\\Device Parameters"
+            .encode_utf16()
+            .chain(std::iter::once(0))
+            .collect();
+    let name: Vec<u16> = "LampCount".encode_utf16().chain(std::iter::once(0)).collect();
+    let bytes = count.to_le_bytes();
+    let mut key = HKEY::default();
+    // SAFETY: path is NUL terminated and outlives the call.
+    let status = unsafe {
+        RegOpenKeyExW(HKEY_LOCAL_MACHINE, PCWSTR(path.as_ptr()), None, KEY_SET_VALUE, &mut key)
+    };
+    if status != ERROR_SUCCESS {
+        return Err(format!("RegOpenKeyExW(device parameters) returned {status:?}"));
+    }
+    // SAFETY: the key is open for writing and `bytes` outlives the call.
+    let status = unsafe { RegSetValueExW(key, PCWSTR(name.as_ptr()), None, REG_DWORD, Some(&bytes)) };
+    // SAFETY: key was opened above.
+    unsafe {
+        let _ = RegCloseKey(key);
+    }
+    if status == ERROR_SUCCESS {
+        Ok(())
+    } else {
+        Err(format!("RegSetValueExW(LampCount) returned {status:?}"))
+    }
+}
+
+/// Advertise or withdraw the virtual LampArray by enabling or disabling the
+/// device node.
+pub fn set_advertised(enabled: bool) -> Result<String, String> {
+    pnputil(if enabled { "/enable-device" } else { "/disable-device" })
+}
+
+/// Pick the topology the driver will read on its next start, then restart the
+/// device so it happens.
+pub fn set_topology(topology: &str) -> Result<String, String> {
+    let count: u32 = match topology {
+        "keyboard63" => 63,
+        "dual-led-126" => 126,
+        other => return Err(format!("unknown topology `{other}`")),
+    };
+    write_lamp_count(count)?;
+    pnputil("/restart-device").map(|text| format!("LampCount={count}; {text}"))
+}
 fn verification(capability: &ChromaCapability, lamp: &Value, driver: &Value) -> Value {
     let lamp_present = lamp.get("present").and_then(|value| value.as_bool());
     let driver_loaded = driver.get("loaded").and_then(|value| value.as_bool()) == Some(true);
@@ -358,6 +412,7 @@ fn windows_lamp_array() -> Result<Vec<String>, String> {
 fn windows_lamp_array() -> Result<Vec<String>, String> {
     Err("LampArray enumeration needs Windows".into())
 }
+
 
 
 
