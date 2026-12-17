@@ -38,7 +38,7 @@
     "persistent": false,
     "requiresExplicitSave": true,
     "evidence": "assumed",
-    "notes": "LED numbering is assigned sequentially (upper = 2i, lower = 2i + 1) as a starting hypothesis. It has to be calibrated against the board: press a key in the calibration view and confirm which two LEDs answer.",
+    "notes": "2026-12-17 calibration on the real board (373b:12a6 fw 2.20, velota-test live single-point/sampled writes): index 0 = Esc, 1 = Digit1, 31 = D, 62 = ArrowRight all matched - the row-major 63-key index hypothesis holds. Both planes were shown in the same colour, so the upper/lower 2i vs 2i+1 plane order is not yet distinguished; RGB channel order and gamma are still unmeasured.",
     "realtimeCommand": "0x20",
     "realtimeEvidence": "vendor-bundle",
     "batchReportBytes": 384,
