@@ -625,6 +625,8 @@ pub struct LampArrayFrames {
     last_epoch: Option<u32>,
     /// When a new frame last arrived, for the stale check.
     last_new_at: Option<Instant>,
+    /// Backed by the mock driver (software tests only).
+    mock: bool,
 }
 
 impl LampArrayFrames {
@@ -668,6 +670,7 @@ impl LampArrayFrames {
             repeated_snapshot_reads: 0,
             last_epoch: None,
             last_new_at: None,
+            mock: false,
         }
     }
 
@@ -675,7 +678,9 @@ impl LampArrayFrames {
     /// pipeline before the driver can be installed. Never used for a real board:
     /// the engine's write gate is what decides whether anything is sent.
     pub fn mock() -> Self {
-        Self::new(Box::new(driver_ipc::MockDriverClient::default()))
+        let mut source = Self::new(Box::new(driver_ipc::MockDriverClient::default()));
+        source.mock = true;
+        source
     }
 
     /// Frames relayed so far.
@@ -829,7 +834,7 @@ impl Source for LampArrayFrames {
             name: "lamp array".into(),
             kind: "lamparray".into(),
             available: self.available,
-            simulated: false,
+            simulated: self.mock,
             reason: self.reason.clone(),
             detail: self.detail.clone(),
             sample_ms: 0.0,
@@ -839,7 +844,7 @@ impl Source for LampArrayFrames {
     }
 
     fn is_simulated(&self) -> bool {
-        false
+        self.mock
     }
 }
 
@@ -946,6 +951,7 @@ mod lamp_array_tests {
         );
     }
 }
+
 
 
 

@@ -68,6 +68,9 @@ pub enum SourceKind {
     /// This is the shipping path: Chroma writes to the virtual HID device, the
     /// driver hands the frames over, and they go to the board untouched.
     LampArray,
+    /// The same source backed by the mock driver, for software tests on a
+    /// machine without the signed driver. Reports itself simulated.
+    LampArrayMock,
 }
 
 impl SourceKind {
@@ -79,16 +82,19 @@ impl SourceKind {
             SourceKind::Chroma => "Razer Chroma",
             SourceKind::Screen => "screen capture",
             SourceKind::LampArray => "lamp array",
+            SourceKind::LampArrayMock => "lamp array (mock)",
         }
     }
 
-    pub fn all() -> [SourceKind; 5] {
+    pub fn all() -> [SourceKind; 7] {
         [
             SourceKind::Off,
             SourceKind::Static,
             SourceKind::TestPattern,
             SourceKind::Chroma,
             SourceKind::Screen,
+            SourceKind::LampArray,
+            SourceKind::LampArrayMock,
         ]
     }
 }
@@ -348,3 +354,4 @@ mod tests {
         assert!(settings.lighting.enabled);
     }
 }
+

@@ -669,6 +669,7 @@ pub fn make_source(settings: &Settings) -> Box<dyn Source> {
                 ))),
             }
         }
+        SourceKind::LampArrayMock => Box::new(crate::sources::LampArrayFrames::mock()),
     }
 }
 
@@ -1246,3 +1247,4 @@ mod tests {
         }
     }
 }
+
