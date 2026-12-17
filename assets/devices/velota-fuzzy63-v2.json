@@ -27,7 +27,7 @@
     "cols": 15,
     "widthU": 16.0,
     "matrixEvidence": "family-reference",
-    "productIdEvidence": "assumed"
+    "productIdEvidence": "measured"
   },
   "lighting": {
     "ledCount": 126,
@@ -43,7 +43,7 @@
     "realtimeEvidence": "vendor-bundle",
     "batchReportBytes": 384,
     "ledsPerBatchReport": 126,
-    "realtimeNote": "command 0x20 exists in the ATK HUB 3.x bundle; not verified on this board"
+    "realtimeNote": "command 0x20 exists in the ATK HUB 3.x bundle; verified on this board (373b:12a6, fw 2.20): velota-test live wrote 74-75 frames per 5 s run"
   },
   "keys": [
     {
