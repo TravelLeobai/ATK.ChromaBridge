@@ -5,7 +5,7 @@
 //! long-lived connection. Wire format is `bridge_core::ipc` (4-byte length +
 //! UTF-8 JSON).
 
-use crate::state::{LogRow, PreviewKey, PreviewView};
+use crate::state::LogRow;
 use bridge_core::ipc::{self, Request, Response};
 use serde_json::Value;
 use std::fs::OpenOptions;
@@ -70,34 +70,6 @@ pub fn error_message(value: &Value) -> Option<String> {
 // ---------------------------------------------------------------------------
 // Typed conversions the UI consumes
 // ---------------------------------------------------------------------------
-
-pub fn preview_from_value(value: Value) -> Option<PreviewView> {
-    let response = parse(value).ok()?;
-    let Response::Preview(preview) = response else {
-        return None;
-    };
-    Some(PreviewView {
-        seq: preview.seq,
-        planes: preview.planes,
-        led_count: preview.led_count,
-        width_u: preview.width_u,
-        simulated: preview.simulated,
-        keys: preview
-            .keys
-            .iter()
-            .map(|key| PreviewKey {
-                label: key.label.clone(),
-                x: key.x,
-                y: key.y,
-                w: key.w,
-                h: key.h,
-                led_upper: key.led_upper,
-                led_lower: key.led_lower,
-            })
-            .collect(),
-        colors: preview.colors.clone(),
-    })
-}
 
 #[derive(Clone, Debug)]
 pub struct DeviceRow {
@@ -217,3 +189,4 @@ pub fn log_path_from_value(value: Value) -> Result<String, String> {
         _ => Err("后台没有返回日志路径".into()),
     }
 }
+

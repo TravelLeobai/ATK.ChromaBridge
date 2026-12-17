@@ -38,38 +38,6 @@ pub struct LogRow {
     pub message: String,
 }
 
-#[derive(Clone, Debug, Default)]
-pub struct PreviewKey {
-    pub label: String,
-    pub x: f32,
-    pub y: f32,
-    pub w: f32,
-    pub h: f32,
-    pub led_upper: Option<u16>,
-    pub led_lower: Option<u16>,
-}
-
-#[derive(Clone, Debug, Default)]
-pub struct PreviewView {
-    pub seq: u64,
-    pub planes: usize,
-    pub led_count: usize,
-    pub width_u: f32,
-    pub simulated: bool,
-    pub keys: Vec<PreviewKey>,
-    /// plane-major, `0xRRGGBB`
-    pub colors: Vec<u32>,
-}
-
-impl PreviewView {
-    pub fn color(&self, plane: usize, led: u16) -> u32 {
-        self.colors
-            .get(plane * self.led_count + led as usize)
-            .copied()
-            .unwrap_or(0)
-    }
-}
-
 #[derive(Clone, Debug)]
 pub struct UiState {
     // ---- connection ----
@@ -148,9 +116,6 @@ pub struct UiState {
     // ---- diagnostics ----
     pub scheduler_text: String,
     pub timing_text: String,
-
-    // ---- preview ----
-    pub preview: Option<PreviewView>,
 
     // rate measurement
     rate_stamp: Option<Instant>,
@@ -239,7 +204,6 @@ impl UiState {
             native_checks: Vec::new(),
             scheduler_text: String::new(),
             timing_text: String::new(),
-            preview: None,
             rate_stamp: None,
             prev_samples: None,
             prev_frames_written: None,
@@ -1048,5 +1012,6 @@ fn process_working_set_mb() -> f64 {
         counters.working_set_size as f64 / (1024.0 * 1024.0)
     }
 }
+
 
 

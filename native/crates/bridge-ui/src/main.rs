@@ -18,7 +18,7 @@ mod winclose;
 use bridge_core::ipc::Request;
 use client::DeviceRow;
 use serde_json::{json, Value};
-use state::{LogRow, PreviewView, Tone, UiState, UNKNOWN};
+use state::{LogRow, Tone, UiState, UNKNOWN};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
@@ -26,7 +26,6 @@ use std::time::Duration;
 use windows_reactor::*;
 
 static EVENTS: OnceLock<tray::Events> = OnceLock::new();
-static PREVIEW_WANTED: AtomicBool = AtomicBool::new(false);
 static LOGS_WANTED: AtomicBool = AtomicBool::new(false);
 
 // ---------------------------------------------------------------------------
@@ -405,7 +404,6 @@ enum MainMessage {
     TraySignal(tray::Signal),
     StatusPolled(Value),
     ChromaPolled(Value),
-    PreviewPolled(Option<PreviewView>),
     LogsPolled(Value),
     Navigate(Option<String>),
     HelloFetched(Option<String>),
@@ -507,7 +505,6 @@ impl MainWindow {
     }
 
     fn arm_page_wants(&self) {
-        PREVIEW_WANTED.store(self.page == Page::Overview, Ordering::Relaxed);
         LOGS_WANTED.store(self.page == Page::Logs, Ordering::Relaxed);
     }
 }
@@ -590,11 +587,6 @@ impl Component for MainWindow {
                 }
             }
             MainMessage::ChromaPolled(value) => self.ui.apply_chroma_value(value),
-            MainMessage::PreviewPolled(preview) => {
-                if let Some(preview) = preview {
-                    self.ui.preview = Some(preview);
-                }
-            }
             MainMessage::LogsPolled(value) => match client::logs_from_value(value) {
                 Ok((rows, _next)) => self.logs = rows,
                 Err(_) => {}
@@ -1314,27 +1306,6 @@ fn start_main_pollers(context: &ComponentContext<MainWindow>) {
         std::thread::sleep(Duration::from_millis(600));
     });
 
-    // Preview: 30 Hz, only while the overview page is showing.
-    let completion = context.completion();
-    std::thread::spawn(move || loop {
-        std::thread::sleep(Duration::from_millis(33));
-        if !PREVIEW_WANTED.load(Ordering::Relaxed) {
-            continue;
-        }
-        let Some(preview) = client::call_value(&json!({ "op": "preview" }))
-            .ok()
-            .and_then(client::preview_from_value)
-        else {
-            continue;
-        };
-        if !completion
-            .clone()
-            .complete_with(move || MainMessage::PreviewPolled(Some(preview)))
-        {
-            break;
-        }
-    });
-
     // Logs: 800 ms, only while the logs page is showing.
     let completion = context.completion();
     std::thread::spawn(move || loop {
@@ -1492,34 +1463,26 @@ impl MainWindow {
             )),
         ));
 
-        // Live preview card
-        let preview: View = match &ui.preview {
-            Some(preview) => keyboard_preview(preview),
-            None => TextBlock::new().text("等待预览帧…").into(),
-        };
+        // Lighting control: buttons only (the keyboard preview was removed).
         let pause_label = if ui.paused {
             "Resume lighting"
         } else {
             "Pause lighting"
         };
         children.push(card_body(
-            "Live preview",
-            StackPanel::new().spacing(12.0).children((
-                StackPanel::new()
-                    .orientation(Orientation::Horizontal)
-                    .spacing(8.0)
-                    .children((
-                        Button::new()
-                            .content(pause_label)
-                            .on_click(context.message(MainMessage::TogglePause)),
-                        Button::new()
-                            .content("Release to the board")
-                            .on_click(context.message(MainMessage::Release)),
-                    )),
-                preview,
-            )),
+            "Lighting control",
+            StackPanel::new()
+                .orientation(Orientation::Horizontal)
+                .spacing(8.0)
+                .children((
+                    Button::new()
+                        .content(pause_label)
+                        .on_click(context.message(MainMessage::TogglePause)),
+                    Button::new()
+                        .content("Release to the board")
+                        .on_click(context.message(MainMessage::Release)),
+                )),
         ));
-
         // Stage timings + session and resources
         children.push(button_row(vec![
             card_body(
@@ -2292,87 +2255,6 @@ fn source_note(index: Option<usize>) -> &'static str {
     }
 }
 
-fn keyboard_preview(preview: &PreviewView) -> View {
-    const UNIT: f32 = 54.0;
-    const GAP: f32 = 3.0;
-    let width = preview.width_u.max(1.0) * UNIT;
-    let height = 5.0 * UNIT;
-    let mut children: Vec<View> = Vec::new();
-    for key in &preview.keys {
-        let x = key.x * UNIT + GAP / 2.0;
-        let y = key.y * UNIT + GAP / 2.0;
-        let w = (key.w * UNIT - GAP).max(4.0);
-        let h = (key.h * UNIT - GAP).max(4.0);
-        let upper = key.led_upper.map(|led| preview.color(0, led)).unwrap_or(0);
-        let lower = match key.led_lower {
-            Some(led) if preview.planes > 1 => preview.color(1, led),
-            _ => upper,
-        };
-        let cell = |rgb: u32| -> Color {
-            let r = ((rgb >> 16) & 0xff) as u8;
-            let g = ((rgb >> 8) & 0xff) as u8;
-            let b = (rgb & 0xff) as u8;
-            if r == 0 && g == 0 && b == 0 {
-                Color::rgb(22, 22, 24)
-            } else {
-                Color::rgb(r, g, b)
-            }
-        };
-        children.push(
-            Rectangle::new()
-                .width(w as f64)
-                .height(h as f64)
-                .canvas_left(x as f64)
-                .canvas_top(y as f64)
-                .fill(Brush::Solid(Color::argb(60, 0, 0, 0)))
-                .into(),
-        );
-        children.push(
-            Rectangle::new()
-                .width(w as f64)
-                .height((h / 2.0 - 1.0) as f64)
-                .canvas_left(x as f64)
-                .canvas_top(y as f64)
-                .fill(Brush::Solid(cell(upper)))
-                .into(),
-        );
-        children.push(
-            Rectangle::new()
-                .width(w as f64)
-                .height((h / 2.0 - 1.0) as f64)
-                .canvas_left(x as f64)
-                .canvas_top((y + h / 2.0 + 1.0) as f64)
-                .fill(Brush::Solid(cell(lower)))
-                .into(),
-        );
-        if !key.label.is_empty() {
-            children.push(
-                TextBlock::new()
-                    .text(key.label.as_str())
-                    .font_size(13.0)
-                    .foreground(Brush::Solid(Color::argb(220, 255, 255, 255)))
-                    .canvas_left((x + 4.0) as f64)
-                    .canvas_top((y + h / 2.0 - 11.0) as f64)
-                    .into(),
-            );
-        }
-    }
-    let caption = format!(
-        "frame {} · {} plane(s) · {} LEDs{}",
-        preview.seq,
-        preview.planes,
-        preview.led_count,
-        if preview.simulated { " · simulated device" } else { "" }
-    );
-    StackPanel::new().spacing(8.0).children((
-        Canvas::new()
-            .width(width as f64)
-            .height(height as f64)
-            .children(children),
-        TextBlock::new().text(caption).font_size(12.0).opacity(0.6),
-    )).into()
-}
-
 // ---------------------------------------------------------------------------
 // Tray panel
 // ---------------------------------------------------------------------------
@@ -2628,3 +2510,4 @@ fn auto_select_hardware() -> Result<Value, String> {
         "hid_path": device.hid_path
     }))
 }
+
