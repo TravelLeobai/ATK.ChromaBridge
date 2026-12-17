@@ -1,0 +1,16 @@
+[package]
+name = "bridge-ui"
+description = "The foreground UI, rewritten with rust-reactor (windows-reactor): main window, tray panel, and the pipe client to atkbridge-host."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "atkbridge-ui"
+path = "src/main.rs"
+
+[dependencies]
+bridge-core = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+windows-reactor = { git = "https://github.com/microsoft/windows-rs" }

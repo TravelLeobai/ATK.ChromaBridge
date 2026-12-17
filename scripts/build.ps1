@@ -48,7 +48,7 @@ Write-Host "`n=== Rust: $Configuration ===" -ForegroundColor Cyan
 $cargoProfile = if ($Release) { @("--release") } else { @() }
 Push-Location (Join-Path $root "native")
 try {
-    & cargo build @cargoProfile -p bridge-host -p atkbridge-cli
+    & cargo build @cargoProfile -p bridge-host -p atkbridge-cli -p bridge-ui
     if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
 }
 finally { Pop-Location }
@@ -64,9 +64,13 @@ $appOut = Join-Path $root ("src\ATK.ChromaBridge.App\bin\x64\$Configuration\net1
 if (Test-Path $appOut) {
     Copy-Item (Join-Path $nativeOut "atkbridge-host.exe") $appOut -Force
     Copy-Item (Join-Path $nativeOut "atkbridge.exe") $appOut -Force
+    # The foreground UI is the rust-reactor app now; the host looks for it
+    # first. The WinUI/C# app stays beside it as the legacy tray panel host.
+    Copy-Item (Join-Path $nativeOut "atkbridge-ui.exe") $appOut -Force
 }
 
 Write-Host "`nBuild complete." -ForegroundColor Green
 Write-Host "  host   : $nativeOut\atkbridge-host.exe"
 Write-Host "  cli    : $nativeOut\atkbridge.exe"
+Write-Host "  ui     : $nativeOut\atkbridge-ui.exe"
 Write-Host "  app    : $appOut\ATK.ChromaBridge.App.exe"

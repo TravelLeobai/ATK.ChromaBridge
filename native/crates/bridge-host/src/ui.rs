@@ -52,15 +52,22 @@ pub fn app_executable() -> Option<PathBuf> {
     let host = std::env::current_exe().ok()?;
     let directory = host.parent()?.to_path_buf();
 
-    let beside = directory.join("ATK.ChromaBridge.App.exe");
-    if beside.is_file() {
-        return Some(beside);
+    // The rust-reactor UI comes first: it is the foreground app now. The old
+    // WinUI/C# executable stays as a fallback for checkouts that have not built
+    // the new one yet.
+    for name in ["atkbridge-ui.exe", "ATK.ChromaBridge.App.exe"] {
+        let beside = directory.join(name);
+        if beside.is_file() {
+            return Some(beside);
+        }
     }
 
     let mut current = Some(directory);
     for _ in 0..6 {
         let Some(path) = current else { break };
         for candidate in [
+            "native/target/release/atkbridge-ui.exe",
+            "native/target/debug/atkbridge-ui.exe",
             "src/ATK.ChromaBridge.App/bin/x64/Debug/net10.0-windows10.0.19041.0/ATK.ChromaBridge.App.exe",
             "src/ATK.ChromaBridge.App/bin/x64/Release/net10.0-windows10.0.19041.0/ATK.ChromaBridge.App.exe",
         ] {

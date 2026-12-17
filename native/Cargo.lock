@@ -56,7 +56,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "windows",
- "windows-future",
+ "windows-future 0.101.0 (registry+https://github.com/rust-lang/crates.io-index)",
 ]
 
 [[package]]
@@ -103,6 +103,16 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "windows",
+]
+
+[[package]]
+name = "bridge-ui"
+version = "0.1.0"
+dependencies = [
+ "bridge-core",
+ "serde",
+ "serde_json",
+ "windows-reactor",
 ]
 
 [[package]]
@@ -594,12 +604,12 @@ version = "0.101.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fa86febe1d5f623619e56067e9c6f84c368cf94f9f36df738875a0dc5affd752"
 dependencies = [
- "windows-collections",
- "windows-core",
- "windows-future",
+ "windows-collections 0.101.0 (registry+https://github.com/rust-lang/crates.io-index)",
+ "windows-core 0.101.0 (registry+https://github.com/rust-lang/crates.io-index)",
+ "windows-future 0.101.0 (registry+https://github.com/rust-lang/crates.io-index)",
  "windows-numerics",
- "windows-reference",
- "windows-time",
+ "windows-reference 0.101.0 (registry+https://github.com/rust-lang/crates.io-index)",
+ "windows-time 0.101.0 (registry+https://github.com/rust-lang/crates.io-index)",
 ]
 
 [[package]]
@@ -608,7 +618,15 @@ version = "0.101.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c988c3f56b2a0cf740d2837950f25c43539ea6c004a5244085ce6749e1c61f29"
 dependencies = [
- "windows-core",
+ "windows-core 0.101.0 (registry+https://github.com/rust-lang/crates.io-index)",
+]
+
+[[package]]
+name = "windows-collections"
+version = "0.101.0"
+source = "git+https://github.com/microsoft/windows-rs#1db473b25b925546ebda3d7e530f4db5fe6dc2ee"
+dependencies = [
+ "windows-core 0.101.0 (git+https://github.com/microsoft/windows-rs)",
 ]
 
 [[package]]
@@ -619,9 +637,19 @@ checksum = "27abecb0bac0f1602c4e0d0c885aca58e9a2a25d852135b96e4d0f9daf989aac"
 dependencies = [
  "windows-implement",
  "windows-interface",
- "windows-link 0.101.0",
- "windows-result",
- "windows-strings",
+ "windows-link 0.101.0 (registry+https://github.com/rust-lang/crates.io-index)",
+ "windows-result 0.101.0 (registry+https://github.com/rust-lang/crates.io-index)",
+ "windows-strings 0.101.0 (registry+https://github.com/rust-lang/crates.io-index)",
+]
+
+[[package]]
+name = "windows-core"
+version = "0.101.0"
+source = "git+https://github.com/microsoft/windows-rs#1db473b25b925546ebda3d7e530f4db5fe6dc2ee"
+dependencies = [
+ "windows-link 0.101.0 (git+https://github.com/microsoft/windows-rs)",
+ "windows-result 0.101.0 (git+https://github.com/microsoft/windows-rs)",
+ "windows-strings 0.101.0 (git+https://github.com/microsoft/windows-rs)",
 ]
 
 [[package]]
@@ -630,9 +658,18 @@ version = "0.101.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6c1de418ec955682054a08c9a2925719c76af9408397fd89fc7c2418bd3b2551"
 dependencies = [
- "windows-core",
- "windows-link 0.101.0",
- "windows-threading",
+ "windows-core 0.101.0 (registry+https://github.com/rust-lang/crates.io-index)",
+ "windows-link 0.101.0 (registry+https://github.com/rust-lang/crates.io-index)",
+ "windows-threading 0.101.0 (registry+https://github.com/rust-lang/crates.io-index)",
+]
+
+[[package]]
+name = "windows-future"
+version = "0.101.0"
+source = "git+https://github.com/microsoft/windows-rs#1db473b25b925546ebda3d7e530f4db5fe6dc2ee"
+dependencies = [
+ "windows-core 0.101.0 (git+https://github.com/microsoft/windows-rs)",
+ "windows-link 0.101.0 (git+https://github.com/microsoft/windows-rs)",
 ]
 
 [[package]]
@@ -670,12 +707,31 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f4e57b2aae53a240c62b65069a63eaf8d5fa747f5d0d8e670c5210a98847bce4"
 
 [[package]]
+name = "windows-link"
+version = "0.101.0"
+source = "git+https://github.com/microsoft/windows-rs#1db473b25b925546ebda3d7e530f4db5fe6dc2ee"
+
+[[package]]
 name = "windows-numerics"
 version = "0.101.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d54e417b9761be91da0ab663a5e393e9e54820e55fa9a1d902b978bda3a71ba"
 dependencies = [
- "windows-core",
+ "windows-core 0.101.0 (registry+https://github.com/rust-lang/crates.io-index)",
+]
+
+[[package]]
+name = "windows-reactor"
+version = "0.101.0"
+source = "git+https://github.com/microsoft/windows-rs#1db473b25b925546ebda3d7e530f4db5fe6dc2ee"
+dependencies = [
+ "windows-collections 0.101.0 (git+https://github.com/microsoft/windows-rs)",
+ "windows-core 0.101.0 (git+https://github.com/microsoft/windows-rs)",
+ "windows-future 0.101.0 (git+https://github.com/microsoft/windows-rs)",
+ "windows-reference 0.101.0 (git+https://github.com/microsoft/windows-rs)",
+ "windows-threading 0.101.0 (git+https://github.com/microsoft/windows-rs)",
+ "windows-time 0.101.0 (git+https://github.com/microsoft/windows-rs)",
+ "windows-window",
 ]
 
 [[package]]
@@ -684,8 +740,17 @@ version = "0.101.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f0a017bb8eab108f37103deaa4eaad24ce324c30c6f72628a59250be24c87466"
 dependencies = [
- "windows-core",
- "windows-time",
+ "windows-core 0.101.0 (registry+https://github.com/rust-lang/crates.io-index)",
+ "windows-time 0.101.0 (registry+https://github.com/rust-lang/crates.io-index)",
+]
+
+[[package]]
+name = "windows-reference"
+version = "0.101.0"
+source = "git+https://github.com/microsoft/windows-rs#1db473b25b925546ebda3d7e530f4db5fe6dc2ee"
+dependencies = [
+ "windows-core 0.101.0 (git+https://github.com/microsoft/windows-rs)",
+ "windows-time 0.101.0 (git+https://github.com/microsoft/windows-rs)",
 ]
 
 [[package]]
@@ -694,7 +759,15 @@ version = "0.101.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a02baed928b12dbc90e3a37d1504af179d275e13427510f6bcded0607c9251a7"
 dependencies = [
- "windows-link 0.101.0",
+ "windows-link 0.101.0 (registry+https://github.com/rust-lang/crates.io-index)",
+]
+
+[[package]]
+name = "windows-result"
+version = "0.101.0"
+source = "git+https://github.com/microsoft/windows-rs#1db473b25b925546ebda3d7e530f4db5fe6dc2ee"
+dependencies = [
+ "windows-link 0.101.0 (git+https://github.com/microsoft/windows-rs)",
 ]
 
 [[package]]
@@ -703,7 +776,15 @@ version = "0.101.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3301e29c2a308301e0e84fe4242684b1310864f3e15aba65b4ae41f1a44f7f95"
 dependencies = [
- "windows-link 0.101.0",
+ "windows-link 0.101.0 (registry+https://github.com/rust-lang/crates.io-index)",
+]
+
+[[package]]
+name = "windows-strings"
+version = "0.101.0"
+source = "git+https://github.com/microsoft/windows-rs#1db473b25b925546ebda3d7e530f4db5fe6dc2ee"
+dependencies = [
+ "windows-link 0.101.0 (git+https://github.com/microsoft/windows-rs)",
 ]
 
 [[package]]
@@ -721,7 +802,15 @@ version = "0.101.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4e1e41d72a0564ebe2cbb9487ed918acfc71d541683b84816a424dc3c7939592"
 dependencies = [
- "windows-link 0.101.0",
+ "windows-link 0.101.0 (registry+https://github.com/rust-lang/crates.io-index)",
+]
+
+[[package]]
+name = "windows-threading"
+version = "0.101.0"
+source = "git+https://github.com/microsoft/windows-rs#1db473b25b925546ebda3d7e530f4db5fe6dc2ee"
+dependencies = [
+ "windows-link 0.101.0 (git+https://github.com/microsoft/windows-rs)",
 ]
 
 [[package]]
@@ -730,7 +819,23 @@ version = "0.101.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "186ef23b1710095987bf5281bd19e3669934d4353946f24cbdcfd0ed4f2deff6"
 dependencies = [
- "windows-core",
+ "windows-core 0.101.0 (registry+https://github.com/rust-lang/crates.io-index)",
+]
+
+[[package]]
+name = "windows-time"
+version = "0.101.0"
+source = "git+https://github.com/microsoft/windows-rs#1db473b25b925546ebda3d7e530f4db5fe6dc2ee"
+dependencies = [
+ "windows-core 0.101.0 (git+https://github.com/microsoft/windows-rs)",
+]
+
+[[package]]
+name = "windows-window"
+version = "0.101.0"
+source = "git+https://github.com/microsoft/windows-rs#1db473b25b925546ebda3d7e530f4db5fe6dc2ee"
+dependencies = [
+ "windows-core 0.101.0 (git+https://github.com/microsoft/windows-rs)",
 ]
 
 [[package]]
