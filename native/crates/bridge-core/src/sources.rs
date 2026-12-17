@@ -14,7 +14,7 @@ use device_models::DeviceModel;
 use lighting_engine::FrameLayout;
 use lighting_engine::{DualLedMode, Rgb8, SampleRegion, SpatialMapping};
 use serde::{Deserialize, Serialize};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 #[derive(Debug, thiserror::Error)]
 pub enum SourceError {
@@ -621,6 +621,10 @@ pub struct LampArrayFrames {
     /// than a hunt through the module.
     last_snapshot: Option<SnapshotKey>,
     repeated_snapshot_reads: u64,
+    /// Device epoch of the last frame we saw; a change means a driver restart.
+    last_epoch: Option<u32>,
+    /// When a new frame last arrived, for the stale check.
+    last_new_at: Option<Instant>,
 }
 
 impl LampArrayFrames {
@@ -662,6 +666,8 @@ impl LampArrayFrames {
             last_colours: Vec::new(),
             last_snapshot: None,
             repeated_snapshot_reads: 0,
+            last_epoch: None,
+            last_new_at: None,
         }
     }
 
@@ -696,7 +702,7 @@ impl Source for LampArrayFrames {
         model: &DeviceModel,
         _mapping: &SpatialMapping,
         _dual_led: DualLedMode,
-        _now: Instant,
+        now: Instant,
     ) -> Result<SourceOutput, SourceError> {
         self.samples += 1;
 
@@ -705,12 +711,23 @@ impl Source for LampArrayFrames {
         }
 
         match self.client.next_frame() {
+            Ok(frame) if frame.lamp_count() != 63 && frame.lamp_count() != 126 => {
+                self.errors += 1;
+                self.detail = format!("driver reported an unknown topology: {} lamps", frame.lamp_count());
+            }
             Ok(frame) if !frame.frame_valid => {
                 // No frame has been committed yet since this device started:
                 // hold the last colours rather than flashing black.
                 self.detail = "waiting for the first frame".into();
             }
             Ok(frame) => {
+                if self.last_epoch != Some(frame.device_epoch) {
+                    if let Some(old_epoch) = self.last_epoch {
+                        tracing::info!(old_epoch, new_epoch = frame.device_epoch, "lamp array device epoch changed");
+                    }
+                    self.last_epoch = Some(frame.device_epoch);
+                }
+                self.last_new_at = Some(now);
                 let key = SnapshotKey::of(&frame);
                 if self.last_snapshot == Some(key) {
                     // A snapshot we have already rendered. Not an error, not new
@@ -789,6 +806,12 @@ impl Source for LampArrayFrames {
             }
         }
 
+        if let Some(last) = self.last_new_at {
+            let age = now.saturating_duration_since(last);
+            if age > Duration::from_secs(2) && !self.detail.contains("stale") {
+                self.detail = format!("{} (stale: no new frame for {} ms)", self.detail, age.as_millis());
+            }
+        }
         let per_key = if self.last_colours.len() == model.keys.len() {
             self.last_colours.clone()
         } else {
@@ -923,3 +946,6 @@ mod lamp_array_tests {
         );
     }
 }
+
+
+

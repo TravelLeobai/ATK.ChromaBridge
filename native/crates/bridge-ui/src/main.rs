@@ -320,14 +320,15 @@ impl Default for SettingsEdit {
     }
 }
 
-const SOURCE_LABELS: [&str; 5] = [
+const SOURCE_LABELS: [&str; 6] = [
+    "LampArray 本机驱动（GET_FRAME）",
     "Razer Chroma（读取 Chroma 共享内存）",
     "屏幕感应（本地采集）",
     "静态颜色",
     "测试图案",
     "关闭（保持键盘原有效果）",
 ];
-const SOURCE_KINDS: [&str; 5] = ["chroma", "screen", "static", "test-pattern", "off"];
+const SOURCE_KINDS: [&str; 6] = ["lamp-array", "chroma", "screen", "static", "test-pattern", "off"];
 const FPS_LABELS: [&str; 3] = ["15 FPS", "30 FPS", "60 FPS"];
 const FPS_KINDS: [&str; 3] = ["fps15", "fps30", "fps60"];
 const DUAL_LABELS: [&str; 4] = [
@@ -2246,6 +2247,7 @@ fn metric_block(label: &str, value: &str) -> View {
 
 fn source_note(index: Option<usize>) -> &'static str {
     match index.map(|index| SOURCE_KINDS[index]) {
+        Some("lamp-array") => "直接读取本机 ATK 虚拟 LampArray 驱动的 GET_FRAME 帧（Windows 动态照明 / Razer 原生后台写入的颜色）。需要已安装驱动；驱动不在时该源报告不可用，不会退回模拟。",
         Some("chroma") => "读取 Chroma 4.x 共享内存环。这是逆向得到的通道，读到的是「应用程序请求渲染」的帧，不是 Synapse 自身合成结果。",
         Some("screen") => "本地屏幕采集。若 GPU 采集不可用，会退化为模拟采样器，并在设备页与概览页明确标注。",
         Some("static") => "单一颜色，用于确认写入链路。",
@@ -2510,4 +2512,5 @@ fn auto_select_hardware() -> Result<Value, String> {
         "hid_path": device.hid_path
     }))
 }
+
 
