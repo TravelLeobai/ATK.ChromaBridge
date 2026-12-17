@@ -53,3 +53,13 @@ py -3 scripts\native_relay.py           # 第 2 步：原生帧 → rgb.json →
 ~~~
 
 两个脚本里的客机地址、凭据和 CLI 路径按当前机器硬编码，换机器前先改这三处。
+
+## 第 4 步：回归（2026-12-17 22:06）
+
+- `cargo test --workspace --locked --offline`（master）：290 passed，1 ignored，0 failed（与 9cd3d08 基线一致）。
+- `scripts/Run-M3.ps1 -Runs 3`（宿主提权运行，CLI sha256 A3A9317A…，guest 目录 `C:\atk-lab\AtkM3-998f3f55…`）：
+  - run 1 PASS lamps=63 frame=23536→23537 Seq=23665→23673 SetFeature=23601→23609 report=4/51
+  - run 2 PASS lamps=63 frame=23546→23547 Seq=23682→23690 SetFeature=23618→23626 report=4/51
+  - run 3 PASS lamps=63 frame=23613→23614 Seq=23756→23764 SetFeature=23692→23700 report=4/51
+  - `All 3 virtual roundtrip(s) verified.`
+- M3 之后确认 Razer 后台仍能重新取得控制：driver-snapshot 连续 12 次 `seq=23744→23817`、`setFeature=23830→23903`、`rejected=0`、`epoch=1`、首灯颜色在流动。
