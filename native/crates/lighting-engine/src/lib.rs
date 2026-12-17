@@ -962,6 +962,11 @@ pub struct DiffEncoder {
 }
 
 impl DiffEncoder {
+    /// The last colours this encoder knows the device has accepted.
+    pub fn previous(&self) -> &[[u8; 3]] {
+        &self.previous
+    }
+
     pub fn new(pixel_count: usize) -> Self {
         Self {
             previous: vec![[0u8; 3]; pixel_count],
@@ -1267,3 +1272,4 @@ mod tests {
         assert_eq!(scheduler.stats().frames_due, 2);
     }
 }
+

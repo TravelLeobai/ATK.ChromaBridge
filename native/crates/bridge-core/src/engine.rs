@@ -577,7 +577,24 @@ impl Bridge {
         }
 
         let led_count = self.frame.led_count() as u16;
-        let writes: Vec<(u16, Rgb)> = dirty
+        // Under a tight budget the most visible changes go first: rank the dirty
+        // LEDs by the squared RGB distance from what the device last accepted
+        // (a cheap ΔE proxy), biggest change first.
+        let previous = self.diff.previous();
+        let pixels = self.frame.pixels();
+        let delta = |index: &u16| -> u32 {
+            let new = pixels.get(*index as usize).copied().unwrap_or([0, 0, 0]);
+            let old = previous.get(*index as usize).copied().unwrap_or([0, 0, 0]);
+            (0..3)
+                .map(|c| {
+                    let d = i32::from(new[c]) - i32::from(old[c]);
+                    (d * d) as u32
+                })
+                .sum()
+        };
+        let mut ranked: Vec<u16> = dirty.clone();
+        ranked.sort_by_key(|index| std::cmp::Reverse(delta(index)));
+        let writes: Vec<(u16, Rgb)> = ranked
             .iter()
             .take(budget)
             .map(|index| {
@@ -1272,6 +1289,7 @@ mod tests {
         }
     }
 }
+
 
 
 
