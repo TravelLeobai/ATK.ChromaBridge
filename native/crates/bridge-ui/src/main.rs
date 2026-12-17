@@ -13,6 +13,7 @@ mod settings;
 mod shell;
 mod state;
 mod tray;
+mod winclose;
 
 use bridge_core::ipc::Request;
 use client::DeviceRow;
@@ -387,6 +388,7 @@ enum Task {
     SetTopology,
     Shutdown,
     Reconnect,
+    AutoDevice,
 }
 
 // ---------------------------------------------------------------------------
@@ -407,6 +409,7 @@ enum MainMessage {
     LogsPolled(Value),
     Navigate(Option<String>),
     HelloFetched(Option<String>),
+    CloseHookInstalled,
     MockDisconnect,
     Refresh,
     RefreshChroma,
@@ -486,6 +489,9 @@ struct MainWindow {
     log_filter: usize,
     log_follow: bool,
     diag_text: String,
+    close_hook_installed: bool,
+    close_hook_pending: bool,
+    auto_hardware_checked: bool,
 }
 
 impl MainWindow {
@@ -540,6 +546,9 @@ impl Component for MainWindow {
             log_filter: 0,
             log_follow: true,
             diag_text: String::new(),
+            close_hook_installed: false,
+            close_hook_pending: false,
+            auto_hardware_checked: false,
         };
         window.arm_page_wants();
         window.add_activity("UI 启动（rust-reactor）");
@@ -547,13 +556,33 @@ impl Component for MainWindow {
     }
 
     fn update(&mut self, message: MainMessage, context: &ComponentContext<Self>) {
+        if !self.close_hook_installed && !self.close_hook_pending {
+            if context.run_window(|handle| {
+                winclose::install(handle.as_raw());
+                MainMessage::CloseHookInstalled
+            }) {
+                self.close_hook_pending = true;
+            }
+        }
         match message {
+            MainMessage::CloseHookInstalled => {
+                self.close_hook_installed = true;
+                self.close_hook_pending = false;
+            }
             MainMessage::TraySignal(signal) => match signal {
                 tray::Signal::ShowMain => self.app.call(AppMessage::ShowMain),
                 tray::Signal::ShowFlyout => self.app.call(AppMessage::ShowFlyout),
             },
             MainMessage::StatusPolled(value) => {
                 self.ui.apply_status(value);
+                if self.ui.host_reachable && !self.auto_hardware_checked {
+                    self.auto_hardware_checked = true;
+                    if self.ui.simulated_device {
+                        context.spawn_background(|_| {
+                            MainMessage::TaskDone(Task::AutoDevice, auto_select_hardware())
+                        });
+                    }
+                }
                 self.ui.chroma_ticks += 1;
                 if self.ui.chroma_ticks >= 5 {
                     self.ui.chroma_ticks = 0;
@@ -726,6 +755,9 @@ impl Component for MainWindow {
                     }
                     Page::Settings => {
                         let doc = document;
+                        winclose::set_hide_on_close(
+                            settings::get_bool(&doc, "general.close_to_tray").unwrap_or(true),
+                        );
                         let level = settings::get_string(&doc, "general.log_level")
                             .and_then(|v| index_of(&LOG_LEVEL_KINDS, Some(v.as_str())));
                         self.set = SettingsEdit {
@@ -913,9 +945,15 @@ fn handle_edit_message(
         MainMessage::SetLaunchAtLogin(value) => {
             this.set.launch_at_login = value;
             apply_settings_page(this, context);
+            task(
+                context,
+                Task::Autostart,
+                json!({ "op": "set-autostart", "enabled": value }),
+            );
         }
         MainMessage::SetCloseToTray(value) => {
             this.set.close_to_tray = value;
+            winclose::set_hide_on_close(value);
             apply_settings_page(this, context);
         }
         MainMessage::SetReleaseOnExit(value) => {
@@ -1125,6 +1163,15 @@ fn handle_edit_message(
                 Err(message) => {
                     this.show(Severity::Error, message);
                     context.spawn_background(|_| MainMessage::ChromaPolled(fetch_chroma()));
+                }
+            },
+            Task::AutoDevice => match result {
+                Ok(_) => {
+                    this.add_activity("已切换到真实设备（跳过模拟设备）");
+                    context.spawn_background(|_| MainMessage::StatusPolled(fetch_status()));
+                }
+                Err(message) => {
+                    this.add_activity(&format!("未切换到真实设备：{message}"));
                 }
             },
             Task::Shutdown => {
@@ -2135,7 +2182,7 @@ impl MainWindow {
             "Startup and lifetime",
             StackPanel::new().spacing(10.0).children((
                 ToggleSwitch::new()
-                    .is_on(set.launch_at_login)
+                    .is_on(ui.autostart)
                     .header("Launch at sign-in")
                     .on_content("On")
                     .off_content("Off")
@@ -2563,3 +2610,21 @@ fn _unused(request: &Request) -> Value {
 
 
 
+
+
+
+
+/// Pick the first real hardware device the host scans, skipping the simulator.
+fn auto_select_hardware() -> Result<Value, String> {
+    let scanned = client::call_value(&json!({ "op": "scan" }))?;
+    let devices = client::devices_from_value(scanned)?;
+    let Some(device) = devices.into_iter().find(|device| !device.simulated) else {
+        return Err("没有找到真实设备（扫描结果里只有模拟设备）。".into());
+    };
+    client::call_value(&json!({
+        "op": "select-device",
+        "backend": device.backend,
+        "model_id": device.model_id,
+        "hid_path": device.hid_path
+    }))
+}
