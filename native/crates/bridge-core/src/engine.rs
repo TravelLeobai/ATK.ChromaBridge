@@ -151,6 +151,10 @@ pub struct Bridge {
     status_cache: Option<AtkStatus>,
     original_light: Option<LightConfig>,
     last_error: Option<String>,
+    /// Consecutive failed colour writes; a few in a row pause writing rather
+    /// than hammering a board another application is holding.
+    write_failures: u32,
+    write_pause_until: Option<Instant>,
     connected: bool,
     /// Frozen preview: used by "release" so the UI does not show a live frame
     /// that is no longer being applied.
@@ -201,6 +205,8 @@ impl Bridge {
             status_cache: None,
             original_light: None,
             last_error: None,
+            write_failures: 0,
+            write_pause_until: None,
             connected: false,
             released: false,
         }
@@ -354,6 +360,13 @@ impl Bridge {
     /// Every LED in the frame comes from the same instant, so a wave or a
     /// gradient cannot shear across the board the way per-LED diffs do.
     fn send_full_frame(&mut self, write_started: Instant) -> TickOutcome {
+        if let Some(until) = self.write_pause_until {
+            if Instant::now() < until {
+                return TickOutcome::Deferred {
+                    reason: "writes paused after repeated failures — another application may be holding the keyboard".into(),
+                };
+            }
+        }
         // The frame is plane-major (all upper, then all lower) but the board
         // addresses its LEDs as upper/lower interleaved: key i owns LED 2i and
         // 2i+1. Sending the planes back to back would put every lower colour on
@@ -402,10 +415,21 @@ impl Bridge {
                     Ok(()) => {
                         sent += part.colors.len();
                         reports += 1;
+                        self.write_failures = 0;
+                        self.write_pause_until = None;
                     }
                     Err(error) => {
                         self.metrics.write_errors += 1;
-                        self.last_error = Some(format!("batch colour write failed: {error}"));
+                        self.write_failures = self.write_failures.saturating_add(1);
+                        if self.write_failures >= 3 {
+                            self.write_pause_until =
+                                Some(Instant::now() + std::time::Duration::from_secs(5));
+                            self.last_error = Some(format!(
+                                "board writes keep failing (another application may hold the keyboard): {error}"
+                            ));
+                        } else {
+                            self.last_error = Some(format!("batch colour write failed: {error}"));
+                        }
                         break;
                     }
                 },
@@ -1248,5 +1272,6 @@ mod tests {
         }
     }
 }
+
 
 
