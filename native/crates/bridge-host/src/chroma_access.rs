@@ -17,7 +17,11 @@ pub fn snapshot() -> Value {
     let capability = chroma_backend::capability_with_probe(&chroma_backend::BroadcastConfig::default());
     let lamp = lamp_array();
     let (driver, topology) = driver_probe();
-    let virtual_device = virtual_device(topology.as_ref());
+    let installed = driver
+        .get("installed")
+        .and_then(|value| value.as_bool())
+        .unwrap_or(false);
+    let virtual_device = virtual_device(topology.as_ref(), installed);
     let verification = verification(&capability, &lamp, &driver);
     json!({
         "razer_service": razer_service(&capability),
@@ -132,20 +136,22 @@ fn driver_probe() -> (Value, Option<(TopologyKind, u16)>) {
     (json, topology)
 }
 
-fn virtual_device(topology: Option<&(TopologyKind, u16)>) -> Value {
+fn virtual_device(topology: Option<&(TopologyKind, u16)>, installed: bool) -> Value {
     let (topology_id, lamp_count, loaded) = match topology {
         Some((kind, count)) => (Some(topology_kind_id(*kind)), Some(*count), true),
         None => (None, None, false),
     };
-    let blocked_reason = if loaded {
-        "此后台不切换虚拟设备的对外通告 / this host does not toggle the virtual device advertisement"
-    } else {
-        "虚拟 LampArray 驱动未加载 / the virtual LampArray driver is not loaded on this machine"
-    };
+    // Measured on the lab guest (2026-12-17): driver ABI v2 retired
+    // SET_TOPOLOGY ("topology is fixed at install time") and the ATKVLamp
+    // service refuses SERVICE_CONTROL_STOP (error 1052), so neither the
+    // topology nor the advertisement can be switched at runtime.
+    let _ = installed;
+    let ready = false;
+    let blocked_reason = "驱动 ABI v2 不支持运行期切换：拓扑在安装时固定（SET_TOPOLOGY 已退役），ATKVLamp 服务也不接受停止（sc stop 返回 1052） / runtime switching is not supported by driver ABI v2: topology is fixed at install and the service cannot be stopped";
     json!({
         "enabled": loaded,
         "advertised": loaded,
-        "ready": false,
+        "ready": ready,
         "blocked_reason": blocked_reason,
         "topology": topology_id,
         "detail": match lamp_count {
@@ -153,6 +159,28 @@ fn virtual_device(topology: Option<&(TopologyKind, u16)>) -> Value {
             None => "驱动控制接口不可达 / control interface not reachable".to_string(),
         },
     })
+}
+
+/// Start or stop the ATKVLamp service, which is what makes the virtual
+/// LampArray device exist. `sc.exe` does the SCM calls; the caller needs the
+/// rights to control a service.
+pub fn set_advertised(enabled: bool) -> Result<String, String> {
+    let action = if enabled { "start" } else { "stop" };
+    let output = std::process::Command::new("sc.exe")
+        .args([action, "ATKVLamp"])
+        .output()
+        .map_err(|error| format!("sc.exe {action}: {error}"))?;
+    let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+    if output.status.success() {
+        Ok(format!("sc {action} ATKVLamp: {}", stdout.lines().next().unwrap_or("")))
+    } else {
+        Err(format!(
+            "sc {action} ATKVLamp 失败 / failed: {} {}",
+            stdout.replace('\n', " "),
+            stderr
+        ))
+    }
 }
 
 fn verification(capability: &ChromaCapability, lamp: &Value, driver: &Value) -> Value {
@@ -330,5 +358,7 @@ fn windows_lamp_array() -> Result<Vec<String>, String> {
 fn windows_lamp_array() -> Result<Vec<String>, String> {
     Err("LampArray enumeration needs Windows".into())
 }
+
+
 
 
