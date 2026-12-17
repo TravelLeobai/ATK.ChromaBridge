@@ -157,7 +157,7 @@ static const ATK_TEST_CASE AtkTestCases[ATK_TEST_CASE_COUNT] = {
 
 /* FNV-1a 64 of the descriptor arrays, so a regenerated descriptor that
  * changed at all fails the build rather than looking fine. */
-#define ATK_DESCRIPTOR_PAD_FNV1A64   0x52B2107B45D09018ULL
-#define ATK_DESCRIPTOR_NOPAD_FNV1A64 0xDAC93E4CF51D284CULL
+#define ATK_DESCRIPTOR_PAD_FNV1A64   0x1CA4C59A8CE10AACULL
+#define ATK_DESCRIPTOR_NOPAD_FNV1A64 0x96368D3ECB857D2CULL
 
 #endif /* ATK_TEST_VECTORS_H */

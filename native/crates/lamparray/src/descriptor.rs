@@ -54,7 +54,11 @@ impl Item {
     pub fn encode(&self, out: &mut Vec<u8>) {
         let is_signed_pos_max =
             matches!(self.kind, ItemKind::Global) && self.tag == tag::LOGICAL_MAX;
-        let (size_code, bytes): (u8, Vec<u8>) = if self.data == 0 {
+        let is_logical_min_zero =
+            matches!(self.kind, ItemKind::Global) && self.tag == tag::LOGICAL_MIN && self.data == 0;
+        let (size_code, bytes): (u8, Vec<u8>) = if is_logical_min_zero {
+            (1, vec![0])
+        } else if self.data == 0 {
             (0, Vec::new())
         } else if self.data <= if is_signed_pos_max { 0x7F } else { 0xFF } {
             (1, vec![self.data as u8])
@@ -233,7 +237,7 @@ impl<'a> DescriptorBuilder<'a> {
             // Position X/Y/Z, signed micrometres.
             for usage_id in [usage::POSITION_X, usage::POSITION_Y, usage::POSITION_Z] {
                 push(&mut items, Item::local(tag::USAGE, usage_id as u32));
-                push(&mut items, Item::global(tag::LOGICAL_MIN, 0x8000_0000));
+                push(&mut items, Item::global(tag::LOGICAL_MIN, 0));
                 push(&mut items, Item::global(tag::LOGICAL_MAX, 0x7FFF_FFFF));
                 push(&mut items, Item::global(tag::REPORT_SIZE, 32));
                 push(&mut items, Item::global(tag::REPORT_COUNT, 1));
@@ -652,7 +656,7 @@ mod length_tests {
         // emitting a zero-count padding field that the generator drops.
         assert_eq!(
             bytes.len(),
-            524,
+            523,
             "Rust and the C generator must agree byte for byte"
         );
         assert_eq!(

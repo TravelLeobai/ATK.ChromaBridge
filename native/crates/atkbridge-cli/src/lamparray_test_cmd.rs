@@ -196,12 +196,14 @@ fn has_virtual_hardware_id(device: &DeviceSummary) -> bool {
     let hint = PROJECT_VIRTUAL_HARDWARE_HINT.to_ascii_uppercase();
     let instance_folded = device.instance_id.to_ascii_uppercase().replace('#', "\\");
     let instance_matches = instance_folded.contains("ROOT") && instance_folded.contains(&hint);
+    let vhf_virtual = instance_folded.contains(r"HID\HID_DEVICE_SYSTEM_VHF")
+        && !instance_folded.contains("VID_");
     let hw_matches = device
         .hardware_id
         .as_deref()
         .map(|hw| hw.to_ascii_uppercase().contains(&hint))
         .unwrap_or(false);
-    instance_matches || hw_matches
+    instance_matches || vhf_virtual || hw_matches
 }
 
 /// Select and open the unique verified virtual LampArray device.

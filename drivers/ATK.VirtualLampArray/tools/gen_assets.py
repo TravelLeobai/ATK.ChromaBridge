@@ -111,7 +111,9 @@ def enc_item(kind, tag, data):
     (27 FF FF 00 00) so the parser does not read them as -1.
     """
     is_signed_pos_max = (kind == GLOBAL and tag == T_LOGICAL_MAX)
-    if data == 0:
+    if kind == GLOBAL and tag == T_LOGICAL_MIN and data == 0:
+        size_code, body = 1, b"\x00"
+    elif data == 0:
         size_code, body = 0, b""
     elif data <= (0x7F if is_signed_pos_max else 0xFF):
         size_code, body = 1, struct.pack("<B", data)
@@ -200,7 +202,7 @@ def build_items():
     m(T_FEATURE, 0x02, "Feature(Data,Var,Abs)")
     for name in ("POSITION_X", "POSITION_Y", "POSITION_Z"):
         u(U[name])
-        g(T_LOGICAL_MIN, 0x80000000, "LogicalMinimum(0x80000000)")
+        g(T_LOGICAL_MIN, 0, "LogicalMinimum(0)")
         g(T_LOGICAL_MAX, 0x7FFFFFFF, "LogicalMaximum(0x7FFFFFFF)")
         g(T_REPORT_SIZE, 32, "ReportSize(32)")
         g(T_REPORT_COUNT, 1, "ReportCount(1)")
