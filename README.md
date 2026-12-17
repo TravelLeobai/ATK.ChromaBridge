@@ -65,6 +65,9 @@ pwsh -File scripts\Build-DriverRelease.ps1
 
 - `docs/C-line/Native-Relay-20261217.md` — 第 1/2/4 步结果与复现
 - `docs/C-line/Driver-Signing-20261217.md` — P0 发布准备与 P3 RP2040 方向
-- `docs/C-line/P1-LocalDriverSource-20261217.md` — P1 本机数据源
+- docs/C-line/P1-LocalDriverSource-20261217.md — P1 本机数据源
+- `docs/C-line/P2-Keyboard-Preservation-20261217.md` — P2 原有键盘功能保留
+- `docs/C-line/P3-USB-HID-LampArray-20261217.md` — P3 RP2040 USB HID LampArray 评估
 - `_coord/C-vhf-chroma/10-DSH-Native-20261217/` — 交接文档与取证脚本
+
 
