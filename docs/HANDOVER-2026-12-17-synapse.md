@@ -52,13 +52,13 @@
 
 ## 4. 客机状态与文件
 
-- 客机 `ATKLampLab25H2`，Windows 11 Pro build 26300.10251，testsigning=Yes，VBS=0；用户 `User` / `Passw0rd!`。
+- 客机 `ATKLampLab25H2`，Windows 11 Pro build 26300.10251，testsigning=Yes，VBS=0；用户 `User` / `<REDACTED>`。
 - 客机 **session 1 的已登录控制台**是 `User`（Explorer 在）；**不要重启、不要切会话**。装 Synapse 用的都是 session 1 计划任务（`New-ScheduledTaskPrincipal -UserId User -LogonType Interactive -RunLevel Highest`）。
 - 客机文件：
   - `C:\atk-lab\razer\RazerSynapseInstaller.exe`（安装包）、`ui-dump.ps1`、`ui-click.ps1`、`ui-clickany.ps1`、`ui-install.ps1`、`wins.ps1`
   - `C:\atk-lab\pkg-intensity\`（新驱动强签包）、`C:\atk-lab\atkbridge-intensity.exe`（新静态 CLI）、`C:\atk-lab\loaded-before-intensity.sys`、`C:\atk-lab\AtkM3-*`（Run-M3 的运行目录）
   - 日志：`C:\ProgramData\Razer\Installer2\Logs\lwi2_20261217.log`（安装器）、`C:\ProgramData\Razer\RazerAppEngine\Logs\`、`C:\atk-lab\razer\ui-*.txt`
-- 宿主脚本（都在 `D:\lab\`，全部要 `#requires -RunAsAdministrator`，用 `Start-Process pwsh -Verb RunAs -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File',<script>,'-LabPassword','Passw0rd!'` 起）：
+- 宿主脚本（都在 `D:\lab\`，全部要 `#requires -RunAsAdministrator`，请用安全凭据方式替代原命令行参数）：
   - `vm-checkpoint3.ps1`（ACL + 检查点）、`guest-razer-feasibility.ps1`（客机有没有 Razer、网络）
   - `guest-synapse-install1.ps1`（投安装器 + AtkSynapseInstall 任务）、`guest-synapse-install2.ps1`（勾 Chroma + 点 INSTALL）、`guest-synapse-click.ps1` / `guest-synapse-click2.ps1`（UIA 点按钮，参数 `-Button`）、`guest-synapse-ui.ps1` / `guest-synapse-ui2.ps1`（session 1 UIA dump + 安装器日志尾）、`guest-synapse-poll.ps1`、`guest-synapse-status.ps1`、`guest-synapse-status2.ps1`、`guest-synapse-wins.ps1`（窗口标题）
   - 日志 `D:\lab\guest-synapse-*.txt`、`D:\lab\vm-checkpoint*.txt`、`D:\lab\vm-pre-synapse.txt`、`D:\lab\guest-razer-feasibility.txt`
@@ -71,7 +71,7 @@
 
 - 只在客机操作；**不改宿主驱动/安全策略/Razer 配置**；**不访问 G:\**；**不写实体键盘**（WriteGate 保持锁）。
 - 不要重启客机、不要切换会话（主控制台 session 1 已登录）。
-- 凭据别落盘：这次是 `Start-Process ... -LabPassword 'Passw0rd!'` 参数传（命令行可见，不写文件>）；也可以用 `Get-Credential` 人工输。
+- 凭据处理见第 7 节。
 - 这个 Synapse 安装是**访客模式**，没登录账号；如果后面某个步骤真的要 Razer 账号，停下来通知用户。
 - 宿主唯一的改动：`D:\lab\ATKLampLab25H2` 目录给 `NT VIRTUAL MACHINE\d4ab2932-a4b4-417e-b1a4-a81575807c61` 加了 Modify ACE（为了让检查点能建）。
 
@@ -81,12 +81,5 @@
 - 合法通道：**razerwdl.exe**（Synapse 的 WDL Ambient Controller，WinRT DeviceWatcher 枚举所有 LampArray、无 VID 过滤，命名管道 `\pipe\rzwdl_<session>`）与 **RzWDLDeviceManager.dll**（读 `Software\Razer Chroma SDK\Devices\WDL\<ContainerId>` 把 WDL 设备以 chromalink/chromamodule 接 Chroma SDK）。这些在 `_coord\C-vhf-chroma\04-chroma-analysis.md`、`_coord\C-vhf-chroma\08-m2m3-blockers.md`。
 - 宿主侧 Synapse 也有同样一套进程（RazerAppEngine ×10、razerwdl、RzWDLDeviceManager、RzSDKServer…），但宿主装不了测试签名驱动（HVCI），所以虚拟灯阵只在客机。
 
-## 7. 一条最快的起手命令
-
-```powershell
-# 看 Synapse 当前窗口标题 & Chroma SDK 注册表 & etc（读一次大约 25s）
-$r='D:\lab\guest-synapse-wins.ps1'
-Start-Process pwsh -Verb RunAs -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File',$r,'-LabPassword','Passw0rd!'
-Get-Content 'D:\lab\guest-synapse-wins.txt'
-```
-（如果要看完整 UIA 或点按钮，用 `guest-synapse-ui2.ps1` / `guest-synapse-click2.ps1 -Button <pattern>`。）
+## 7. 凭据处理
+仅使用交互式 Get-Credential 创建 PSCredential，通过 PowerShell Direct 连接。不要把密码传入命令行、文件或日志。历史版本曾暴露客机密码，需轮换。
