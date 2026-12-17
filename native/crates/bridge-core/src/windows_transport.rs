@@ -16,6 +16,7 @@
 
 use crate::driver_ipc::{DriverError, DriverFrame};
 use parking_lot::Mutex;
+use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
 /// What a failed Win32 driver call means for the *connection*.
@@ -51,13 +52,22 @@ pub fn classify_win32_error(code: u32) -> ErrorSeverity {
     }
 }
 
-/// Connection lifecycle state for [`OverlappedDriverWorker`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Connection lifecycle state for [`OverlappedDriverWorker`] and the HID
+/// bridge session. Reused so the UI sees one vocabulary for "connected",
+/// "waiting to retry, attempt N" and "stopped".
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum ConnectionState {
     Disconnected,
     Connected,
     Reconnecting { attempt: u32 },
     Stopped,
+}
+
+impl Default for ConnectionState {
+    fn default() -> Self {
+        Self::Disconnected
+    }
 }
 
 /// Exponential backoff schedule for driver reconnects.
@@ -123,6 +133,11 @@ impl ReconnectStateMachine {
     pub fn on_connected(&mut self) {
         self.backoff.reset();
         self.state = ConnectionState::Connected;
+    }
+
+    /// Reflect that the link was closed explicitly, without spending a retry.
+    pub fn on_disconnected(&mut self) {
+        self.state = ConnectionState::Disconnected;
     }
 
     /// Handle an I/O error classified by [`classify_win32_error`].

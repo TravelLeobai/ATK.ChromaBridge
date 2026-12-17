@@ -7,15 +7,26 @@
 
 use bridge_core::config::Settings;
 use bridge_core::engine::{Bridge, TickOutcome};
-use bridge_core::{DeviceEntry, Preview, Request, Response};
+use bridge_core::{DeviceEntry, Preview, Request, Response, SessionProvider};
 use device_models::DeviceModel;
 use std::sync::mpsc::Receiver;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 use tokio::sync::oneshot::Sender;
+
+/// A wall-clock gap at least this long between loop iterations means the
+/// process was suspended (sleep / Modern Standby), not merely busy.
+const RESUME_GAP_THRESHOLD: Duration = Duration::from_secs(3);
+
+fn looks_like_resume(gap: Duration) -> bool {
+    gap >= RESUME_GAP_THRESHOLD
+}
 
 pub enum Command {
     /// Ask the worker to stop and join. Sent by the tray's Quit path.
     Stop,
+    /// The system resumed from sleep (from a power broadcast). The wall-clock
+    /// gap detector in the loop covers hosts without a tray as well.
+    Resume,
     Request {
         request: Request,
         reply: Sender<Response>,
@@ -30,6 +41,8 @@ pub struct WorkerContext {
     /// The ring the tracing layer writes into; the UI tails it over IPC.
     pub logs: crate::logbuf::LogBuffer,
     pub log_path: std::path::PathBuf,
+    /// Shared with the tray icon, which polls it for the write-pause notice.
+    pub tray_notice: crate::notice::TrayNotice,
 }
 
 pub struct Worker {
@@ -42,6 +55,10 @@ pub struct Worker {
     logs: crate::logbuf::LogBuffer,
     log_path: std::path::PathBuf,
     chroma_cache: Option<(Instant, serde_json::Value)>,
+    /// Last write-pause state announced to the log and the tray, so entering
+    /// or leaving the pause is reported once instead of every frame.
+    last_writes_paused: bool,
+    tray_notice: crate::notice::TrayNotice,
 }
 
 impl Worker {
@@ -68,6 +85,13 @@ impl Worker {
             bridge.set_session(Some(atk_hid::AtkSession::simulated(&model)));
             bridge.capture_original_light();
         } else {
+            // Install the reopen strategy before the first open so a device
+            // that is absent at start-up is retried in the background with
+            // backoff instead of staying dead until someone restarts the host.
+            bridge.install_session_provider(Box::new(HardwareSessionProvider {
+                model: model.clone(),
+                settings: context.settings.clone(),
+            }));
             match open_hardware_session(&model, &context.settings) {
                 Ok(session) => {
                     bridge.set_session(Some(session));
@@ -76,6 +100,7 @@ impl Worker {
                 }
                 Err(error) => {
                     tracing::warn!(%error, "hardware device was not opened at start-up");
+                    bridge.report_connection_failure(Instant::now(), error);
                 }
             }
         }
@@ -90,6 +115,8 @@ impl Worker {
             logs: context.logs,
             log_path: context.log_path,
             chroma_cache: None,
+            last_writes_paused: false,
+            tray_notice: context.tray_notice,
         }
     }
 
@@ -104,6 +131,9 @@ impl Worker {
         let mut last_metrics = Instant::now();
         // The last gate refusal we logged, so a closed gate logs once.
         let mut last_refusal: Option<String> = None;
+        // Log connection transitions once, not every retry attempt.
+        let mut last_connected = self.bridge.is_connected();
+        let mut last_wall = SystemTime::now();
         loop {
             // Drain commands without blocking the frame loop.
             loop {
@@ -117,6 +147,9 @@ impl Worker {
                         }
                         return;
                     }
+                    Ok(Command::Resume) => {
+                        self.bridge.on_system_resume(Instant::now());
+                    }
                     Ok(Command::Request { request, reply }) => {
                         let response = self.handle(request);
                         let _ = reply.send(response);
@@ -128,6 +161,20 @@ impl Worker {
                     }
                 }
             }
+
+            // The process was suspended: the loop's normal wait is at most a
+            // few milliseconds, so a multi-second wall-clock gap can only mean
+            // sleep or Modern Standby. Probe the handle before the next frame.
+            let wall = SystemTime::now();
+            if wall
+                .duration_since(last_wall)
+                .map(looks_like_resume)
+                .unwrap_or(false)
+            {
+                tracing::info!("system resume detected from wall-clock gap");
+                self.bridge.on_system_resume(Instant::now());
+            }
+            last_wall = wall;
 
             if !self.paused {
                 match self.bridge.tick(Instant::now()) {
@@ -144,6 +191,49 @@ impl Worker {
                         }
                     }
                 }
+
+                // The bridge pauses colour writes after repeated HID failures
+                // (another application may hold the keyboard). Announce the
+                // transition once here and mirror it to the tray tooltip; the
+                // per-frame Deferred outcomes are deliberately not logged.
+                let writes_paused = self.bridge.writes_paused();
+                if writes_paused != self.last_writes_paused {
+                    if writes_paused {
+                        let reason = self
+                            .bridge
+                            .status()
+                            .last_error
+                            .unwrap_or_else(|| bridge_core::engine::WRITE_PAUSE_REASON.into());
+                        tracing::warn!(%reason, "lighting writes paused after repeated HID failures");
+                        self.tray_notice
+                            .set(Some(crate::notice::WRITES_PAUSED_TIP.into()));
+                    } else {
+                        tracing::info!("lighting writes resumed");
+                        self.tray_notice.set(None);
+                    }
+                    self.last_writes_paused = writes_paused;
+                }
+            } else {
+                // Paused means no frames, not no connection maintenance: keep
+                // retrying discovery so resuming output does not find a dead
+                // handle.
+                self.bridge.maintain_connection(Instant::now());
+            }
+
+            let connected = self.bridge.is_connected();
+            if connected != last_connected {
+                if connected {
+                    tracing::info!(
+                        recoveries = self.bridge.status().recoveries,
+                        "device session recovered; colour output continues"
+                    );
+                } else {
+                    tracing::warn!(
+                        error = self.bridge.connection_error().unwrap_or("device unavailable"),
+                        "device disconnected; waiting for it to return"
+                    );
+                }
+                last_connected = connected;
             }
 
             if last_metrics.elapsed() >= Duration::from_millis(500) {
@@ -165,6 +255,9 @@ impl Worker {
                         }
                     }
                     return;
+                }
+                Ok(Command::Resume) => {
+                    self.bridge.on_system_resume(Instant::now());
                 }
                 Ok(Command::Request { request, reply }) => {
                     let response = self.handle(request);
@@ -467,7 +560,16 @@ impl Worker {
                         message: format!("the board did not answer identification: {error}"),
                     };
                 }
+                if let Err(error) = session.verify_target() {
+                    return Response::Error {
+                        message: format!("the opened handle failed target verification: {error}"),
+                    };
+                }
                 let mut bridge = Bridge::new(model.clone(), settings.clone());
+                bridge.install_session_provider(Box::new(HardwareSessionProvider {
+                    model: model.clone(),
+                    settings: settings.clone(),
+                }));
                 bridge.set_session(Some(session));
                 bridge.capture_original_light();
                 // A real board is never allowed to look simulated.
@@ -560,8 +662,13 @@ fn time_now_iso8601() -> String {
 
 
 
-/// Open the configured hardware board at start-up, the same way
-/// `select-device` does: discover the collection, open it, identify it.
+/// Open the configured hardware board the same way `select-device` does:
+/// discover the collection, open it, identify it, and re-verify the handle.
+///
+/// Used both at start-up and by [`HardwareSessionProvider`] after a busy
+/// unplug or a system resume. Because a re-enumerated device may receive a
+/// different interface path, the preferred path is tried first and any other
+/// collection matching the model is accepted if the preferred one is gone.
 fn open_hardware_session(
     model: &DeviceModel,
     settings: &Settings,
@@ -571,9 +678,9 @@ fn open_hardware_session(
         return Err(error);
     }
     let wanted = settings.device.hid_path.as_deref();
-    let entry = found
-        .iter()
-        .find(|entry| wanted.map(|path| entry.candidate.path == path).unwrap_or(true))
+    let entry = wanted
+        .and_then(|path| found.iter().find(|entry| entry.candidate.path == path))
+        .or_else(|| found.first())
         .ok_or_else(|| {
             format!(
                 "no HID collection matches {} (VID 0x{:04x}, usage 0xFF60:0x61)",
@@ -589,7 +696,41 @@ fn open_hardware_session(
     session
         .identify()
         .map_err(|error| format!("the board did not answer identification: {error}"))?;
+    session
+        .verify_target()
+        .map_err(|error| format!("the opened handle failed target verification: {error}"))?;
     Ok(session)
+}
+
+/// Reopens the hardware collection on demand for the bridge's reconnect state
+/// machine. Holds the same model/settings the worker was configured with and
+/// stays current when settings are applied.
+struct HardwareSessionProvider {
+    model: DeviceModel,
+    settings: Settings,
+}
+
+impl SessionProvider for HardwareSessionProvider {
+    fn reopen(&mut self) -> Result<atk_hid::AtkSession, String> {
+        open_hardware_session(&self.model, &self.settings)
+    }
+
+    fn update_settings(&mut self, settings: &Settings) {
+        self.settings = settings.clone();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_multi_second_wall_clock_gap_looks_like_a_resume() {
+        assert!(!looks_like_resume(Duration::from_millis(16)));
+        assert!(!looks_like_resume(Duration::from_millis(999)));
+        assert!(looks_like_resume(Duration::from_secs(3)));
+        assert!(looks_like_resume(Duration::from_secs(60)));
+    }
 }
 
 

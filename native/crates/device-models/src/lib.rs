@@ -571,12 +571,13 @@ mod tests {
                     &vec![0x12A6],
                     "the vendor table names this PID"
                 );
-                // The PID is from the vendor's device table, not from a board on
-                // this desk: the model says so in its evidence field.
-                assert_ne!(
-                    model.identity.product_id_evidence,
-                    Evidence::Measured,
-                    "nothing has been measured on hardware yet"
+                // The PID has been read off a connected board (see the model's
+                // evidence field); what remains uncertain is the lighting model.
+                assert_eq!(model.identity.product_id_evidence, Evidence::Measured);
+                assert_eq!(
+                    model.lighting.evidence,
+                    Evidence::Assumed,
+                    "the LED model is still an assumption"
                 );
             }
             _ => panic!("FUZZY63 V2 must use the ATK raw-HID transport"),

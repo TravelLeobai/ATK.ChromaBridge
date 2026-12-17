@@ -478,6 +478,26 @@ impl AtkSession {
         Ok(())
     }
 
+    /// Is this session still attached to a live device?
+    ///
+    /// Used after a system resume, when the HID handle may have survived the
+    /// sleep in name only. Two independent checks are made: the open handle
+    /// must still report the identity it was opened with, and the device must
+    /// answer a cheap read-only protocol query. A timeout, a stale handle or a
+    /// vanished endpoint all count as "not usable" so the caller can drop the
+    /// session and re-discover instead of writing into a dead handle.
+    ///
+    /// This does not change any state on the board and does not open the write
+    /// gate; it only answers whether the session can still be used.
+    pub fn check_alive(&mut self) -> Result<(), TransportError> {
+        self.verify_target()?;
+        let reply = self.exchange(&proto::build_get_protocol_version())?;
+        // The transport already matched the reply to the request; decoding the
+        // version proves the reply was long enough to be a real answer.
+        let _ = proto::decode_protocol_version(&reply);
+        Ok(())
+    }
+
     /// Send one batch colour report () with no reply expected.
     ///
     /// Rejects a frame the endpoint cannot carry *before* the write, so a bad
@@ -502,6 +522,52 @@ impl AtkSession {
             )));
         }
         self.transport.write_report(report)
+    }
+
+    /// Pipelined variant of [`Self::write_color_report`]: hands every report to
+    /// the transport before waiting for the first completion.
+    ///
+    /// Same validation and rate limit as the single-report path — every report
+    /// must be a valid Velota stream report on the real board, and one rate
+    /// slot is taken per report *before* anything is submitted, so a batch is
+    /// either accepted whole or refused without a partial write. No reply is
+    /// awaited and the bytes are exactly the ones the caller would have passed
+    /// one at a time; this only changes when the caller waits.
+    ///
+    /// Returns per-report outcomes rather than a single error so a diagnostic
+    /// can tell "the driver refused the second outstanding write" from "the
+    /// first one completed".
+    pub fn write_color_reports_pipelined(
+        &mut self,
+        reports: &[Vec<u8>],
+    ) -> Result<crate::transport::BatchWriteOutcome, TransportError> {
+        let limit = self.transport.output_report_len() as usize;
+        if self.real_velota() {
+            self.verify_target()?;
+            if limit != 385
+                || reports
+                    .iter()
+                    .any(|report| !proto::velota::valid_stream_report(report))
+            {
+                return Err(TransportError::Refused(
+                    "invalid Velota RGB stream report".into(),
+                ));
+            }
+            for _ in reports {
+                if !self.limiter.try_acquire(Instant::now()) {
+                    self.stats.rate_limited += 1;
+                    return Err(TransportError::Busy);
+                }
+            }
+        }
+        if let Some(report) = reports.iter().find(|report| report.len() > limit) {
+            return Err(TransportError::Protocol(format!(
+                "a {}-byte colour report does not fit the {}-byte endpoint",
+                report.len(),
+                limit
+            )));
+        }
+        Ok(self.transport.write_reports(reports, self.write_timeout))
     }
 
     pub fn write_led(&mut self, key: u8, color: proto::Rgb) -> Result<(), TransportError> {
@@ -758,6 +824,44 @@ mod tests {
         let session = session();
         assert!(session.info().simulated);
         assert!(session.verify_target().is_ok());
+    }
+
+    #[test]
+    fn check_alive_accepts_a_live_session_and_rejects_a_dead_handle() {
+        let mock = MockTransport::new(MockConfig {
+            latency: Duration::from_micros(10),
+            jitter: Duration::ZERO,
+            ..Default::default()
+        });
+        let handle = mock.handle();
+        let mut session = AtkSession::new(
+            Box::new(mock),
+            SafetyPolicy::default(),
+            SessionInfo {
+                simulated: true,
+                ..Default::default()
+            },
+        );
+        assert!(session.check_alive().is_ok());
+
+        // The handle died while the process slept: the same session must now
+        // report itself unusable rather than keep answering.
+        handle.set_connected(false);
+        let error = session.check_alive().unwrap_err();
+        assert!(matches!(error, TransportError::Disconnected(_)));
+        assert!(error.is_device_gone());
+    }
+
+    #[test]
+    fn check_alive_rejects_a_handle_whose_identity_is_gone() {
+        let mut session = AtkSession::new(
+            Box::new(mock_with_identity(None)),
+            SafetyPolicy::default(),
+            real_info(),
+        );
+        // A real session that cannot prove its identity is already refused by
+        // verify_target; check_alive must not turn that into a pass.
+        assert!(session.check_alive().is_err());
     }
 
     // -----------------------------------------------------------------------

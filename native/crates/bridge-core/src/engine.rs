@@ -17,8 +17,10 @@
 //! 6. *Diff.* Only the LEDs that differ from the last acknowledged frame are
 //!    written, and only up to the budget. The rest stay dirty for next time.
 
-use crate::config::{Settings, SourceKind};
+use crate::config::{LightingWeights, Settings, SourceKind};
+use crate::connection::SessionProvider;
 use crate::output::{OutputStrategy, WriteGate};
+use crate::windows_transport::{ConnectionState, ErrorSeverity, ReconnectStateMachine};
 use crate::sources::{
     OffSource, ScreenSource, Source, SourceError, SourceOutput, SourceStatus, StaticSource,
     TestPatternSource,
@@ -26,13 +28,20 @@ use crate::sources::{
 use atk_hid::{AtkSession, AtkStatus, SessionInfo};
 use atk_protocol as proto;
 use atk_protocol::{LightConfig, Rgb, SafetyPolicy};
-use device_models::{DeviceModel, RealtimeLighting};
+use device_models::{DeviceModel, LedTopology, RealtimeLighting};
 use lighting_engine::{
     ColorProcessor, DiffEncoder, DualLedMode, Frame, FrameLayout, LatestSlot, Mapper, Rgb8,
     Scheduler, SchedulerStats,
 };
 use serde::{Deserialize, Serialize};
 use std::time::{Duration, Instant};
+
+/// First retry delay after a lost handle. The backoff doubles from here up to
+/// [`RECONNECT_MAX_DELAY`]; a hotplug usually returns within a second or two,
+/// while a device left unplugged must not cost an enumeration per frame.
+pub const RECONNECT_INITIAL_DELAY: Duration = Duration::from_millis(500);
+/// Ceiling for the discovery retry backoff.
+pub const RECONNECT_MAX_DELAY: Duration = Duration::from_secs(15);
 
 /// Per-stage timing. Every number here is measured on this machine; none is a
 /// target dressed up as a result.
@@ -65,6 +74,14 @@ pub struct Metrics {
     pub reports_sent: u64,
 }
 
+/// The reason reported while colour writes are paused after repeated failures.
+///
+/// The pause exists because another application (ATK Hub, for instance) can hold
+/// the keyboard's HID handle: every write then fails, and hammering the handle
+/// only burns CPU and fills the log.
+pub const WRITE_PAUSE_REASON: &str =
+    "writes paused after repeated failures — another application may be holding the keyboard";
+
 /// Everything the UI needs in one object.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct BridgeStatus {
@@ -79,10 +96,30 @@ pub struct BridgeStatus {
     pub metrics: Metrics,
     pub atk: Option<AtkStatus>,
     pub last_error: Option<String>,
+    /// True while colour writes are paused after repeated HID failures. The
+    /// most recent failure is in last_error. A paused bridge makes no write
+    /// attempts until the pause expires, so this stays true across ticks.
+    #[serde(default)]
+    pub writes_paused: bool,
+    /// Seconds left in the current write pause; 0 when writes are not paused.
+    #[serde(default)]
+    pub write_pause_remaining_secs: u64,
     pub preview_seq: u64,
     /// Whether the host starts with the user session. The host fills this in:
     /// it owns the Run key, because it is the process that must survive.
     pub autostart: bool,
+    /// Where the device link currently is: connected, waiting, or retrying.
+    #[serde(default)]
+    pub connection_state: ConnectionState,
+    /// Discovery attempts spent since the last successful open.
+    #[serde(default)]
+    pub reconnect_attempts: u32,
+    /// Successful reopens after a lost handle (or a failed start-up open).
+    #[serde(default)]
+    pub recoveries: u64,
+    /// Milliseconds until the next discovery attempt while disconnected.
+    #[serde(default)]
+    pub next_retry_ms: Option<u64>,
 }
 
 struct FpsWindow {
@@ -128,6 +165,92 @@ pub enum TickOutcome {
     OutputDisabled { reason: String },
 }
 
+/// Which write-priority class an LED in the packed frame belongs to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LedClass {
+    /// A key's upper light position (`Key::led_upper`): the LED that lights
+    /// the key face and carries the main lighting.
+    MainKey,
+    /// A key's lower light position (`Key::led_lower`) — the accent pipe on a
+    /// dual-LED board, which [`DualLedMode::Accent`] already treats as the
+    /// decorative one — or any LED the model does not attribute to a key.
+    Ambient,
+}
+
+/// Default classification, derived from the device model's LED map.
+///
+/// Assumption: a frame is plane-major, plane 0 carries the keys' `led_upper`
+/// LEDs and plane 1 carries their `led_lower` LEDs (this is what
+/// [`Mapper::apply`] writes). So:
+///
+/// * plane 0, LED owned by a key as its **upper** LED → [`LedClass::MainKey`];
+/// * any LED on plane 1 (the lower/accent position) → [`LedClass::Ambient`];
+/// * an LED no key claims at all → [`LedClass::Ambient`].
+///
+/// A single-plane board has no lower position, so every owned LED is a main
+/// key LED. The classification deliberately uses the model's declaration
+/// (`led_upper` / `led_lower`) rather than geometry: a board may carry accent
+/// keys such as a light bar, and if it declares no LED position for them they
+/// simply become ambient LEDs.
+///
+/// `leds_per_plane` is the frame's LED count per plane (the stride between
+/// planes), `index` is the plane-major frame index a [`DiffEncoder`] reports.
+pub fn classify_frame_led(model: &DeviceModel, leds_per_plane: usize, index: usize) -> LedClass {
+    if leds_per_plane == 0 {
+        return LedClass::Ambient;
+    }
+    let plane = index / leds_per_plane;
+    let led = index % leds_per_plane;
+    if plane != 0 {
+        return LedClass::Ambient;
+    }
+    let single_plane = model.lighting.led_topology == LedTopology::Single;
+    match u16::try_from(led).ok().and_then(|led| model.led_owner(led)) {
+        // A single-LED key has no separate accent position, whichever field
+        // the model used to record its one LED.
+        Some((_, 0)) => LedClass::MainKey,
+        Some(_) if single_plane => LedClass::MainKey,
+        _ => LedClass::Ambient,
+    }
+}
+
+/// Squared RGB distance from the last colour the device accepted.
+fn squared_delta(new: [u8; 3], old: [u8; 3]) -> u32 {
+    (0..3)
+        .map(|c| {
+            let d = i32::from(new[c]) - i32::from(old[c]);
+            (d * d) as u32
+        })
+        .sum()
+}
+
+/// Rank dirty LEDs by `squared RGB change × class weight`, largest first.
+///
+/// Ties keep the lower frame index first so the same dirty set always produces
+/// the same writes. `class_of` maps a frame index to its [`LedClass`].
+fn rank_dirty(
+    dirty: &[u16],
+    pixels: &[[u8; 3]],
+    previous: &[[u8; 3]],
+    weights: &LightingWeights,
+    class_of: impl Fn(usize) -> LedClass,
+) -> Vec<u16> {
+    let mut scored: Vec<(u16, f32)> = dirty
+        .iter()
+        .map(|&index| {
+            let new = pixels.get(index as usize).copied().unwrap_or([0, 0, 0]);
+            let old = previous.get(index as usize).copied().unwrap_or([0, 0, 0]);
+            let weight = match class_of(index as usize) {
+                LedClass::MainKey => weights.main_key_weight(),
+                LedClass::Ambient => weights.ambient_weight(),
+            };
+            (index, squared_delta(new, old) as f32 * weight)
+        })
+        .collect();
+    scored.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    scored.into_iter().map(|(index, _)| index).collect()
+}
+
 /// One bridge: one device, one source, one scheduler.
 pub struct Bridge {
     model: DeviceModel,
@@ -159,6 +282,18 @@ pub struct Bridge {
     /// Frozen preview: used by "release" so the UI does not show a live frame
     /// that is no longer being applied.
     released: bool,
+    /// How to obtain a fresh handle while disconnected. `None` for the
+    /// simulator and for callers that open the session themselves.
+    provider: Option<Box<dyn SessionProvider>>,
+    /// Retry/backoff state for the HID session.
+    link: ReconnectStateMachine,
+    /// When the next discovery attempt is allowed; `None` means none scheduled.
+    next_retry_at: Option<Instant>,
+    /// Successful reopens, reported in the status.
+    recoveries: u64,
+    /// A system resume was observed; the next maintenance pass probes the
+    /// session before trusting it.
+    resume_probe_due: bool,
 }
 
 impl Bridge {
@@ -209,6 +344,11 @@ impl Bridge {
             write_pause_until: None,
             connected: false,
             released: false,
+            provider: None,
+            link: ReconnectStateMachine::new(RECONNECT_INITIAL_DELAY, RECONNECT_MAX_DELAY),
+            next_retry_at: None,
+            recoveries: 0,
+            resume_probe_due: false,
         }
     }
 
@@ -270,11 +410,179 @@ impl Bridge {
             },
         };
 
+        let had_session = self.session.is_some();
         self.session = session;
         if self.session.is_some() {
-            // Everything must be re-sent to a fresh handle.
+            // Everything must be re-sent to a fresh handle. A fresh handle may
+            // be the first one the other application is not holding, so the
+            // failure streak and its pause do not carry over.
             self.diff.invalidate();
             self.released = false;
+            self.write_failures = 0;
+            self.write_pause_until = None;
+            self.link.on_connected();
+            self.next_retry_at = None;
+            self.resume_probe_due = false;
+        } else if had_session {
+            // The caller dropped a live session. Reflect it in the link state;
+            // the hotplug path schedules its own backoff afterwards.
+            self.link.on_disconnected();
+            if self.provider.is_some() && self.settings.device.auto_reconnect {
+                self.next_retry_at = Some(Instant::now());
+            }
+        }
+    }
+
+    /// Install the strategy used to reopen the hardware after a lost handle.
+    ///
+    /// Called by the host for a hardware device. While no session is present
+    /// the bridge will retry discovery on its own, backing off between
+    /// attempts; each attempt runs on the thread that calls [`Bridge::tick`]
+    /// (or [`Bridge::maintain_connection`]), so no extra thread owns a handle.
+    pub fn install_session_provider(&mut self, provider: Box<dyn SessionProvider>) {
+        self.provider = Some(provider);
+        if self.session.is_none() {
+            // Give the first background attempt a short delay rather than
+            // enumerating on the very first loop iteration.
+            self.next_retry_at = Some(Instant::now() + RECONNECT_INITIAL_DELAY);
+        }
+    }
+
+    /// Record that an explicit open (for example at host start-up) failed.
+    ///
+    /// The bridge stays disconnected, reports the reason, and schedules the
+    /// first background retry with the normal backoff.
+    pub fn report_connection_failure(&mut self, now: Instant, reason: String) {
+        if self.session.is_some() {
+            self.note_device_lost(now, reason, false);
+        } else {
+            let delay = self.link.on_connect_failed();
+            self.next_retry_at = Some(now + delay);
+            self.last_error = Some(reason);
+        }
+    }
+
+    /// Tell the bridge the system just resumed from sleep.
+    ///
+    /// The next maintenance pass probes the session (identity + a read-only
+    /// protocol query). If the probe fails the handle is dropped and a fresh
+    /// discovery/open/identify is attempted immediately; if the bridge was
+    /// already disconnected, wake is a good moment to retry rather than wait
+    /// out the backoff.
+    pub fn on_system_resume(&mut self, now: Instant) {
+        if self.session.is_some() {
+            self.resume_probe_due = true;
+        } else if self.provider.is_some() && self.settings.device.auto_reconnect {
+            self.next_retry_at = Some(now);
+        }
+        // A write pause from before sleep says nothing about the new handle.
+        self.write_pause_until = None;
+        self.write_failures = 0;
+    }
+
+    /// Connection state for logs and status without cloning the whole status.
+    pub fn connection_state(&self) -> ConnectionState {
+        self.link.state()
+    }
+
+    /// True while a session is attached.
+    pub fn is_connected(&self) -> bool {
+        self.connected
+    }
+
+    /// The last connection-level failure, if any.
+    pub fn connection_error(&self) -> Option<&str> {
+        self.last_error.as_deref()
+    }
+
+    /// Drop the current session and schedule a fresh open.
+    ///
+    /// `immediate` is used after a failed resume probe: wake-up recovery should
+    /// try at once (then back off if the device is still absent).
+    fn note_device_lost(&mut self, now: Instant, reason: String, immediate: bool) {
+        self.set_session(None);
+        let delay = self
+            .link
+            .on_error(ErrorSeverity::Fatal)
+            .unwrap_or(RECONNECT_INITIAL_DELAY);
+        self.next_retry_at = Some(if immediate { now } else { now + delay });
+        self.last_error = Some(reason);
+        self.write_failures = 0;
+        self.write_pause_until = None;
+        self.resume_probe_due = false;
+    }
+
+    /// Maintain the device link: probe after resume, and retry discovery with
+    /// backoff while disconnected. Safe to call every loop iteration.
+    ///
+    /// Returns `true` when this pass attached a new session.
+    pub fn maintain_connection(&mut self, now: Instant) -> bool {
+        if self.released {
+            return false;
+        }
+
+        if self.resume_probe_due {
+            self.resume_probe_due = false;
+            let probe = match self.session.as_mut() {
+                Some(session) => session.check_alive().map_err(|error| error.to_string()),
+                None => Ok(()),
+            };
+            if let Err(error) = probe {
+                self.note_device_lost(
+                    now,
+                    format!("the device handle did not survive a system resume: {error}"),
+                    true,
+                );
+            }
+        }
+
+        if self.session.is_some() {
+            return false;
+        }
+        if !self.settings.device.auto_reconnect || self.provider.is_none() {
+            return false;
+        }
+        let due = self
+            .next_retry_at
+            .map(|at| now >= at)
+            .unwrap_or(false);
+        if !due {
+            return false;
+        }
+
+        let result = match self.provider.as_mut() {
+            Some(provider) => provider.reopen(),
+            None => return false,
+        };
+        match result {
+            Ok(session) => {
+                // The provider already verified the handle; verify again at the
+                // boundary so a provider that skipped it cannot open the gate
+                // for the wrong collection.
+                if let Err(error) = session.verify_target() {
+                    let delay = self.link.on_connect_failed();
+                    self.next_retry_at = Some(now + delay);
+                    self.last_error =
+                        Some(format!("reopened handle failed target verification: {error}"));
+                    return false;
+                }
+                self.set_session(Some(session));
+                // Refresh the block used for "release" on the new handle.
+                self.capture_original_light();
+                self.recoveries = self.recoveries.saturating_add(1);
+                self.last_error = None;
+                tracing::info!(
+                    recoveries = self.recoveries,
+                    "device session recovered"
+                );
+                true
+            }
+            Err(error) => {
+                let delay = self.link.on_connect_failed();
+                self.next_retry_at = Some(now + delay);
+                self.last_error = Some(format!("device unavailable; will retry: {error}"));
+                false
+            }
         }
     }
 
@@ -343,6 +651,19 @@ impl Bridge {
             policy.allow_unverified_writes = self.settings.general.experimental;
             session.set_policy(policy);
         }
+
+        if let Some(provider) = self.provider.as_mut() {
+            provider.update_settings(&self.settings);
+        }
+        // Switching auto-reconnect on while disconnected should not wait for
+        // an unrelated event to schedule the first retry.
+        if self.session.is_none()
+            && self.provider.is_some()
+            && self.settings.device.auto_reconnect
+            && self.next_retry_at.is_none()
+        {
+            self.next_retry_at = Some(Instant::now());
+        }
     }
 
     pub fn reload_source(&mut self) {
@@ -359,11 +680,11 @@ impl Bridge {
     ///
     /// Every LED in the frame comes from the same instant, so a wave or a
     /// gradient cannot shear across the board the way per-LED diffs do.
-    fn send_full_frame(&mut self, write_started: Instant) -> TickOutcome {
+    fn send_full_frame(&mut self, now: Instant, write_started: Instant) -> TickOutcome {
         if let Some(until) = self.write_pause_until {
             if Instant::now() < until {
                 return TickOutcome::Deferred {
-                    reason: "writes paused after repeated failures — another application may be holding the keyboard".into(),
+                    reason: WRITE_PAUSE_REASON.into(),
                 };
             }
         }
@@ -406,51 +727,93 @@ impl Bridge {
         let frame = proto::rgb_stream::ColorFrame::stream(colors.clone());
         let parts = frame.split(report_bytes);
 
-        let session = self.session.as_mut().expect("checked before the call");
-        let mut sent = 0usize;
-        let mut reports = 0u64;
-        for part in &parts {
-            match part.encode(report_bytes) {
-                Ok(bytes) => match session.write_color_report(&bytes[..]) {
-                    Ok(()) => {
-                        sent += part.colors.len();
-                        reports += 1;
-                        self.write_failures = 0;
-                        self.write_pause_until = None;
-                    }
+        let (sent, reports, lost) = {
+            let session = self.session.as_mut().expect("checked before the call");
+            let mut sent = 0usize;
+            let mut reports = 0u64;
+            let mut lost: Option<String> = None;
+            for part in &parts {
+                match part.encode(report_bytes) {
+                    Ok(bytes) => match session.write_color_report(&bytes[..]) {
+                        Ok(()) => {
+                            sent += part.colors.len();
+                            reports += 1;
+                            self.write_failures = 0;
+                            self.write_pause_until = None;
+                        }
+                        Err(error) => {
+                            self.metrics.write_errors += 1;
+                            if error.is_device_gone() {
+                                // The device was unplugged, re-enumerated or
+                                // its handle died across sleep. Do not count
+                                // this as "another application holds the
+                                // keyboard" and do not retry the rest of the
+                                // frame: drop the handle and let the retry
+                                // schedule discover the board again.
+                                lost = Some(error.to_string());
+                                break;
+                            }
+                            self.write_failures = self.write_failures.saturating_add(1);
+                            if self.write_failures >= 3 {
+                                self.write_pause_until =
+                                    Some(Instant::now() + std::time::Duration::from_secs(5));
+                                self.last_error = Some(format!(
+                                    "board writes keep failing (another application may hold the keyboard): {error}"
+                                ));
+                            } else {
+                                self.last_error =
+                                    Some(format!("batch colour write failed: {error}"));
+                            }
+                            break;
+                        }
+                    },
                     Err(error) => {
                         self.metrics.write_errors += 1;
-                        self.write_failures = self.write_failures.saturating_add(1);
-                        if self.write_failures >= 3 {
-                            self.write_pause_until =
-                                Some(Instant::now() + std::time::Duration::from_secs(5));
-                            self.last_error = Some(format!(
-                                "board writes keep failing (another application may hold the keyboard): {error}"
-                            ));
-                        } else {
-                            self.last_error = Some(format!("batch colour write failed: {error}"));
-                        }
+                        self.last_error = Some(format!("batch colour encode failed: {error}"));
                         break;
                     }
-                },
-                Err(error) => {
-                    self.metrics.write_errors += 1;
-                    self.last_error = Some(format!("batch colour encode failed: {error}"));
-                    break;
                 }
             }
-        }
+            (sent, reports, lost)
+        };
 
         self.metrics.write_ms = write_started.elapsed().as_secs_f32() * 1e3;
         self.metrics.leds_written += sent as u64;
         self.metrics.leds_skipped += colors.len().saturating_sub(sent) as u64;
         self.metrics.reports_sent += reports;
+        if let Some(reason) = lost {
+            self.note_device_lost(
+                now,
+                format!("device lost while writing a colour frame: {reason}"),
+                false,
+            );
+            return TickOutcome::NoDevice;
+        }
         if sent > 0 {
             self.metrics.frames_with_writes += 1;
             // Nothing is dirty any more: the whole board was written.
             self.diff.invalidate();
         }
         TickOutcome::Sent { leds: sent }
+    }
+
+    /// Whether colour writes are currently paused after repeated failures.
+    pub fn writes_paused(&self) -> bool {
+        self.write_pause_until
+            .is_some_and(|until| Instant::now() < until)
+    }
+
+    /// Whole seconds left in the current write pause, rounded up so a pause
+    /// that has just begun reads "5" rather than "4".
+    pub fn write_pause_remaining_secs(&self) -> u64 {
+        match self.write_pause_until {
+            Some(until) => {
+                let remaining = until.saturating_duration_since(Instant::now());
+                let millis = remaining.as_millis() as u64;
+                millis.div_ceil(1000)
+            }
+            None => 0,
+        }
     }
 
     pub fn status(&self) -> BridgeStatus {
@@ -466,8 +829,16 @@ impl Bridge {
             metrics: self.metrics.clone(),
             atk: self.status_cache.clone(),
             last_error: self.last_error.clone(),
+            writes_paused: self.writes_paused(),
+            write_pause_remaining_secs: self.write_pause_remaining_secs(),
             preview_seq: self.seq,
             autostart: false,
+            connection_state: self.link.state(),
+            reconnect_attempts: self.link.attempt(),
+            recoveries: self.recoveries,
+            next_retry_ms: self.next_retry_at.map(|at| {
+                at.saturating_duration_since(Instant::now()).as_millis() as u64
+            }),
         }
     }
 
@@ -484,6 +855,10 @@ impl Bridge {
         if !self.settings.lighting.enabled || self.released {
             return TickOutcome::Idle;
         }
+        // Connection upkeep is independent of the frame schedule: a resume
+        // probe or a due discovery retry may run on a tick where no frame is
+        // scheduled, and the recovered session must be ready for the next one.
+        self.maintain_connection(now);
         if !self.scheduler.is_due(now) {
             return TickOutcome::Idle;
         }
@@ -546,7 +921,7 @@ impl Bridge {
         // gate is re-read every frame because a device can lose a capability
         // (firmware reflash, endpoint renegotiation) while it is connected.
         if self.gate.strategy() == OutputStrategy::FullFrameStream {
-            return self.send_full_frame(write_started);
+            return self.send_full_frame(now, write_started);
         }
 
         // Falling back to per-LED writes is only allowed when a *static* write is
@@ -576,24 +951,21 @@ impl Bridge {
             return TickOutcome::Sent { leds: 0 };
         }
 
-        let led_count = self.frame.led_count() as u16;
         // Under a tight budget the most visible changes go first: rank the dirty
-        // LEDs by the squared RGB distance from what the device last accepted
-        // (a cheap ΔE proxy), biggest change first.
+        // LEDs by squared RGB distance from what the device last accepted (a
+        // cheap ΔE proxy) times the LED class's weight, so a main-key change
+        // outranks an equally large ambient/accent change. Biggest score first.
+        let leds_per_plane = self.frame.led_count();
         let previous = self.diff.previous();
         let pixels = self.frame.pixels();
-        let delta = |index: &u16| -> u32 {
-            let new = pixels.get(*index as usize).copied().unwrap_or([0, 0, 0]);
-            let old = previous.get(*index as usize).copied().unwrap_or([0, 0, 0]);
-            (0..3)
-                .map(|c| {
-                    let d = i32::from(new[c]) - i32::from(old[c]);
-                    (d * d) as u32
-                })
-                .sum()
-        };
-        let mut ranked: Vec<u16> = dirty.clone();
-        ranked.sort_by_key(|index| std::cmp::Reverse(delta(index)));
+        let model = &self.model;
+        let ranked = rank_dirty(
+            &dirty,
+            pixels,
+            previous,
+            &self.settings.lighting.weights,
+            |index| classify_frame_led(model, leds_per_plane, index),
+        );
         let writes: Vec<(u16, Rgb)> = ranked
             .iter()
             .take(budget)
@@ -603,22 +975,33 @@ impl Bridge {
             })
             .collect();
 
-        let session = self.session.as_mut().expect("checked above");
         let mut accepted: Vec<u16> = Vec::with_capacity(writes.len());
-        for (led, color) in &writes {
-            // The protocol addresses an LED by a byte; anything larger cannot be
-            // expressed and is a modelling error worth surfacing.
-            if *led > u8::MAX as u16 {
-                continue;
-            }
-            if session.write_led(*led as u8, *color).is_ok() {
-                accepted.push(*led);
-            } else {
-                self.metrics.write_errors += 1;
-                break;
+        let mut lost: Option<String> = None;
+        {
+            let session = self.session.as_mut().expect("checked above");
+            for (led, color) in &writes {
+                // The protocol addresses an LED by a byte; anything larger cannot
+                // be expressed and is a modelling error worth surfacing.
+                if *led > u8::MAX as u16 {
+                    continue;
+                }
+                match session.write_led(*led as u8, *color) {
+                    Ok(()) => accepted.push(*led),
+                    Err(error) => {
+                        self.metrics.write_errors += 1;
+                        if error.is_device_gone() {
+                            // Stop the frame and drop the handle; the retry
+                            // scheduler will re-discover the board.
+                            lost = Some(error.to_string());
+                        } else {
+                            self.last_error =
+                                Some(format!("LED write failed: {error}"));
+                        }
+                        break;
+                    }
+                }
             }
         }
-        let _ = led_count;
 
         self.diff.commit(&self.frame, &accepted);
         let elapsed = write_started.elapsed();
@@ -631,6 +1014,15 @@ impl Bridge {
         }
         if writes.len() < dirty.len() {
             self.metrics.dropped_frames += 1;
+        }
+
+        if let Some(reason) = lost {
+            self.note_device_lost(
+                now,
+                format!("device lost while writing LEDs: {reason}"),
+                false,
+            );
+            return TickOutcome::NoDevice;
         }
 
         if accepted.is_empty() {
@@ -646,8 +1038,28 @@ impl Bridge {
     /// Update the cached status block. Called on connect and on demand, never
     /// per frame: it is six round trips.
     pub fn refresh_status(&mut self) {
-        if let Some(session) = self.session.as_mut() {
-            self.status_cache = Some(session.read_status());
+        let probe = match self.session.as_mut() {
+            Some(session) => match session.check_alive() {
+                Ok(()) => Ok(Some(session.read_status())),
+                Err(error) => Err(error.to_string()),
+            },
+            None => Ok(None),
+        };
+        match probe {
+            Ok(status) => {
+                if status.is_some() {
+                    self.status_cache = status;
+                }
+            }
+            Err(error) => {
+                // A status refresh is also a liveness check: if the handle no
+                // longer answers, say so before showing a stale cache.
+                self.note_device_lost(
+                    Instant::now(),
+                    format!("the device stopped answering while reading its status: {error}"),
+                    false,
+                );
+            }
         }
     }
 
@@ -715,6 +1127,23 @@ pub fn make_source(settings: &Settings) -> Box<dyn Source> {
     }
 }
 
+/// How long a previously valid Chroma frame may be held after a failed or
+/// rejected read. Within this window the last known frame keeps being returned
+/// so a service restart does not blink the board; after it the source reports
+/// an error and the engine stops writing, leaving the board on its last frame.
+const CHROMA_HOLD_MS: u64 = 1_000;
+
+type ChromaReadFn = Box<
+    dyn FnMut() -> Result<
+            (
+                chroma_backend::RazerMatrix,
+                chroma_backend::shm::Probe,
+                chroma_backend::ring::ColourEncoding,
+            ),
+            chroma_backend::shm::ShmError,
+        > + Send,
+>;
+
 /// Chroma as a colour source.
 ///
 /// Reads the Chroma 4.x keyboard ring through the chroma backend, then maps
@@ -730,6 +1159,7 @@ pub fn make_source(settings: &Settings) -> Box<dyn Source> {
 /// * the geometry is reverse-engineered, so the positional mapping is an
 ///   approximation and the UI says so.
 pub struct ChromaSource {
+    reader: ChromaReadFn,
     samples: u64,
     errors: u64,
     available: bool,
@@ -738,27 +1168,88 @@ pub struct ChromaSource {
     last_ms: f32,
     last_colors: Vec<Rgb8>,
     last_matrix_was_uniform: bool,
+    /// Tick of the last frame accepted. A lower tick means the service was
+    /// restarted or the ring was rewritten; one such read is refused so a
+    /// backwards sequence can never be mistaken for a new frame.
+    last_tick: Option<u64>,
+    /// When the last valid frame was accepted, for the hold window.
+    last_good_at: Option<Instant>,
+    hold_for: Duration,
 }
 
 impl ChromaSource {
     pub fn new() -> Self {
-        let capability =
-            chroma_backend::capability_with_probe(&chroma_backend::BroadcastConfig::default());
-        let available = capability.can_read_keyboard_matrix;
+        let mut source = Self::base(Box::new(|| {
+            chroma_backend::shm::read_keyboard_with_encoding()
+        }));
+        // Probe once so the first status the UI sees already carries the
+        // real reason. The sample path still retries: a service that starts
+        // after the bridge does must be picked up without restarting.
+        match chroma_backend::shm::probe_keyboard() {
+            Ok(probe) => {
+                source.detail = format!(
+                    "{} ring: {} bytes, head {}, tick {}",
+                    probe.layout, probe.section_size, probe.head, probe.newest_tick
+                );
+            }
+            Err(error) => {
+                source.available = false;
+                source.reason = Some(format!(
+                    "Razer Chroma shared memory is unavailable: {error}"
+                ));
+                source.detail = source.reason.clone().unwrap_or_default();
+            }
+        }
+        source
+    }
+
+    fn base(reader: ChromaReadFn) -> Self {
         Self {
+            reader,
             samples: 0,
             errors: 0,
-            available,
-            reason: if available {
-                None
-            } else {
-                Some(capability.summary())
-            },
-            detail: capability.summary(),
+            available: true,
+            reason: None,
+            detail: String::new(),
             last_ms: 0.0,
             last_colors: Vec::new(),
-            last_matrix_was_uniform: true,
+            last_matrix_was_uniform: false,
+            last_tick: None,
+            last_good_at: None,
+            hold_for: Duration::from_millis(CHROMA_HOLD_MS),
         }
+    }
+
+    #[cfg(test)]
+    fn with_reader(reader: ChromaReadFn) -> Self {
+        Self::base(reader)
+    }
+
+    /// Mark the latest read unusable. The reason is recorded immediately, so
+    /// the UI cannot mistake a held frame for a healthy source.
+    fn fail_and_hold(
+        &mut self,
+        model: &DeviceModel,
+        now: Instant,
+        reason: &str,
+    ) -> Result<SourceOutput, SourceError> {
+        self.errors += 1;
+        self.available = false;
+        self.reason = Some(reason.to_string());
+        self.detail = reason.to_string();
+        if !self.last_colors.is_empty() && self.last_colors.len() == model.keys.len() {
+            if let Some(at) = self.last_good_at {
+                if now.saturating_duration_since(at) <= self.hold_for {
+                    self.detail = format!("holding the last valid Chroma frame after: {reason}");
+                    return Ok(SourceOutput {
+                        per_key: self.last_colors.clone(),
+                        bands: None,
+                        detail: self.detail.clone(),
+                    });
+                }
+            }
+        }
+        Err(SourceError::Unavailable(reason.to_string()))
     }
 
     /// Map a Razer 6x22 grid onto the board.
@@ -854,36 +1345,78 @@ impl Source for ChromaSource {
         model: &DeviceModel,
         _mapping: &lighting_engine::SpatialMapping,
         _dual_led: DualLedMode,
-        _now: Instant,
+        now: Instant,
     ) -> Result<SourceOutput, SourceError> {
         let started = Instant::now();
         self.samples += 1;
 
-        if !self.available {
-            self.errors += 1;
-            return Err(SourceError::Unavailable(
-                self.reason
-                    .clone()
-                    .unwrap_or_else(|| "no Chroma read route is available".into()),
-            ));
-        }
-
-        match chroma_backend::shm::read_keyboard_with_encoding() {
+        // Always attempt a read, even when the last result was unavailable: a
+        // Synapse service that starts later must be picked up without
+        // restarting the bridge.
+        match (self.reader)() {
             Ok((_matrix, _probe, chroma_backend::ring::ColourEncoding::Obfuscated)) => {
-                // The ring opened, but what it holds is ciphertext. Painting it
-                // would be confidently wrong, which is worse than doing nothing.
-                self.errors += 1;
-                self.detail = "the Chroma ring is obfuscated and no keystream is loaded".into();
-                Err(SourceError::Unavailable(self.detail.clone()))
+                // The ring has the known structure, but what it holds is
+                // ciphertext. Painting it would be confidently wrong.
+                self.fail_and_hold(
+                    model,
+                    now,
+                    "the Chroma ring is obfuscated and no keystream is loaded",
+                )
             }
             Ok((matrix, probe, _encoding)) => {
+                if let Some(previous) = self.last_tick {
+                    if probe.newest_tick < previous {
+                        // Adopt the new baseline so a restarted service can
+                        // recover, but refuse this frame: a backwards tick is
+                        // not a new frame and must not repaint the board.
+                        self.last_tick = Some(probe.newest_tick);
+                        let reason = format!(
+                            "Chroma frame tick went backwards ({previous} -> {}); waiting for a stable frame",
+                            probe.newest_tick
+                        );
+                        return self.fail_and_hold(model, now, &reason);
+                    }
+                }
+
+                // The backend creates a matrix from fixed constants today, but
+                // this is the boundary where a future/unknown layout would show
+                // up as a shape change. Refuse it rather than let the mapper
+                // index outside what it was given.
+                if matrix.rows != chroma_backend::ring::ROWS
+                    || matrix.cols != chroma_backend::ring::COLS
+                    || matrix.colors.len() != matrix.rows * matrix.cols
+                {
+                    let reason = format!(
+                        "Chroma matrix shape {}x{} ({} cells) does not match the known {}x{} layout",
+                        matrix.rows,
+                        matrix.cols,
+                        matrix.colors.len(),
+                        chroma_backend::ring::ROWS,
+                        chroma_backend::ring::COLS
+                    );
+                    return self.fail_and_hold(model, now, &reason);
+                }
+
                 let colors = Self::map_matrix(&matrix, model);
+                if colors.len() != model.keys.len() {
+                    let reason = format!(
+                        "Chroma mapping produced {} colours for {} keys",
+                        colors.len(),
+                        model.keys.len()
+                    );
+                    return self.fail_and_hold(model, now, &reason);
+                }
+
+                self.last_tick = Some(probe.newest_tick);
+                self.last_good_at = Some(now);
                 self.last_ms = started.elapsed().as_secs_f32() * 1e3;
                 self.last_matrix_was_uniform = matrix.is_uniform();
                 self.last_colors = colors.clone();
+                self.available = true;
+                self.reason = None;
                 self.detail = format!(
-                    "{}x{}, tick {}, {:.2} ms",
-                    matrix.rows, matrix.cols, probe.newest_tick, self.last_ms
+                    "{}x{}, tick {}, layout {}, {:.2} ms",
+                    matrix.rows, matrix.cols, probe.newest_tick, probe.layout, self.last_ms
                 );
                 Ok(SourceOutput {
                     per_key: colors,
@@ -892,18 +1425,8 @@ impl Source for ChromaSource {
                 })
             }
             Err(error) => {
-                self.errors += 1;
-                self.detail = error.to_string();
-                // Fall back to the last good frame for a moment rather than
-                // blanking the board because Razer restarted a service.
-                if !self.last_colors.is_empty() && self.errors < 30 {
-                    return Ok(SourceOutput {
-                        per_key: self.last_colors.clone(),
-                        bands: None,
-                        detail: format!("stale ({error})"),
-                    });
-                }
-                Err(SourceError::Failed(error.to_string()))
+                let reason = format!("the Chroma shared-memory read failed: {error}");
+                self.fail_and_hold(model, now, &reason)
             }
         }
     }
@@ -911,7 +1434,7 @@ impl Source for ChromaSource {
     fn status(&self) -> SourceStatus {
         let caveat = if self.available {
             Some(
-                "Reads the Chroma 4.x shared-memory ring, which holds what applications asked                  the service to render — not Synapse's own composite. The 6x22 geometry is                  reverse-engineered.",
+                "Reads the Chroma 4.x shared-memory ring, which holds what applications asked the service to render — not Synapse's own composite. The 6x22 geometry is reverse-engineered.",
             )
         } else {
             None
@@ -965,6 +1488,11 @@ pub fn simulated_bridge() -> Bridge {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use atk_hid::mock::{MockConfig, MockTransport};
+    use atk_hid::session::SessionInfo;
+    use atk_hid::transport::DeviceIdentity;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
     use std::time::Duration;
 
     fn driven(bridge: &mut Bridge, count: usize) {
@@ -1281,12 +1809,792 @@ mod tests {
     }
 
     #[test]
+    fn priority_score_is_squared_change_times_class_weight() {
+        let weights = LightingWeights::default();
+        let previous = vec![[0u8, 0, 0]; 4];
+        let pixels = vec![
+            [10, 0, 0], // main: 100 × 1.0 = 100
+            [12, 0, 0], // ambient: 144 × 0.5 = 72
+            [20, 0, 0], // ambient: 400 × 0.5 = 200, biggest score
+            [10, 0, 0], // main: 100 × 1.0 = 100, ties with index 0
+        ];
+        let class_of = |index: usize| match index {
+            0 | 3 => LedClass::MainKey,
+            _ => LedClass::Ambient,
+        };
+        let ranked = rank_dirty(&[0, 1, 2, 3], &pixels, &previous, &weights, class_of);
+        // A smaller main-key change (index 0) still beats a larger ambient
+        // change (index 1); equal scores keep the lower frame index first.
+        assert_eq!(ranked, vec![2, 0, 3, 1]);
+    }
+
+    #[test]
+    fn changing_a_class_weight_changes_the_order() {
+        let previous = vec![[0u8, 0, 0]; 2];
+        let pixels = vec![[10, 0, 0], [10, 0, 0]];
+        let class_of = |index: usize| match index {
+            0 => LedClass::MainKey,
+            _ => LedClass::Ambient,
+        };
+        let main_first = LightingWeights {
+            main_key: 1.0,
+            ambient: 0.5,
+        };
+        let ambient_first = LightingWeights {
+            main_key: 0.5,
+            ambient: 1.0,
+        };
+        assert_eq!(
+            rank_dirty(&[0, 1], &pixels, &previous, &main_first, &class_of),
+            vec![0, 1]
+        );
+        assert_eq!(
+            rank_dirty(&[0, 1], &pixels, &previous, &ambient_first, &class_of),
+            vec![1, 0]
+        );
+    }
+
+    #[test]
+    fn default_classification_uses_upper_and_lower_led_positions() {
+        let bridge = simulated_bridge();
+        let model = bridge.model();
+        let leds_per_plane = model.lighting.led_count as usize;
+        let key = model
+            .keys
+            .iter()
+            .find(|key| key.led_upper.is_some() && key.led_lower.is_some())
+            .expect("the built-in model has dual-position keys");
+        let upper = key.led_upper.unwrap() as usize;
+        let lower = key.led_lower.unwrap() as usize;
+
+        assert_eq!(
+            classify_frame_led(model, leds_per_plane, upper),
+            LedClass::MainKey,
+            "the upper LED is a main-key LED"
+        );
+        assert_eq!(
+            classify_frame_led(model, leds_per_plane, lower),
+            LedClass::Ambient,
+            "the lower LED is an ambient/accent LED"
+        );
+        assert_eq!(
+            classify_frame_led(model, leds_per_plane, leds_per_plane + lower),
+            LedClass::Ambient,
+            "every LED on plane 1 is an ambient/accent LED"
+        );
+        assert_eq!(
+            classify_frame_led(model, leds_per_plane, 0),
+            LedClass::MainKey,
+            "plane 0 starts with the first key's upper LED"
+        );
+    }
+
+    #[test]
     fn chroma_source_reports_why_it_cannot_run() {
         let source = ChromaSource::new();
         let status = source.status();
         if !status.available {
             assert!(status.reason.is_some(), "unavailable without a reason");
         }
+    }
+
+    type ChromaRead = Result<
+        (
+            chroma_backend::RazerMatrix,
+            chroma_backend::shm::Probe,
+            chroma_backend::ring::ColourEncoding,
+        ),
+        chroma_backend::shm::ShmError,
+    >;
+
+    fn chroma_probe(tick: u64) -> chroma_backend::shm::Probe {
+        chroma_backend::shm::Probe {
+            section_name: "synthetic".into(),
+            section_size: chroma_backend::shm::LAYOUT_BYTES,
+            live_records: 1,
+            newest_tick: tick,
+            layout: chroma_backend::shm::LAYOUT_ID.into(),
+            head: 1,
+            fingerprint: chroma_backend::shm::LayoutFingerprint {
+                layout: chroma_backend::shm::LAYOUT_ID.into(),
+                section_bytes: chroma_backend::shm::LAYOUT_BYTES,
+                expected_bytes: chroma_backend::shm::LAYOUT_BYTES,
+                head: 1,
+                header_reserved: 0,
+                stride: chroma_backend::ring::STRIDE,
+                depth: chroma_backend::ring::DEPTH,
+                record_offset: chroma_backend::ring::RECORD0,
+                grid_rows: chroma_backend::ring::ROWS,
+                grid_cols: chroma_backend::ring::COLS,
+                grid_offset: chroma_backend::ring::GRID,
+                tick_offset: chroma_backend::ring::TICK,
+            },
+        }
+    }
+
+    fn chroma_ok(color: u32, tick: u64) -> ChromaRead {
+        let mut matrix = chroma_backend::RazerMatrix::new(
+            chroma_backend::ring::ROWS,
+            chroma_backend::ring::COLS,
+        );
+        for word in matrix.colors.iter_mut() {
+            *word = color;
+        }
+        Ok((
+            matrix,
+            chroma_probe(tick),
+            chroma_backend::ring::ColourEncoding::Decoded,
+        ))
+    }
+
+    fn scripted_chroma(results: Vec<ChromaRead>) -> ChromaSource {
+        let queue = Arc::new(std::sync::Mutex::new(std::collections::VecDeque::from(
+            results,
+        )));
+        ChromaSource::with_reader(Box::new(move || {
+            queue
+                .lock()
+                .unwrap()
+                .pop_front()
+                .unwrap_or(Err(chroma_backend::shm::ShmError::Empty))
+        }))
+    }
+
+    fn chroma_model() -> DeviceModel {
+        DeviceModel::from_json(device_models::BUILTIN_FUZZY63_V2).unwrap()
+    }
+
+    fn chroma_mapping() -> lighting_engine::SpatialMapping {
+        lighting_engine::SpatialMapping::Uniform {
+            region: lighting_engine::SampleRegion::FULL,
+        }
+    }
+
+    #[test]
+    fn a_structural_mismatch_is_reported_unavailable_and_never_becomes_a_colour() {
+        let mut source = scripted_chroma(vec![Err(
+            chroma_backend::shm::ShmError::UnsupportedLayout {
+                size: chroma_backend::shm::LAYOUT_BYTES + 8,
+                expected: chroma_backend::shm::LAYOUT_BYTES,
+                layout: chroma_backend::shm::LAYOUT_ID,
+            },
+        )]);
+        let error = source
+            .sample(
+                &chroma_model(),
+                &chroma_mapping(),
+                DualLedMode::SameColor,
+                Instant::now(),
+            )
+            .unwrap_err();
+        let SourceError::Unavailable(reason) = &error else {
+            panic!("expected Unavailable, got {error:?}");
+        };
+        assert!(reason.contains("different Synapse"), "{reason}");
+        let status = source.status();
+        assert!(!status.available, "a bad layout must not look available");
+        assert!(!status.simulated, "Chroma must never claim to be simulated");
+        let reported = status.reason.unwrap_or_default();
+        assert!(reported.contains("different Synapse"), "{reported}");
+    }
+
+    #[test]
+    fn a_rejected_read_holds_the_last_valid_frame_only_for_the_grace_window() {
+        let red = 0x0000_00ff; // Razer-packed red
+        let now = Instant::now();
+        let mut source = scripted_chroma(vec![
+            chroma_ok(red, 100),
+            Err(chroma_backend::shm::ShmError::HeaderTickMismatch {
+                head: 1,
+                slot: 0,
+                tick: 100,
+                other_slot: 1,
+                other_tick: 200,
+            }),
+            Err(chroma_backend::shm::ShmError::HeaderTickMismatch {
+                head: 1,
+                slot: 0,
+                tick: 100,
+                other_slot: 1,
+                other_tick: 200,
+            }),
+        ]);
+
+        let first = source
+            .sample(
+                &chroma_model(),
+                &chroma_mapping(),
+                DualLedMode::SameColor,
+                now,
+            )
+            .unwrap();
+        assert_eq!(first.per_key[0], Rgb8::new(255, 0, 0));
+
+        // Inside the grace window the old frame is returned, but the source
+        // already reports why it is not healthy.
+        let held = source
+            .sample(
+                &chroma_model(),
+                &chroma_mapping(),
+                DualLedMode::SameColor,
+                now + Duration::from_millis(100),
+            )
+            .unwrap();
+        assert_eq!(
+            held.per_key, first.per_key,
+            "the held frame must be the last valid one"
+        );
+        assert!(
+            held.detail.contains("holding the last valid"),
+            "{}",
+            held.detail
+        );
+        let status = source.status();
+        assert!(!status.available);
+        assert!(
+            status.reason.unwrap_or_default().contains("inconsistent"),
+            "the structural reason must reach the status"
+        );
+
+        // Past the window the source fails; the engine then stops writing and
+        // the board keeps its last frame.
+        let error = source
+            .sample(
+                &chroma_model(),
+                &chroma_mapping(),
+                DualLedMode::SameColor,
+                now + Duration::from_secs(2),
+            )
+            .unwrap_err();
+        assert!(matches!(error, SourceError::Unavailable(_)), "{error:?}");
+    }
+
+    #[test]
+    fn a_backwards_tick_is_refused_once_and_a_restarted_service_recovers() {
+        let red = 0x0000_00ff;
+        let blue = 0x00ff_0000;
+        let now = Instant::now();
+        let mut source = scripted_chroma(vec![
+            chroma_ok(red, 200),
+            chroma_ok(blue, 100), // Synapse restarted: tick rewound
+            chroma_ok(blue, 100), // stable again
+        ]);
+
+        let first = source
+            .sample(
+                &chroma_model(),
+                &chroma_mapping(),
+                DualLedMode::SameColor,
+                now,
+            )
+            .unwrap();
+        assert_eq!(first.per_key[0], Rgb8::new(255, 0, 0));
+
+        let refused = source
+            .sample(
+                &chroma_model(),
+                &chroma_mapping(),
+                DualLedMode::SameColor,
+                now + Duration::from_millis(100),
+            )
+            .unwrap();
+        assert_eq!(
+            refused.per_key, first.per_key,
+            "a backwards tick must not repaint the board, even inside the hold window"
+        );
+        let status = source.status();
+        assert!(!status.available);
+        assert!(
+            status.reason.unwrap_or_default().contains("backwards"),
+            "the reason must name the backwards tick"
+        );
+
+        let recovered = source
+            .sample(
+                &chroma_model(),
+                &chroma_mapping(),
+                DualLedMode::SameColor,
+                now + Duration::from_millis(200),
+            )
+            .unwrap();
+        assert_eq!(recovered.per_key[0], Rgb8::new(0, 0, 255));
+        let status = source.status();
+        assert!(status.available, "a stable tick must restore availability");
+        assert!(status.detail.contains("tick 100"), "{}", status.detail);
+    }
+
+    #[test]
+    fn chroma_source_never_substitutes_itself_with_a_simulated_source() {
+        let mut settings = Settings::default();
+        settings.source.kind = SourceKind::Chroma;
+        let source = make_source(&settings);
+        let status = source.status();
+        assert_eq!(status.kind, "chroma");
+        assert!(
+            !status.simulated,
+            "Chroma is a real read route, never a simulator"
+        );
+    }
+
+    /// A bridge over a simulator whose connection can be pulled on demand,
+    /// standing in for another application holding the keyboard's HID handle.
+    fn bridge_with_disconnectable_mock() -> (Bridge, atk_hid::mock::MockHandle) {
+        let model = device_models::builtin_models()
+            .expect("built-in models parse")
+            .into_iter()
+            .find(|model| model.transport.is_mock())
+            .expect("a simulated model exists");
+        let settings = Settings::default();
+        let mut bridge = Bridge::new(model.clone(), settings.clone());
+        let mock = atk_hid::mock::MockTransport::new(atk_hid::mock::MockConfig {
+            led_count: model.lighting.led_count as usize,
+            // A starved link makes write reports time out. That is a recoverable
+            // failure (another application may hold the keyboard), not a lost
+            // handle, so it must pause writes instead of dropping the session.
+            reports_per_second: 1,
+            ..Default::default()
+        });
+        let handle = mock.handle();
+        let info = SessionInfo {
+            product: Some(model.display_name.clone()),
+            manufacturer: Some("ATK ChromaBridge simulator".into()),
+            transport: "simulated (disconnectable)".into(),
+            simulated: true,
+            ..Default::default()
+        };
+        let session = AtkSession::new(Box::new(mock), policy_for(&settings), info);
+        bridge.set_session(Some(session));
+        (bridge, handle)
+    }
+
+    #[test]
+    fn repeated_write_failures_pause_writes_and_report_why() {
+        let (mut bridge, _handle) = bridge_with_disconnectable_mock();
+        // The other application has the keyboard: every colour write times out.
+        let mut now = Instant::now();
+        for _ in 0..3 {
+            now += Duration::from_millis(100);
+            let _ = bridge.tick(now);
+        }
+
+        let status = bridge.status();
+        assert!(
+            status.writes_paused,
+            "three failed colour writes must pause the bridge"
+        );
+        assert!(status.write_pause_remaining_secs > 0);
+        assert!(
+            status.metrics.write_errors >= 3,
+            "the failures must be counted, got {}",
+            status.metrics.write_errors
+        );
+        let last_error = status.last_error.unwrap_or_default();
+        assert!(
+            last_error.contains("another application"),
+            "the status must name the likely cause, got {last_error:?}"
+        );
+
+        // While paused, no write is attempted, so the error count stops
+        // growing and every tick reports the same reason.
+        let errors_after_pause = status.metrics.write_errors;
+        for _ in 0..10 {
+            now += Duration::from_millis(100);
+            match bridge.tick(now) {
+                TickOutcome::Deferred { reason } => assert_eq!(reason, WRITE_PAUSE_REASON),
+                other => panic!("expected a paused tick, got {other:?}"),
+            }
+        }
+        assert_eq!(
+            bridge.status().metrics.write_errors,
+            errors_after_pause,
+            "paused ticks must not keep hammering the HID handle"
+        );
+        assert!(bridge.status().writes_paused);
+
+        // A fresh session — a handle the other application is not holding —
+        // clears the pause so the next frame is allowed to try again.
+        bridge.set_session(Some(AtkSession::new(
+            Box::new(atk_hid::mock::MockTransport::new(
+                atk_hid::mock::MockConfig::default(),
+            )),
+            SafetyPolicy::default(),
+            SessionInfo {
+                simulated: true,
+                transport: "simulated (fresh handle)".into(),
+                ..Default::default()
+            },
+        )));
+        assert!(!bridge.status().writes_paused);
+        assert_eq!(bridge.status().write_pause_remaining_secs, 0);
+    }
+
+    // -----------------------------------------------------------------------
+    // power resume and USB hotplug state machine
+    // -----------------------------------------------------------------------
+
+    /// A simulated session over a transport whose connected flag the test can
+    /// pull, so a write fails exactly the way an unplugged HID handle does.
+    fn controllable_session(model: &DeviceModel) -> (AtkSession, atk_hid::mock::MockHandle) {
+        let mock = MockTransport::new(MockConfig {
+            latency: Duration::from_micros(10),
+            jitter: Duration::ZERO,
+            ..Default::default()
+        });
+        let handle = mock.handle();
+        let info = AtkSession::simulated(model).info().clone();
+        (
+            AtkSession::new(Box::new(mock), SafetyPolicy::default(), info),
+            handle,
+        )
+    }
+
+    #[derive(Clone, Copy)]
+    enum FakeSession {
+        Simulated,
+        /// A non-simulated session whose identity is present but whose gate is
+        /// deliberately unverified (no descriptor/volatility evidence).
+        RealUnverified,
+    }
+
+    struct FakeProvider {
+        model: DeviceModel,
+        kind: FakeSession,
+        calls: Arc<AtomicUsize>,
+        fail_remaining: Arc<AtomicUsize>,
+    }
+
+    impl FakeProvider {
+        fn new(
+            model: &DeviceModel,
+            kind: FakeSession,
+            fail_remaining: usize,
+        ) -> (Self, Arc<AtomicUsize>) {
+            let calls = Arc::new(AtomicUsize::new(0));
+            (
+                Self {
+                    model: model.clone(),
+                    kind,
+                    calls: calls.clone(),
+                    fail_remaining: Arc::new(AtomicUsize::new(fail_remaining)),
+                },
+                calls,
+            )
+        }
+    }
+
+    impl SessionProvider for FakeProvider {
+        fn reopen(&mut self) -> Result<AtkSession, String> {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            if self
+                .fail_remaining
+                .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1))
+                .is_ok()
+            {
+                return Err("no HID collection matches".into());
+            }
+            match self.kind {
+                FakeSession::Simulated => Ok(AtkSession::simulated(&self.model)),
+                FakeSession::RealUnverified => {
+                    let mut mock = MockTransport::new(MockConfig {
+                        latency: Duration::from_micros(10),
+                        jitter: Duration::ZERO,
+                        ..Default::default()
+                    });
+                    mock.set_identity(DeviceIdentity {
+                        vendor_id: 0x373b,
+                        product_id: 0x12a6,
+                        usage_page: 0xff60,
+                        usage: 0x61,
+                        output_report_len: 385,
+                    });
+                    let info = SessionInfo {
+                        vendor_id: 0x373b,
+                        product_id: 0x12a6,
+                        usage_page: 0xff60,
+                        usage: 0x61,
+                        firmware: Some("2.10".into()),
+                        simulated: false,
+                        ..Default::default()
+                    };
+                    Ok(AtkSession::new(
+                        Box::new(mock),
+                        SafetyPolicy::default(),
+                        info,
+                    ))
+                }
+            }
+        }
+    }
+
+    fn static_green_settings() -> Settings {
+        let mut settings = Settings::default();
+        settings.source.kind = SourceKind::Static;
+        settings.source.static_color = 0x00ff00;
+        settings.lighting.color = lighting_engine::ColorSettings::default();
+        settings
+    }
+
+    #[test]
+    fn unplugging_on_write_marks_disconnected_and_recovers_with_backoff() {
+        let model = simulated_bridge().model().clone();
+        let mut bridge = Bridge::new(model.clone(), Settings::default());
+        let (session, handle) = controllable_session(&model);
+        bridge.set_session(Some(session));
+        let (provider, calls) = FakeProvider::new(&model, FakeSession::Simulated, 1);
+        bridge.install_session_provider(Box::new(provider));
+
+        let t0 = Instant::now();
+        let mut now = t0 + Duration::from_millis(100);
+        assert!(matches!(bridge.tick(now), TickOutcome::Sent { .. }));
+        let written_before = bridge.status().metrics.leds_written;
+
+        // Pull the cable: the next batch write reports "device disconnected".
+        handle.set_connected(false);
+        now = t0 + Duration::from_millis(200);
+        let outcome = bridge.tick(now);
+        assert_eq!(
+            outcome,
+            TickOutcome::NoDevice,
+            "lost handle must not look sent"
+        );
+        let status = bridge.status();
+        assert!(!status.connected, "status must not claim a dead handle");
+        assert!(status
+            .last_error
+            .as_deref()
+            .unwrap_or("")
+            .contains("device lost"));
+        assert!(matches!(
+            status.connection_state,
+            ConnectionState::Reconnecting { .. }
+        ));
+        assert_eq!(calls.load(Ordering::SeqCst), 0, "first retry waits for backoff");
+        assert_eq!(status.metrics.leds_written, written_before, "no fake writes");
+
+        // Before the initial 500 ms delay expires: still no discovery.
+        now = t0 + Duration::from_millis(600);
+        assert_eq!(bridge.tick(now), TickOutcome::NoDevice);
+        assert_eq!(calls.load(Ordering::SeqCst), 0);
+        assert!(!bridge.is_connected());
+
+        // First retry is allowed; the provider fails once and backs off again.
+        now = t0 + Duration::from_millis(750);
+        assert_eq!(bridge.tick(now), TickOutcome::NoDevice);
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+        let status = bridge.status();
+        assert!(!status.connected);
+        assert!(status
+            .last_error
+            .as_deref()
+            .unwrap_or("")
+            .contains("will retry"));
+        assert_eq!(status.metrics.leds_written, written_before);
+        assert!(matches!(
+            status.connection_state,
+            ConnectionState::Reconnecting { .. }
+        ));
+
+        // Second retry (now after the doubled delay) returns a fresh session.
+        now = t0 + Duration::from_millis(1_800);
+        let _ = bridge.tick(now);
+        assert!(bridge.is_connected(), "fresh session must be attached");
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
+        let status = bridge.status();
+        assert_eq!(status.connection_state, ConnectionState::Connected);
+        assert_eq!(status.recoveries, 1);
+        assert!(status.last_error.is_none());
+        assert_eq!(status.reconnect_attempts, 0, "backoff resets after success");
+
+        // Output continues from the current source on the recovered handle.
+        now += Duration::from_millis(100);
+        assert!(matches!(bridge.tick(now), TickOutcome::Sent { .. }));
+        assert!(bridge.status().metrics.leds_written > written_before);
+    }
+
+    #[test]
+    fn resume_with_a_dead_handle_rediscovers_and_keeps_the_current_source() {
+        let model = simulated_bridge().model().clone();
+        let mut bridge = Bridge::new(model.clone(), static_green_settings());
+        let (session, handle) = controllable_session(&model);
+        bridge.set_session(Some(session));
+        let (provider, calls) = FakeProvider::new(&model, FakeSession::Simulated, 0);
+        bridge.install_session_provider(Box::new(provider));
+
+        let t0 = Instant::now();
+        let mut now = t0 + Duration::from_millis(100);
+        assert!(matches!(bridge.tick(now), TickOutcome::Sent { .. }));
+        let written_before = bridge.status().metrics.leds_written;
+
+        // The handle died while the machine slept; the source is unchanged.
+        handle.set_connected(false);
+        now += Duration::from_millis(100);
+        bridge.on_system_resume(now);
+        let outcome = bridge.tick(now);
+        assert!(
+            matches!(outcome, TickOutcome::Sent { .. }),
+            "got {outcome:?}"
+        );
+        assert_eq!(calls.load(Ordering::SeqCst), 1, "resume triggers one reopen");
+        let status = bridge.status();
+        assert!(status.connected);
+        assert_eq!(status.recoveries, 1);
+        assert!(status.metrics.leds_written > written_before);
+
+        // The preview still shows the static green source after recovery.
+        let mut frame = Frame::new(2, 126);
+        assert!(bridge.preview().take_if_newer(0, &mut frame).is_some());
+        let key = bridge
+            .model()
+            .keys
+            .iter()
+            .find(|key| key.led_upper.is_some())
+            .expect("a key with a main LED");
+        assert_eq!(
+            frame.get(0, key.led_upper.unwrap() as usize),
+            Rgb8::new(0, 255, 0),
+            "colour source must continue unchanged after resume"
+        );
+    }
+
+    #[test]
+    fn resume_with_a_live_handle_does_not_reopen() {
+        let model = simulated_bridge().model().clone();
+        let mut bridge = Bridge::new(model.clone(), Settings::default());
+        let (session, _handle) = controllable_session(&model);
+        bridge.set_session(Some(session));
+        let (provider, calls) = FakeProvider::new(&model, FakeSession::Simulated, 0);
+        bridge.install_session_provider(Box::new(provider));
+
+        let now = Instant::now() + Duration::from_millis(100);
+        assert!(matches!(bridge.tick(now), TickOutcome::Sent { .. }));
+        bridge.on_system_resume(now + Duration::from_millis(50));
+        let _ = bridge.tick(now + Duration::from_millis(200));
+        assert_eq!(calls.load(Ordering::SeqCst), 0, "a live handle is reused");
+        assert!(bridge.is_connected());
+        assert_eq!(bridge.status().recoveries, 0);
+    }
+
+    #[test]
+    fn failed_resume_recovery_reports_unavailable_and_never_fakes_writes() {
+        let model = simulated_bridge().model().clone();
+        let mut bridge = Bridge::new(model.clone(), Settings::default());
+        let (session, handle) = controllable_session(&model);
+        bridge.set_session(Some(session));
+        let (provider, calls) = FakeProvider::new(&model, FakeSession::Simulated, usize::MAX);
+        bridge.install_session_provider(Box::new(provider));
+
+        let t0 = Instant::now();
+        let mut now = t0 + Duration::from_millis(100);
+        assert!(matches!(bridge.tick(now), TickOutcome::Sent { .. }));
+        let before = bridge.status().metrics.clone();
+
+        handle.set_connected(false);
+        now += Duration::from_millis(100);
+        bridge.on_system_resume(now);
+        let outcome = bridge.tick(now);
+        assert_eq!(outcome, TickOutcome::NoDevice);
+
+        let status = bridge.status();
+        assert!(!status.connected);
+        assert!(matches!(
+            status.connection_state,
+            ConnectionState::Reconnecting { .. }
+        ));
+        assert!(
+            status
+                .last_error
+                .as_deref()
+                .unwrap_or("")
+                .contains("device unavailable; will retry"),
+            "{:?}",
+            status.last_error
+        );
+        assert_eq!(
+            calls.load(Ordering::SeqCst),
+            1,
+            "recovery attempted immediately"
+        );
+        assert_eq!(status.metrics.leds_written, before.leds_written);
+        assert_eq!(status.metrics.reports_sent, before.reports_sent);
+        assert!(
+            !bridge.write_gate().allows_static_write(),
+            "a dropped session must close the gate"
+        );
+
+        // Further ticks before the backoff expires neither write nor discover.
+        now += Duration::from_millis(100);
+        assert_eq!(bridge.tick(now), TickOutcome::NoDevice);
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+        assert_eq!(bridge.status().metrics.leds_written, before.leds_written);
+    }
+
+    #[test]
+    fn write_errors_that_are_not_device_loss_keep_the_session() {
+        let model = simulated_bridge().model().clone();
+        let mut bridge = Bridge::new(model.clone(), Settings::default());
+        let mock = MockTransport::new(MockConfig {
+            latency: Duration::from_micros(10),
+            jitter: Duration::ZERO,
+            // One report per second: the 125+1 split makes the second report
+            // time out without the handle being gone.
+            reports_per_second: 1,
+            ..Default::default()
+        });
+        let info = AtkSession::simulated(&model).info().clone();
+        bridge.set_session(Some(AtkSession::new(
+            Box::new(mock),
+            SafetyPolicy::default(),
+            info,
+        )));
+
+        let now = Instant::now() + Duration::from_millis(20);
+        let outcome = bridge.tick(now);
+        assert!(
+            matches!(outcome, TickOutcome::Sent { .. }),
+            "got {outcome:?}"
+        );
+        let status = bridge.status();
+        assert!(status.connected, "a timeout is not a lost handle");
+        assert_eq!(status.connection_state, ConnectionState::Connected);
+        assert!(status.metrics.write_errors >= 1);
+        assert!(status.last_error.is_some());
+    }
+
+    #[test]
+    fn reconnect_does_not_open_the_gate_for_an_unverified_board() {
+        let model = simulated_bridge().model().clone();
+        let mut bridge = Bridge::new(model.clone(), Settings::default());
+        let (session, handle) = controllable_session(&model);
+        bridge.set_session(Some(session));
+        let (provider, _calls) = FakeProvider::new(&model, FakeSession::RealUnverified, 0);
+        bridge.install_session_provider(Box::new(provider));
+
+        let t0 = Instant::now();
+        let mut now = t0 + Duration::from_millis(100);
+        assert!(matches!(bridge.tick(now), TickOutcome::Sent { .. }));
+
+        handle.set_connected(false);
+        now += Duration::from_millis(100);
+        assert_eq!(bridge.tick(now), TickOutcome::NoDevice);
+
+        // Reconnect returns a real-handle session with no descriptor or
+        // volatility evidence: the gate must stay closed.
+        now = t0 + Duration::from_millis(800);
+        let _ = bridge.tick(now);
+        assert!(bridge.is_connected());
+        assert!(
+            !bridge.write_gate().allows_continuous_diff(),
+            "reconnect must not relax WriteGate"
+        );
+        let outcome = bridge.tick(now + Duration::from_millis(100));
+        assert!(
+            matches!(outcome, TickOutcome::OutputDisabled { .. }),
+            "got {outcome:?}"
+        );
+        assert!(
+            bridge.last_report().is_none(),
+            "nothing may reach the transport"
+        );
     }
 }
 

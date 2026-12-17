@@ -14,6 +14,7 @@
 #![cfg(windows)]
 
 use crate::error::TransportError;
+use crate::transport::BatchWriteOutcome;
 use std::ffi::c_void;
 use std::time::{Duration, Instant};
 use windows::core::{GUID, PCWSTR};
@@ -438,6 +439,139 @@ impl HidDevice {
                 self.reports_written += 1;
             }
             outcome
+        }
+    }
+
+    /// Write several reports, submitting every `WriteFile` before waiting for
+    /// any completion.
+    ///
+    /// One `OVERLAPPED` (boxed, so its address is stable while pending) and one
+    /// manual-reset event per report. A `WriteFile` that completes inline is
+    /// recorded as done immediately; one that returns `ERROR_IO_PENDING` is
+    /// kept in a list and waited for afterwards, in submission order, against a
+    /// single deadline that starts after the last submission. A report that
+    /// times out is cancelled with `CancelIoEx` and drained with
+    /// `GetOverlappedResult(..., true)` before its event and `OVERLAPPED` are
+    /// released.
+    ///
+    /// The reports are sent exactly as given and in order; this only changes
+    /// *when* the caller waits, never what is on the wire. `timeout` bounds the
+    /// waiting phase as a whole, not each report.
+    pub fn write_reports_pipelined(
+        &mut self,
+        reports: &[Vec<u8>],
+        timeout: Duration,
+    ) -> BatchWriteOutcome {
+        struct InFlight {
+            index: usize,
+            overlapped: Box<OVERLAPPED>,
+            event: HANDLE,
+        }
+
+        let started = Instant::now();
+        let mut outcomes: Vec<Option<Result<(), TransportError>>> =
+            (0..reports.len()).map(|_| None).collect();
+        let mut in_flight: Vec<InFlight> = Vec::new();
+
+        // SAFETY: every OVERLAPPED lives in a Box for as long as its I/O can be
+        // pending, the report slice outlives the function, and each event is
+        // closed only after the I/O completed or was cancelled and drained.
+        unsafe {
+            for (index, report) in reports.iter().enumerate() {
+                let event = match CreateEventW(None, true, false, PCWSTR::null()) {
+                    Ok(event) => event,
+                    Err(error) => {
+                        outcomes[index] =
+                            Some(Err(TransportError::Os(format!("CreateEventW: {error}"))));
+                        continue;
+                    }
+                };
+                let mut overlapped = Box::new(OVERLAPPED {
+                    hEvent: event,
+                    ..Default::default()
+                });
+                // Same rule as write_report: the bytes-written pointer stays
+                // NULL for an overlapped write.
+                let result = WriteFile(
+                    self.handle,
+                    Some(report.as_slice()),
+                    None,
+                    Some(&mut *overlapped),
+                );
+                match result {
+                    Ok(()) => {
+                        outcomes[index] = Some(Ok(()));
+                        let _ = CloseHandle(event);
+                    }
+                    Err(error) if error.code() == ERROR_IO_PENDING.to_hresult() => {
+                        in_flight.push(InFlight {
+                            index,
+                            overlapped,
+                            event,
+                        });
+                    }
+                    Err(error) => {
+                        outcomes[index] =
+                            Some(Err(TransportError::Os(format!("WriteFile: {error}"))));
+                        let _ = CloseHandle(event);
+                    }
+                }
+            }
+
+            let submit_us = started.elapsed().as_micros() as u64;
+            let deadline = Instant::now() + timeout;
+            for flight in in_flight {
+                let remaining = deadline.saturating_duration_since(Instant::now());
+                let wait_ms = remaining.as_millis().min(u32::MAX as u128) as u32;
+                let waited = WaitForSingleObject(flight.event, wait_ms);
+                let outcome = if waited == WAIT_OBJECT_0 {
+                    let mut transferred = 0u32;
+                    GetOverlappedResult(
+                        self.handle,
+                        &*flight.overlapped,
+                        &mut transferred,
+                        false,
+                    )
+                    .map(|_| ())
+                    .map_err(|error| {
+                        TransportError::Os(format!("GetOverlappedResult: {error}"))
+                    })
+                } else {
+                    // Deadline hit (or the wait failed): cancel this IRP and
+                    // wait for the cancellation to land before dropping the
+                    // boxed OVERLAPPED and closing the event.
+                    let _ = CancelIoEx(self.handle, Some(&*flight.overlapped));
+                    let mut transferred = 0u32;
+                    let _ = GetOverlappedResult(
+                        self.handle,
+                        &*flight.overlapped,
+                        &mut transferred,
+                        true,
+                    );
+                    Err(TransportError::Timeout {
+                        command: reports[flight.index].first().copied().unwrap_or(0),
+                        timeout_ms: timeout.as_millis() as u64,
+                    })
+                };
+                outcomes[flight.index] = Some(outcome);
+                let _ = CloseHandle(flight.event);
+            }
+            let total_us = started.elapsed().as_micros() as u64;
+            let outcomes: Vec<Result<(), TransportError>> = outcomes
+                .into_iter()
+                .map(|outcome| {
+                    outcome.unwrap_or(Err(TransportError::Os(
+                        "report was submitted but has no recorded outcome".into(),
+                    )))
+                })
+                .collect();
+            let succeeded = outcomes.iter().filter(|outcome| outcome.is_ok()).count() as u64;
+            self.reports_written += succeeded;
+            return BatchWriteOutcome {
+                outcomes,
+                submit_us: Some(submit_us),
+                total_us,
+            };
         }
     }
 

@@ -192,18 +192,33 @@ pub fn read_keyboard_checked(
     section_name: &str,
     decoder: &Decoder,
 ) -> Result<(RazerMatrix, Probe, ColourEncoding), ShmError> {
-    let dump = dump_section_bounds(bytes);
-    if dump.slots.is_empty() {
-        return Err(ShmError::Empty);
+    // The same structural checks the diagnostics path runs: exact layout
+    // size, plausible ticks, and a header that points at the newest record.
+    // A ring that fails any of them yields no colours at all.
+    let selected = crate::shm::select_live_record(bytes)?;
+    let base = selected.base;
+    let tick = selected.tick;
+    let grid: Vec<u32> = (0..ROWS * COLS)
+        .map(|cell| read_u32(bytes, base + GRID + cell * 4))
+        .collect();
+    let colours = decoder.decode_grid(&grid, tick);
+    // Only a decoded grid can be checked against the documented packing: raw
+    // (obfuscated) words are ciphertext and may legitimately have any high
+    // byte. With a keystream loaded, a non-zero top byte means the table or the
+    // layout is wrong, so refuse the frame rather than paint a wrong colour.
+    if decoder.is_decoded() {
+        if let Some((index, word)) = colours
+            .iter()
+            .enumerate()
+            .find(|(_, word)| (**word & 0xFF00_0000) != 0)
+        {
+            return Err(ShmError::InvalidColour {
+                row: index / COLS,
+                col: index % COLS,
+                value: *word,
+            });
+        }
     }
-
-    let newest = dump
-        .slots
-        .iter()
-        .max_by_key(|slot| slot.tick)
-        .ok_or(ShmError::Empty)?;
-
-    let colours = decoder.decode_grid(&newest.grid, newest.tick);
     let mut matrix = RazerMatrix::new(ROWS, COLS);
     for (index, word) in colours.iter().enumerate() {
         matrix.set(index / COLS, index % COLS, *word);
@@ -214,8 +229,13 @@ pub fn read_keyboard_checked(
         Probe {
             section_name: section_name.to_string(),
             section_size: bytes.len(),
-            live_records: dump.slots.iter().filter(|slot| slot.tick != 0).count(),
-            newest_tick: newest.tick,
+            live_records: (0..DEPTH)
+                .filter(|index| read_u64(bytes, RECORD0 + index * STRIDE + TICK) != 0)
+                .count(),
+            newest_tick: tick,
+            layout: crate::shm::LAYOUT_ID.to_string(),
+            head: selected.head,
+            fingerprint: selected.fingerprint,
         },
         decoder.encoding(),
     ))
@@ -295,5 +315,79 @@ mod tests {
         assert_eq!(decoded.len(), 4);
         // Only the low byte of the phase-0 key is non-zero in this table.
         assert_eq!(decoded[0], 0x000000FF);
+    }
+
+    /// A full-size synthetic ring: the header selects slot 1, which carries
+    /// `colour`, and slot 0 is older. No keystream is loaded.
+    fn full_ring() -> Vec<u8> {
+        let mut bytes = vec![0u8; crate::shm::LAYOUT_BYTES];
+        let write = |bytes: &mut [u8], index: usize, tick: u64, color: u32| {
+            let base = RECORD0 + index * STRIDE;
+            bytes[base + TICK..base + TICK + 8].copy_from_slice(&tick.to_le_bytes());
+            for cell in 0..ROWS * COLS {
+                let offset = base + GRID + cell * 4;
+                bytes[offset..offset + 4].copy_from_slice(&color.to_le_bytes());
+            }
+        };
+        bytes[0..4].copy_from_slice(&2u32.to_le_bytes()); // next write slot 2
+        write(&mut bytes, 0, 100, 0x0000_00ff);
+        write(&mut bytes, 1, 200, 0x00ff_0000);
+        bytes
+    }
+
+    #[test]
+    fn the_reader_accepts_the_known_ring_and_reports_its_fingerprint() {
+        let decoder = Decoder { keystream: None };
+        let (matrix, probe, encoding) =
+            read_keyboard_checked(&full_ring(), "synthetic", &decoder).unwrap();
+        assert_eq!(matrix.get(0, 0), 0x00ff_0000, "slot 1 is newest");
+        assert_eq!(probe.newest_tick, 200);
+        assert_eq!(probe.layout, crate::shm::LAYOUT_ID);
+        assert_eq!(encoding, ColourEncoding::Obfuscated);
+        assert_eq!(probe.fingerprint.section_bytes, crate::shm::LAYOUT_BYTES);
+    }
+
+    #[test]
+    fn the_reader_refuses_an_inconsistent_ring_instead_of_decoding_it() {
+        let mut bytes = full_ring();
+        // Claim slot 0 is newest while slot 1 still carries the higher tick.
+        bytes[0..4].copy_from_slice(&1u32.to_le_bytes());
+        let decoder = Decoder { keystream: None };
+        let error = read_keyboard_checked(&bytes, "synthetic", &decoder).unwrap_err();
+        assert!(
+            matches!(error, ShmError::HeaderTickMismatch { .. }),
+            "got {error:?}"
+        );
+    }
+
+    #[test]
+    fn a_decoded_colour_outside_the_documented_packing_is_refused() {
+        let mut bytes = full_ring();
+        // Put a non-zero top byte into every cell of the live slot.
+        let base = RECORD0 + STRIDE + GRID;
+        for cell in 0..ROWS * COLS {
+            let offset = base + cell * 4;
+            bytes[offset..offset + 4].copy_from_slice(&0x0100_0000u32.to_le_bytes());
+        }
+        let decoder = Decoder {
+            keystream: Some([0u8; KEYSTREAM_LEN]),
+        };
+        let error = read_keyboard_checked(&bytes, "synthetic", &decoder).unwrap_err();
+        assert!(
+            matches!(
+                error,
+                ShmError::InvalidColour { row: 0, col: 0, value: 0x0100_0000 }
+            ),
+            "got {error:?}"
+        );
+    }
+
+    #[test]
+    fn the_reader_refuses_a_ring_with_a_different_size() {
+        let mut bytes = full_ring();
+        bytes.truncate(crate::shm::LAYOUT_BYTES - 8);
+        let decoder = Decoder { keystream: None };
+        let error = read_keyboard_checked(&bytes, "synthetic", &decoder).unwrap_err();
+        assert!(matches!(error, ShmError::TooSmall { .. }), "got {error:?}");
     }
 }

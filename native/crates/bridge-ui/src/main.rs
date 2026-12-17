@@ -1402,6 +1402,12 @@ impl MainWindow {
                 TextBlock::new().text(ui.host_notice.as_str()),
             ));
         }
+        if ui.writes_paused {
+            children.push(card_body(
+                "写入已暂停 / Writes paused",
+                TextBlock::new().text(ui.write_pause_notice.as_str()),
+            ));
+        }
         children.push(TextBlock::new().text("桥接状态 / Bridge status").font_size(18.0).into());
 
         let t = |i: usize| -> View {

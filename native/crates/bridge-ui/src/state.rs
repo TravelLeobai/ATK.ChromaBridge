@@ -10,6 +10,16 @@ use std::time::Instant;
 
 pub const UNKNOWN: &str = "未知（后台未上报）";
 
+/// Explanation shown while the host has paused colour writes after repeated
+/// HID failures. The bridge retries by itself once the pause expires, so the
+/// text names the likely cause instead of asking for a restart.
+pub fn write_pause_notice(remaining_secs: u64) -> String {
+    let seconds = remaining_secs.max(1);
+    format!(
+        "另一个程序（例如 ATK Hub）可能正占用键盘的 HID 句柄，连续多次写入失败后桥接已暂停写入，约 {seconds} 秒后自动重试。请关闭占用键盘的程序。 / Another application (e.g. ATK Hub) may be holding the keyboard's HID handle — writes are paused after repeated failures and will retry in about {seconds} s. Close the application that holds the keyboard."
+    )
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum Tone {
     #[default]
@@ -69,6 +79,13 @@ pub struct UiState {
     pub session_traffic: String,
     pub atk_summary: String,
     pub paused: bool,
+    /// True while the host has paused colour writes after repeated HID
+    /// failures (another application may hold the keyboard).
+    pub writes_paused: bool,
+    /// Seconds left in the host's write pause, as last reported.
+    pub write_pause_remaining_secs: u64,
+    /// Bilingual explanation shown in the Overview banner and control tile.
+    pub write_pause_notice: String,
     pub autostart: bool,
 
     // ---- overview status tiles ----
@@ -163,6 +180,9 @@ impl UiState {
             session_traffic: "—".into(),
             atk_summary: "—".into(),
             paused: false,
+            writes_paused: false,
+            write_pause_remaining_secs: 0,
+            write_pause_notice: String::new(),
             autostart: false,
             razer_service_value: UNKNOWN.into(),
             razer_service_detail: "后台未上报 / not reported by the host".into(),
@@ -229,6 +249,11 @@ impl UiState {
         self.control_value = UNKNOWN.into();
         self.control_detail = "后台未连接 / the host is not connected".into();
         self.control_tone = Tone::Unknown;
+        // The write-pause notice belongs to the last status; without a host
+        // there is nothing to say about it.
+        self.writes_paused = false;
+        self.write_pause_remaining_secs = 0;
+        self.write_pause_notice.clear();
         self.input_fps = "—".into();
         self.output_fps = "—".into();
         self.bridge_latency = "—".into();
@@ -380,6 +405,13 @@ impl UiState {
 
         self.atk_summary = summarise_atk(status.atk.as_ref());
         self.last_error = status.last_error.clone().unwrap_or_default();
+        self.writes_paused = status.writes_paused;
+        self.write_pause_remaining_secs = status.write_pause_remaining_secs;
+        self.write_pause_notice = if status.writes_paused {
+            write_pause_notice(status.write_pause_remaining_secs)
+        } else {
+            String::new()
+        };
         self.autostart = status.autostart;
 
         self.update_device_reality(&status);
@@ -436,6 +468,16 @@ impl UiState {
             self.control_value = "无输出目标 / No output target".into();
             self.control_detail = "没有设备可写，灯效归键盘自身固件 / nothing is being written".into();
             self.control_tone = Tone::Bad;
+            return;
+        }
+        if status.writes_paused {
+            self.control_value = "写入已暂停 / Writes paused".into();
+            self.control_detail = if self.write_pause_notice.is_empty() {
+                write_pause_notice(status.write_pause_remaining_secs)
+            } else {
+                self.write_pause_notice.clone()
+            };
+            self.control_tone = Tone::Warn;
             return;
         }
         let source = status.source.as_ref();
@@ -1015,3 +1057,60 @@ fn process_working_set_mb() -> f64 {
 
 
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bridge_core::engine::BridgeStatus;
+
+    fn status_value(status: &BridgeStatus) -> Value {
+        serde_json::json!({
+            "op": "status",
+            "status": status,
+            "session_stats": null,
+        })
+    }
+
+    #[test]
+    fn a_paused_write_state_is_shown_as_a_warning_with_advice() {
+        let mut ui = UiState::new();
+        let status = BridgeStatus {
+            connected: true,
+            writes_paused: true,
+            write_pause_remaining_secs: 5,
+            last_error: Some(bridge_core::engine::WRITE_PAUSE_REASON.into()),
+            ..Default::default()
+        };
+        ui.apply_status(status_value(&status));
+
+        assert!(ui.writes_paused);
+        assert_eq!(ui.control_value, "写入已暂停 / Writes paused");
+        assert_eq!(ui.control_tone, Tone::Warn);
+        assert!(ui.control_detail.contains("ATK Hub"));
+        assert!(ui.write_pause_notice.contains("5 秒"));
+        assert!(ui.last_error.contains("writes paused"));
+    }
+
+    #[test]
+    fn a_healthy_status_clears_the_pause_notice() {
+        let mut ui = UiState::new();
+        let paused = BridgeStatus {
+            connected: true,
+            writes_paused: true,
+            write_pause_remaining_secs: 3,
+            ..Default::default()
+        };
+        ui.apply_status(status_value(&paused));
+        assert!(ui.writes_paused);
+
+        let healthy = BridgeStatus {
+            connected: true,
+            ..Default::default()
+        };
+        ui.apply_status(status_value(&healthy));
+
+        assert!(!ui.writes_paused);
+        assert!(ui.write_pause_notice.is_empty());
+        assert_ne!(ui.control_value, "写入已暂停 / Writes paused");
+    }
+}

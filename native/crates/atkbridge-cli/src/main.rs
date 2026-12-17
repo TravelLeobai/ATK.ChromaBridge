@@ -52,6 +52,8 @@ struct Options {
     hold_ms: u64,
     /// `--state-file` for the key-restore transaction's durable original state.
     state_file: Option<PathBuf>,
+    /// `--burst` for velota-test pipeline: frames sent in one pipelined batch.
+    burst: usize,
 }
 
 impl Default for Options {
@@ -75,6 +77,7 @@ impl Default for Options {
             simulator: false,
             hold_ms: 5000,
             state_file: None,
+            burst: 2,
         }
     }
 }
@@ -144,6 +147,13 @@ fn main() {
             "--state-file" => {
                 index += 1;
                 options.state_file = args.get(index).map(PathBuf::from);
+            }
+            "--burst" => {
+                index += 1;
+                options.burst = args
+                    .get(index)
+                    .and_then(|value| value.parse().ok())
+                    .unwrap_or(2);
             }
             "--monitor" => {
                 index += 1;
@@ -427,8 +437,13 @@ fn print_help() {
                         never falls back to the simulator silently\n\
       key-light <key>   read one key's stored colour (read-only, real device;\n\
                         --simulator reads the simulator explicitly)\n\
-      velota-test esc|contrast|live FILE --require-real --allow-write --state-file PATH\n\
+      velota-test esc|contrast|live FILE|plane FILE|gamma [L1,L2,...]\n\
+                    --require-real --allow-write --state-file PATH\n\
                         FUZZY63 V2 temporary RGB test (5 s maximum).\n\
+                        live: 63 RGB triples from a file modified <900 ms ago.\n\
+                        plane: {{\"upper\":...,\"lower\":...}} per-key plane colours\n\
+                        (63-triple arrays or sparse key->colour maps).\n\
+                        gamma: contiguous gray blocks, default 16,32,64,128,192,255.\n\
       key-restore [key] [rrggbb] [--allow-write]\n\
                         single-key restore transaction: persist original state,\n\
                         one test write, readback, hold <=5s, automatic restore\n\
@@ -457,6 +472,7 @@ fn print_help() {
                              skips HID enumeration entirely. Mutually exclusive\n\
                              with --require-real\n\
       --hold-ms <n>          key-restore hold time, capped at 5000 (default 5000)\n\
+      --burst <n>            velota-test pipeline frames per overlapped batch, 1..=4 (default 2)\n\
       --state-file <path>    key-restore durable original-state file\n\
                              (default key-restore-state.json in the cwd)\n\n\
     Every --json result carries provenance: backend (real/simulator),\n\
@@ -1003,32 +1019,37 @@ Shared-memory ring:"
         }
     }
 
-    if let Ok((matrix, probe, encoding)) = chroma_backend::shm::read_keyboard_with_encoding() {
-        println!("\nShared-memory keyboard read: OK");
-        println!(
-            "  section {} ({} bytes), newest tick {}",
-            probe.section_name, probe.section_size, probe.newest_tick
-        );
-        println!(
-            "  top row: {:06x} {:06x} {:06x} ...",
-            matrix.to_rgb(0, 0),
-            matrix.to_rgb(0, 1),
-            matrix.to_rgb(0, 2)
-        );
-        println!("  colour encoding: {encoding:?}");
-        if encoding == chroma_backend::ring::ColourEncoding::Obfuscated {
+    match chroma_backend::shm::read_keyboard_with_encoding() {
+        Ok((matrix, probe, encoding)) => {
+            println!("\nShared-memory keyboard read: OK");
             println!(
-                "  note: colour fields are XOR-obfuscated per record. Set ATK_CHROMA_KEYSTREAM to a"
+                "  section {} ({} bytes), newest tick {}, layout {}",
+                probe.section_name, probe.section_size, probe.newest_tick, probe.layout
             );
+            println!("  fingerprint: {}", probe.fingerprint.describe());
             println!(
-                "        512-byte table to decode them; until then these words are ciphertext."
+                "  top row: {:06x} {:06x} {:06x} ...",
+                matrix.to_rgb(0, 0),
+                matrix.to_rgb(0, 1),
+                matrix.to_rgb(0, 2)
             );
+            println!("  colour encoding: {encoding:?}");
+            if encoding == chroma_backend::ring::ColourEncoding::Obfuscated {
+                println!(
+                    "  note: colour fields are XOR-obfuscated per record. Set ATK_CHROMA_KEYSTREAM to a"
+                );
+                println!(
+                    "        512-byte table to decode them; until then these words are ciphertext."
+                );
+            }
+            if matrix.is_uniform() {
+                println!("  note: the grid is uniform, so no application is driving it right now");
+            }
         }
-        if matrix.is_uniform() {
-            println!("  note: the grid is uniform, so no application is driving it right now");
+        Err(error) => {
+            println!("\nShared-memory keyboard read: unavailable");
+            println!("  reason: {error}");
         }
-    } else {
-        println!("\nShared-memory keyboard read: unavailable");
     }
 
     println!("\nNotes:");

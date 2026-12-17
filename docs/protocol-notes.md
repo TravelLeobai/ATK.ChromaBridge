@@ -136,6 +136,22 @@ stride 0xB98, ring depth 10, record0 offset 8
 参考格式描述来自 RazerSdkReader 与 OpenSynapse 的公开笔记；OpenSynapse 是
 AGPL-3.0，这里只参考格式说明，没有复制其代码。
 
+#### 3.2.1 结构校验与失效降级（雷云版本韧性）
+
+- **已知布局指纹**：`chroma4-keyboard-6x22-v1` = 29688 字节、stride `0xB98`、
+  depth 10、record0 8、grid 6×22 @+0x4C、tick @+0xB90。`Probe`/诊断会输出
+  `LayoutFingerprint`（布局 id、尺寸、head、保留头字、各偏移）；段尺寸不等于
+  29688 即报告 `UnsupportedLayout`（疑似不同 Synapse/共享内存版本），不再按旧
+  偏移硬读。
+- **时间戳/序号**：任一槽 tick 超过 `0x7FFF_FFFF_FFFF_FFFF` 视为损坏
+  （`ImplausibleTick`）；读色路径要求头部指向的 live 槽有帧（`NoFrameInLiveSlot`），
+  且不得有其他槽 tick 比它更新（`HeaderTickMismatch`）。全零环在能力探测里是
+  「可读但空闲」，在读色路径里是「无帧」而不是黑色。
+- **ChromaSource 降级**：结构校验失败、颜色混淆（无 keystream）、矩阵形状不符、
+  tick 回退都会把源标为 `available=false` 并带 `reason`；1 秒内保持上一有效帧，
+  之后返回 `Unavailable`，engine 走 `Deferred` 停止写入，键盘保持最后画面。
+  不切换到模拟源，也不发明 fallback 设置。
+
 ### 3.3 颜色打包
 
 雷蛇用 `0x00BBGGRR`（低字节是 R）。`chroma-backend::RazerMatrix::to_rgb`

@@ -138,6 +138,61 @@ impl Default for SourceSettings {
     }
 }
 
+/// Default priority multiplier for the main key LEDs (upper light position).
+pub const DEFAULT_MAIN_KEY_WEIGHT: f32 = 1.0;
+/// Default priority multiplier for the ambient/accent LEDs (lower light position).
+pub const DEFAULT_AMBIENT_WEIGHT: f32 = 0.5;
+/// Upper bound a hand-edited weight is clamped to.
+pub const MAX_LED_WEIGHT: f32 = 4.0;
+
+/// Relative write priority of each LED class when the budget cannot cover a
+/// whole frame.
+///
+/// Priority score = squared RGB change × the class weight, so a main-key LED
+/// with the same change as an ambient LED is written first as long as
+/// `main-key > ambient`. A weight of 0 keeps the class in the queue but below
+/// every class with a positive weight. Both weights are clamped to
+/// `0.0..=4.0`; non-finite values fall back to the defaults.
+///
+/// The class itself is derived from the device model (see
+/// `bridge-core::engine::classify_frame_led`): a key's `ledUpper` LED is a
+/// main-key LED, its `ledLower` LED is an ambient/accent LED, and an LED not
+/// owned by any key is ambient as well.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "kebab-case")]
+pub struct LightingWeights {
+    pub main_key: f32,
+    pub ambient: f32,
+}
+
+impl Default for LightingWeights {
+    fn default() -> Self {
+        Self {
+            main_key: DEFAULT_MAIN_KEY_WEIGHT,
+            ambient: DEFAULT_AMBIENT_WEIGHT,
+        }
+    }
+}
+
+impl LightingWeights {
+    /// The weight actually used by the engine, sanitised for hand-edited JSON.
+    pub fn main_key_weight(&self) -> f32 {
+        sanitize_weight(self.main_key, DEFAULT_MAIN_KEY_WEIGHT)
+    }
+
+    pub fn ambient_weight(&self) -> f32 {
+        sanitize_weight(self.ambient, DEFAULT_AMBIENT_WEIGHT)
+    }
+}
+
+fn sanitize_weight(value: f32, fallback: f32) -> f32 {
+    if value.is_finite() {
+        value.clamp(0.0, MAX_LED_WEIGHT)
+    } else {
+        fallback
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct LightingSettings {
@@ -148,6 +203,10 @@ pub struct LightingSettings {
     pub write_budget: usize,
     /// Send every LED every frame instead of a diff. Only useful for diagnosis.
     pub full_frame: bool,
+    /// Per-class priority weights for the per-LED write budget.
+    /// Missing from older settings files; defaults keep the old ordering on
+    /// single-LED boards and favour main keys on dual-LED boards.
+    pub weights: LightingWeights,
     pub enabled: bool,
 }
 
@@ -159,6 +218,7 @@ impl Default for LightingSettings {
             dual_led: DualLedMode::SameColor,
             write_budget: default_budget(),
             full_frame: false,
+            weights: LightingWeights::default(),
             enabled: true,
         }
     }
@@ -275,6 +335,8 @@ impl Settings {
             self.schema = SCHEMA;
         }
         self.lighting.write_budget = self.lighting.write_budget.clamp(1, 512);
+        self.lighting.weights.main_key = self.lighting.weights.main_key_weight();
+        self.lighting.weights.ambient = self.lighting.weights.ambient_weight();
         self.lighting.color.brightness = self.lighting.color.brightness.clamp(0.0, 2.0);
         self.lighting.color.saturation = self.lighting.color.saturation.clamp(0.0, 2.0);
         self.lighting.color.gamma = self.lighting.color.gamma.clamp(0.4, 2.6);
@@ -351,6 +413,62 @@ mod tests {
         assert_eq!(loaded.source.kind, SourceKind::Screen);
         assert_eq!(loaded.lighting.target_fps, TargetFps::Fps60);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn lighting_weights_default_to_main_keys_first_and_serialize_kebab_case() {
+        let settings = Settings::default();
+        assert_eq!(settings.lighting.weights.main_key, 1.0);
+        assert_eq!(settings.lighting.weights.ambient, 0.5);
+        assert!(
+            settings.lighting.weights.main_key > settings.lighting.weights.ambient,
+            "the default must favour main keys"
+        );
+
+        let value = serde_json::to_value(&settings).unwrap();
+        let weights = &value["lighting"]["weights"];
+        assert_eq!(weights["main-key"], 1.0);
+        assert_eq!(weights["ambient"], 0.5);
+        assert!(weights.get("main_key").is_none());
+    }
+
+    #[test]
+    fn an_old_settings_file_without_weights_still_loads() {
+        let mut value = serde_json::to_value(Settings::default()).unwrap();
+        value["lighting"]
+            .as_object_mut()
+            .unwrap()
+            .remove("weights")
+            .expect("the default serialisation has weights");
+        let text = serde_json::to_string(&value).unwrap();
+
+        let parsed: Settings = serde_json::from_str(&text).unwrap();
+        assert_eq!(parsed.lighting.weights, LightingWeights::default());
+        assert_eq!(parsed.lighting.write_budget, default_budget());
+    }
+
+    #[test]
+    fn partially_specified_weights_keep_the_other_default() {
+        let text = r#"{ "schema": 1, "lighting": { "weights": { "main-key": 2.0 } } }"#;
+        let parsed: Settings = serde_json::from_str(text).unwrap();
+        assert_eq!(parsed.lighting.weights.main_key, 2.0);
+        assert_eq!(parsed.lighting.weights.ambient, DEFAULT_AMBIENT_WEIGHT);
+    }
+
+    #[test]
+    fn weights_a_hand_edited_file_got_wrong_are_clamped() {
+        let mut settings = Settings::default();
+        settings.lighting.weights.main_key = 100.0;
+        settings.lighting.weights.ambient = -3.0;
+        let migrated = settings.clone().migrate();
+        assert_eq!(migrated.lighting.weights.main_key, MAX_LED_WEIGHT);
+        assert_eq!(migrated.lighting.weights.ambient, 0.0);
+
+        settings.lighting.weights.main_key = f32::NAN;
+        settings.lighting.weights.ambient = f32::INFINITY;
+        let migrated = settings.migrate();
+        assert_eq!(migrated.lighting.weights.main_key, DEFAULT_MAIN_KEY_WEIGHT);
+        assert_eq!(migrated.lighting.weights.ambient, DEFAULT_AMBIENT_WEIGHT);
     }
 
     #[test]

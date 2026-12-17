@@ -15,6 +15,7 @@
 mod autostart;
 mod chroma_access;
 mod logbuf;
+mod notice;
 mod pipe;
 mod shutdown;
 mod tray;
@@ -226,12 +227,16 @@ fn main() -> anyhow::Result<()> {
     );
 
     let (commands, receivers) = channel();
+    // Written by the worker at the write-pause transition; read by the tray
+    // timer to refresh the tooltip.
+    let tray_notice = notice::TrayNotice::new();
     let worker_context = worker::WorkerContext {
         settings: settings.clone(),
         settings_dir: args.settings_dir.clone(),
         models: models.clone(),
         logs: logs.clone(),
         log_path: log_path.clone(),
+        tray_notice: tray_notice.clone(),
     };
     let worker_thread = std::thread::Builder::new()
         .name("bridge-worker".into())
@@ -335,6 +340,7 @@ fn main() -> anyhow::Result<()> {
             bridge_core::VERSION,
             settings.source.kind.label()
         ),
+        notice: tray_notice,
         commands: commands.clone(),
     });
 
