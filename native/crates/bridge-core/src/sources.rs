@@ -739,6 +739,16 @@ impl Source for LampArrayFrames {
                     // work: leave the colours alone and say so.
                     self.repeated_snapshot_reads += 1;
                     self.detail = format!("frame {} is unchanged", frame.frame_sequence);
+                    if let Some(last) = self.last_new_at {
+                        let age = now.saturating_duration_since(last);
+                        if age > Duration::from_secs(2) {
+                            self.detail = format!(
+                                "{} (stale: no new frame for {} ms)",
+                                self.detail,
+                                age.as_millis()
+                            );
+                        }
+                    }
                     let per_key = if self.last_colours.len() == model.keys.len() {
                         self.last_colours.clone()
                     } else {
@@ -950,7 +960,22 @@ mod lamp_array_tests {
             "the reason has to say why"
         );
     }
+    #[test]
+    fn the_mock_lamp_array_source_reports_itself_simulated() {
+        let source = LampArrayFrames::mock();
+        let status = source.status();
+        assert!(status.simulated, "a mock-backed source must not pass for hardware");
+        assert!(status.available);
+    }
+
+    #[test]
+    fn a_driver_backed_lamp_array_source_is_not_simulated() {
+        use crate::driver_ipc::UnavailableDriverClient;
+        let source = super::LampArrayFrames::new(Box::new(UnavailableDriverClient::new()));
+        assert!(!source.status().simulated);
+    }
 }
+
 
 
 
