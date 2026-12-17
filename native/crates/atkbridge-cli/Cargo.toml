@@ -32,6 +32,7 @@ windows = { workspace = true, features = [
     "Foundation_Collections",
     "UI",
     "Win32_UI_WindowsAndMessaging",
+    "Win32_UI_Input_KeyboardAndMouse",
     "Win32_Graphics_Gdi",
     "Win32_System_RemoteDesktop",
     "Win32_System_StationsAndDesktops",

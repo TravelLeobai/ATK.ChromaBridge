@@ -227,6 +227,7 @@ impl AtkSession {
         &mut self,
         frame: &[u8],
     ) -> Result<[u8; proto::ATK_FRAME_LENGTH], TransportError> {
+        self.protect_indicators(frame)?;
         // Reads pass straight through; writes are gated.
         let is_write = matches!(
             frame.first(),
@@ -268,8 +269,26 @@ impl AtkSession {
         }
     }
 
+    // Velota HUB uses 0x4B for persistent Caps Lock / Windows lock
+    // indicators. A logical lamp index must never address that channel.
+    fn protect_indicators(&self, frame: &[u8]) -> Result<(), TransportError> {
+        if self.real_velota()
+            && frame.starts_with(&[proto::command::SET_KEYBOARD_VALUE, proto::ATK_CUSTOM_ID, proto::channel::KEY_LIGHT])
+        {
+            return Err(TransportError::Refused(
+                "FUZZY63 V2: 0x4B controls lock indicators, not pixels".into(),
+            ));
+        }
+        Ok(())
+    }
+
+    fn real_velota(&self) -> bool {
+        !self.info.simulated && (self.info.vendor_id, self.info.product_id) == (0x373b,0x12a6)
+    }
+
     /// Exchange a lighting write with the short write timeout and no retry.
     pub fn write(&mut self, frame: &[u8]) -> Result<(), TransportError> {
+        self.protect_indicators(frame)?;
         self.policy
             .check(frame)
             .map_err(|denied| TransportError::Refused(denied.to_string()))?;
@@ -466,6 +485,15 @@ impl AtkSession {
     /// every frame.
     pub fn write_color_report(&mut self, report: &[u8]) -> Result<(), TransportError> {
         let limit = self.transport.output_report_len() as usize;
+        if self.real_velota() {
+            self.verify_target()?;
+            if limit != 385 || !proto::velota::valid_stream_report(report) {
+                return Err(TransportError::Refused("invalid Velota RGB stream report".into()));
+            }
+            if !self.limiter.try_acquire(Instant::now()) {
+                return Err(TransportError::Busy);
+            }
+        }
         if report.len() > limit {
             return Err(TransportError::Protocol(format!(
                 "a {}-byte colour report does not fit the {}-byte endpoint",
@@ -648,6 +676,20 @@ mod tests {
             mock.set_identity(identity);
         }
         mock
+    }
+
+    #[test]
+    fn fuzzy_indicators_are_not_per_pixel_leds() {
+        let mut s = AtkSession::new(
+            Box::new(mock_with_identity(Some(matching_identity()))),
+            SafetyPolicy::default(), real_info(),
+        );
+        for slot in [0,1,2,28,62] {
+            let packet = proto::build_set_key_light(slot, proto::Rgb::WHITE).unwrap();
+            assert!(matches!(s.write_led(slot, proto::Rgb::WHITE), Err(TransportError::Refused(_))));
+            assert!(matches!(s.exchange(&packet), Err(TransportError::Refused(_))));
+        }
+        assert_eq!(s.stats().reports_written,0);
     }
 
     #[test]

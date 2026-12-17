@@ -106,6 +106,7 @@ impl Verification {
 
 /// Command ids. Reads are always allowed; the safety policy gates writes.
 pub mod rgb_stream;
+pub mod velota;
 
 pub mod command {
     pub const GET_PROTOCOL_VERSION: u8 = 0x01;

@@ -10,6 +10,7 @@ mod backend;
 mod lamparray_cmd;
 mod lamparray_test_cmd;
 mod restore;
+mod velota;
 
 use atk_hid::error::TransportError;
 use atk_hid::record::Recording;
@@ -212,6 +213,7 @@ fn main() {
         "light" => cmd_light(&options, &positional),
         "key-light" => cmd_key_light(&options, &positional),
         "key-restore" => cmd_key_restore(&options, &positional),
+        "velota-test" => velota::run(&options, &positional),
         "glow" => cmd_glow(&options, &positional),
         "models" => cmd_models(&options),
         "probe" => cmd_probe(&options),
@@ -425,6 +427,8 @@ fn print_help() {
                         never falls back to the simulator silently\n\
       key-light <key>   read one key's stored colour (read-only, real device;\n\
                         --simulator reads the simulator explicitly)\n\
+      velota-test esc|contrast|live FILE --require-real --allow-write --state-file PATH\n\
+                        FUZZY63 V2 temporary RGB test (5 s maximum).\n\
       key-restore [key] [rrggbb] [--allow-write]\n\
                         single-key restore transaction: persist original state,\n\
                         one test write, readback, hold <=5s, automatic restore\n\

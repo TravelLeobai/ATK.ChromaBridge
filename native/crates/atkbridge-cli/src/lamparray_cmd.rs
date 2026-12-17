@@ -45,6 +45,7 @@ DIAGNOSTIC COMMANDS (read-only):
     status                  one line: how many, how many keyboards, project device present
     monitor [seconds]       re-enumerate once a second and report hot-plug changes
     driver-snapshot --json  read VHF diagnostics, state and the current virtual frame
+    studio-relay            sample calibrated Studio preview to verified virtual VHF for 12 s
 
 M3 TEST COMMANDS (virtual LampArray device ONLY):
     test-pattern            write a deterministic per-lamp RGB pattern
@@ -128,6 +129,9 @@ pub fn run_with_options(
         "inspect" | "info" => command_inspect(rest),
         "status" => command_status(),
         "monitor" => command_monitor(rest),
+        "studio-relay" if rest.is_empty() && !test_options.mock => {
+            crate::lamparray_test_cmd::studio::relay()
+        }
         "driver-snapshot" if rest.is_empty() && !test_options.mock => {
             crate::lamparray_test_cmd::driver_snapshot()
         }

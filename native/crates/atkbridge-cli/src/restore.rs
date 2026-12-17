@@ -476,6 +476,9 @@ mod tests {
     /// matching live identity: exercises the same identity gate a real handle
     /// would, without any hardware.
     fn fake_real_session() -> (AtkSession, atk_hid::mock::MockHandle) {
+        // A synthetic legacy board supporting per-key 0x4B. On Velota
+        // 0x12a6 the indicator guard must reject this before the hold.
+        const LEGACY_TEST_PID: u16 = 0xfefe;
         let mut mock = MockTransport::new(MockConfig {
             latency: Duration::from_micros(10),
             jitter: Duration::ZERO,
@@ -484,7 +487,7 @@ mod tests {
         });
         mock.set_identity(DeviceIdentity {
             vendor_id: 0x373b,
-            product_id: 0x12a6,
+            product_id: LEGACY_TEST_PID,
             usage_page: 0xff60,
             usage: 0x0061,
             output_report_len: 385,
@@ -492,7 +495,7 @@ mod tests {
         let handle = mock.handle();
         let info = SessionInfo {
             vendor_id: 0x373b,
-            product_id: 0x12a6,
+            product_id: LEGACY_TEST_PID,
             usage_page: 0xff60,
             usage: 0x0061,
             simulated: false,

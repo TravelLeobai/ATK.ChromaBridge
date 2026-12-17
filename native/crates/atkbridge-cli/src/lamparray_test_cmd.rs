@@ -31,6 +31,7 @@ use crate::lamparray_cmd::{
     KIND_KEYBOARD, PROJECT_VIRTUAL_CONTAINER, PROJECT_VIRTUAL_HARDWARE_HINT,
 };
 
+pub(crate) mod studio;
 const DEFAULT_ANIMATION_FPS: u32 = 30;
 const MIN_ANIMATION_FPS: u32 = 1;
 const MAX_ANIMATION_FPS: u32 = 60;
