@@ -865,6 +865,45 @@ pub fn decode_frame(bytes: &[u8]) -> Result<DriverFrame, DriverError> {
 }
 
 // ---------------------------------------------------------------------------
+// ATK_VLAMP_VHF_DIAGNOSTICS -- independent of the frame sequence and ABI header
+// ---------------------------------------------------------------------------
+
+pub const VHF_DIAGNOSTICS_BYTES: usize = 40;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VhfDiagnostics {
+    pub sequence: u32,
+    pub get_feature: u32,
+    pub set_feature: u32,
+    pub write_report: u32,
+    pub last_report_id: u32,
+    pub last_len: u32,
+    pub last_completion: i32,
+    pub vhf_return: i32,
+    pub last_stage: u32,
+}
+
+/// The driver samples these fields without FrameLock. A sequence increase alone
+/// can be a read, and the last report can change again after releasing control.
+pub fn decode_vhf_diagnostics(bytes: &[u8]) -> Result<VhfDiagnostics, DriverError> {
+    let r = Reader::new(bytes, "ATK_VLAMP_VHF_DIAGNOSTICS");
+    r.slice(0, VHF_DIAGNOSTICS_BYTES)?;
+    r.size_exactly(VHF_DIAGNOSTICS_BYTES)?;
+    Ok(VhfDiagnostics {
+        sequence: r.u32(4)?,
+        get_feature: r.u32(8)?,
+        set_feature: r.u32(12)?,
+        write_report: r.u32(16)?,
+        last_report_id: r.u32(20)?,
+        last_len: r.u32(24)?,
+        last_completion: r.i32(28)?,
+        vhf_return: r.i32(32)?,
+        last_stage: r.u32(36)?,
+    })
+}
+
+// ---------------------------------------------------------------------------
 // ATK_VLAMP_STATE -- IOCTL_ATK_VLAMP_GET_STATE
 // ---------------------------------------------------------------------------
 
@@ -1696,6 +1735,9 @@ pub mod ioctl {
     /// `IOCTL_ATK_VLAMP_GET_DESCRIPTOR`.
     pub const GET_DESCRIPTOR: u32 =
         ctl_code(FILE_DEVICE_UNKNOWN, 0x805, METHOD_BUFFERED, FILE_READ_DATA);
+    /// Read-only VHF callback counters. Does not consume or modify a frame.
+    pub const GET_DIAGNOSTICS: u32 =
+        ctl_code(FILE_DEVICE_UNKNOWN, 0x806, METHOD_BUFFERED, FILE_READ_DATA);
 
     /// `ATK_VLAMP_DEVICE_INTERFACE_GUID` in the byte order a `GUID` has in
     /// memory: `Data1`, `Data2` and `Data3` little-endian, `Data4` as written.
@@ -1761,6 +1803,24 @@ pub mod windows_client_notes {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn vhf_diagnostics_are_not_abi_prefixed_and_short_reads_are_rejected() {
+        // Ten 32-bit words from AtkLampArrayIoctl.h. Word 1 is the callback
+        // sequence, *not* AbiVersion. LastCompletionStatus is signed.
+        let mut bytes: Vec<u8> = [40u32, 139, 64, 75, 0, 4, 51, 0xc000000d, 259, 3]
+            .into_iter().flat_map(u32::to_le_bytes).collect();
+        assert_eq!(ioctl::GET_DIAGNOSTICS, 0x226018);
+        for len in 0..40 {
+            assert!(matches!(decode_vhf_diagnostics(&bytes[..len]), Err(DriverError::Truncated { .. })));
+        }
+        let diag = decode_vhf_diagnostics(&bytes).unwrap();
+        assert_eq!((diag.sequence, diag.get_feature, diag.set_feature, diag.write_report), (139, 64, 75, 0));
+        assert_eq!((diag.last_report_id, diag.last_len), (4, 51));
+        assert_eq!((diag.last_completion, diag.vhf_return, diag.last_stage), (-1073741811, 259, 3));
+        bytes[0] = 36;
+        assert!(matches!(decode_vhf_diagnostics(&bytes), Err(DriverError::WrongSize { .. })));
+    }
 
     fn rgb(index: u8) -> [u8; 3] {
         [index, index.wrapping_mul(3), 255u8.wrapping_sub(index)]

@@ -19,6 +19,14 @@ pub const LAMP_ENTRY_BYTES: usize = 6;
 /// Report size for the multi-update report, including the report ID.
 pub const MULTI_UPDATE_REPORT_BYTES: usize = 1 + 1 + 1 + MULTI_UPDATE_SLOTS * LAMP_ENTRY_BYTES;
 
+/// Levels of overall (colour-independent) intensity this device supports.
+///
+/// HUTRR84 3.2.5: Red/Green/Blue 255 + IntensityLevelCount 1 is "an RGB lamp
+/// that supports 16,777,216 unique colors". Declaring 255 made Windows split
+/// overall brightness out of the colour (M3 2026-12-17: #500000 came back as
+/// #ff0000), while the device has no separate intensity gain to apply.
+pub const INTENSITY_LEVEL_COUNT: u8 = 1;
+
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ReportError {
     #[error("report is empty")]
@@ -100,7 +108,7 @@ pub fn encode_attributes_response(response: &AttributesResponse) -> Vec<u8> {
     report[23] = 255; // RedLevelCount
     report[24] = 255; // GreenLevelCount
     report[25] = 255; // BlueLevelCount
-    report[26] = 255; // IntensityLevelCount
+    report[26] = INTENSITY_LEVEL_COUNT; // RGB-only: no separate overall brightness levels
     report[27] = 1; // IsProgrammable
     report[28] = response.input_binding as u8;
     report
@@ -472,6 +480,30 @@ mod tests {
             decode_control(&[report_id::CONTROL]).unwrap_err(),
             ReportError::Truncated { .. }
         ));
+    }
+
+    #[test]
+    fn attributes_declare_rgb_only_lamp_with_single_intensity_level() {
+        // HUTRR84 3.2.5: 255/255/255 channels with IntensityLevelCount 1 is the
+        // "RGB lamp that supports 16,777,216 unique colors" - no separate overall
+        // brightness control. Declaring 255 made Windows split overall brightness
+        // out of the colour (M3 2026-12-17: #500000 came back as #ff0000).
+        let response = AttributesResponse {
+            lamp_id: 0,
+            x: 0,
+            y: 0,
+            z: 0,
+            purposes: crate::purpose::KEY_BACKLIGHT,
+            update_latency_us: 4000,
+            input_binding: 0,
+        };
+        let report = encode_attributes_response(&response);
+        assert_eq!([report[23], report[24], report[25]], [255, 255, 255]);
+        assert_eq!(
+            report[26], 1,
+            "IntensityLevelCount must be 1 for an RGB-only lamp"
+        );
+        assert_eq!(report[27], 1);
     }
 
     #[test]

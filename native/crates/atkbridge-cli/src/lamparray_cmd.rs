@@ -25,7 +25,8 @@
 #![allow(dead_code)]
 
 use std::collections::BTreeSet;
-use std::time::Duration;
+use std::time::{Duration, Instant};
+use windows_future::{AsyncStatus, IAsyncOperation};
 
 use windows::core::{Interface, HSTRING};
 use windows::Devices::Enumeration::DeviceInformation;
@@ -43,17 +44,20 @@ DIAGNOSTIC COMMANDS (read-only):
     inspect <index|id>      geometry and per-lamp capabilities of one device
     status                  one line: how many, how many keyboards, project device present
     monitor [seconds]       re-enumerate once a second and report hot-plug changes
+    driver-snapshot --json  read VHF diagnostics, state and the current virtual frame
 
 M3 TEST COMMANDS (virtual LampArray device ONLY):
     test-pattern            write a deterministic per-lamp RGB pattern
     test-gradient           write a smooth RGB rainbow gradient
     test-animation [--fps N] [--frames N]
                             write a 30-60 fps multi-frame animation
-    verify-roundtrip [--mock] [--topology 63|126]
-                            write a pattern and verify the driver DriverFrame matches
+    verify-roundtrip [--json] [--topology 63|126]
+                            check foreground, write a pattern, verify VHF and fresh RGB
+    verify-roundtrip --mock [--topology 63|126]
+                            in-memory RGB check only, no Windows device access
 
 NOTES:
-    Diagnostic commands are read-only; none of them opens the device or writes a colour.
+    Diagnostic commands query device properties and never write colours.
     M3 test commands strictly verify Hardware ID, Container ID, Keyboard kind, and
     lamp count (63 or 126) and refuse to touch any other LampArray device.";
 
@@ -124,6 +128,12 @@ pub fn run_with_options(
         "inspect" | "info" => command_inspect(rest),
         "status" => command_status(),
         "monitor" => command_monitor(rest),
+        "driver-snapshot" if rest.is_empty() && !test_options.mock => {
+            crate::lamparray_test_cmd::driver_snapshot()
+        }
+        "driver-snapshot" => {
+            Err("usage: atkbridge lamparray driver-snapshot --json (real driver only)".into())
+        }
         "test-pattern" | "test-gradient" | "test-animation" | "verify-roundtrip" => {
             crate::lamparray_test_cmd::run_subcommand(command.as_str(), rest, test_options)
         }
@@ -272,12 +282,31 @@ pub fn selector_text(usage_page: u16, usage_id: u16) -> String {
 /// per result to read the lamp facts. Read-only throughout: nothing here can
 /// change a device's state.
 pub fn enumerate_devices() -> Result<Vec<DeviceSummary>, String> {
+    let mut devices = enumerate_interfaces()?;
+    for summary in &mut devices {
+        let mut problems = summary.error.take().into_iter().collect::<Vec<_>>();
+        match fetch_device(&summary.instance_id) {
+            Ok(array) => read_array_properties(summary, &array, &mut problems),
+            Err(error) => problems.push(error),
+        }
+        if !problems.is_empty() {
+            summary.error = Some(problems.join("; "));
+        }
+        if summary.kind.is_empty() {
+            summary.kind = "unknown".into();
+        }
+    }
+    Ok(devices)
+}
+
+/// PnP metadata only. Writers can reject physical devices and ambiguous
+/// containers before activating any WinRT LampArray.
+pub(crate) fn enumerate_interfaces() -> Result<Vec<DeviceSummary>, String> {
     ensure_winrt();
     let selector = HSTRING::from(selector_text(LAMPARRAY_USAGE_PAGE, LAMPARRAY_USAGE_ID));
-    let collection = DeviceInformation::FindAllAsyncAqsFilter(&selector)
-        .map_err(|error| format!("cannot start the LampArray device query: {error}"))?
-        .join()
-        .map_err(|error| format!("the LampArray device query did not complete: {error}"))?;
+    let query = DeviceInformation::FindAllAsyncAqsFilter(&selector)
+        .map_err(|error| format!("cannot start the LampArray device query: {error}"))?;
+    let collection = await_lighting_op(&query, "FindAllAsync", Duration::from_secs(10), || Ok(()))?;
 
     let count = collection
         .Size()
@@ -285,7 +314,7 @@ pub fn enumerate_devices() -> Result<Vec<DeviceSummary>, String> {
     let mut devices = Vec::with_capacity(count as usize);
     for index in 0..count {
         match collection.GetAt(index) {
-            Ok(info) => devices.push(summarise(&info)),
+            Ok(info) => devices.push(interface_summary(&info)),
             Err(error) => {
                 return Err(format!(
                     "cannot read LampArray device {index} of {count}: {error}"
@@ -384,17 +413,57 @@ pub fn inspect_device(instance_id: &str) -> Result<DeviceDetail, String> {
 
 /// `LampArray.FromIdAsync` — the only way from a device path to a live object.
 pub(crate) fn fetch_device(instance_id: &str) -> Result<LampArray, String> {
+    fetch_device_with_pump(instance_id, || Ok(()))
+}
+
+/// An unavailable session can leave a lighting request pending for minutes.
+/// Keep servicing the writer's window and stop waiting on close or timeout.
+fn await_lighting_op<T: windows::core::RuntimeType>(
+    op: &IAsyncOperation<T>,
+    name: &str,
+    timeout: Duration,
+    mut pump: impl FnMut() -> Result<(), String>,
+) -> Result<T, String> {
+    let start = Instant::now();
+    loop {
+        if let Err(error) = pump() {
+            let _ = op.Cancel();
+            return Err(error);
+        }
+        let status = op
+            .Status()
+            .map_err(|e| format!("{name} status failed: {e}"))?;
+        if status != AsyncStatus::Started {
+            return op
+                .GetResults()
+                .map_err(|e| format!("{name} failed ({status:?}): {e}"));
+        }
+        if start.elapsed() >= timeout {
+            let _ = op.Cancel();
+            return Err(format!(
+                "{name} timed out after {} ms, status=Started",
+                start.elapsed().as_millis()
+            ));
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+pub(crate) fn fetch_device_with_pump(
+    instance_id: &str,
+    pump: impl FnMut() -> Result<(), String>,
+) -> Result<LampArray, String> {
     if instance_id.is_empty() {
         return Err("this entry has no instance id, so it cannot be opened".into());
     }
     let id = HSTRING::from(instance_id);
-    LampArray::FromIdAsync(&id)
-        .map_err(|error| format!("LampArray.FromIdAsync failed for {instance_id}: {error}"))?
-        .join()
-        .map_err(|error| format!("the LampArray at {instance_id} could not be opened: {error}"))
+    let op = LampArray::FromIdAsync(&id)
+        .map_err(|error| format!("LampArray.FromIdAsync failed for {instance_id}: {error}"))?;
+    await_lighting_op(&op, "LampArray.FromIdAsync", Duration::from_secs(12), pump)
+        .map_err(|error| format!("{error} for {instance_id}"))
 }
 
-fn summarise(info: &DeviceInformation) -> DeviceSummary {
+fn interface_summary(info: &DeviceInformation) -> DeviceSummary {
     let mut summary = DeviceSummary::default();
     let mut problems: Vec<String> = Vec::new();
 
@@ -417,34 +486,32 @@ fn summarise(info: &DeviceInformation) -> DeviceSummary {
         Some(PROJECT_VIRTUAL_CONTAINER),
     );
 
-    match fetch_device(&summary.instance_id) {
-        Ok(array) => {
-            match array.LampCount() {
-                Ok(count) => summary.lamp_count = count,
-                Err(error) => problems.push(format!("lamp count: {error}")),
-            }
-            match array.LampArrayKind() {
-                Ok(kind) => {
-                    summary.kind_raw = kind.0;
-                    summary.kind = kind_label(kind.0).to_string();
-                }
-                Err(error) => problems.push(format!("kind: {error}")),
-            }
-            match array.MinUpdateInterval() {
-                Ok(interval) => summary.min_update_interval_ms = timespan_ms(interval.duration),
-                Err(error) => problems.push(format!("minimum update interval: {error}")),
-            }
-        }
-        Err(error) => problems.push(error),
-    }
-
     if !problems.is_empty() {
         summary.error = Some(problems.join("; "));
     }
-    if summary.kind.is_empty() {
-        summary.kind = "unknown".into();
-    }
     summary
+}
+
+pub(crate) fn read_array_properties(
+    summary: &mut DeviceSummary,
+    array: &LampArray,
+    problems: &mut Vec<String>,
+) {
+    match array.LampCount() {
+        Ok(count) => summary.lamp_count = count,
+        Err(error) => problems.push(format!("lamp count: {error}")),
+    }
+    match array.LampArrayKind() {
+        Ok(kind) => {
+            summary.kind_raw = kind.0;
+            summary.kind = kind_label(kind.0).to_string();
+        }
+        Err(error) => problems.push(format!("kind: {error}")),
+    }
+    match array.MinUpdateInterval() {
+        Ok(interval) => summary.min_update_interval_ms = timespan_ms(interval.duration),
+        Err(error) => problems.push(format!("minimum update interval: {error}")),
+    }
 }
 
 /// `System.Devices.ContainerId`, or `Ok(None)` when the device has none.
@@ -954,6 +1021,54 @@ fn yes_no(value: Option<bool>) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn winrt_wait_pumps_the_window_and_can_abort_an_unfinished_open() {
+        use windows_future::IAsyncOperation;
+        let (tx, rx) = std::sync::mpsc::channel::<()>();
+        let op = IAsyncOperation::<i32>::spawn(move || {
+            let _ = rx.recv_timeout(Duration::from_secs(2));
+            Ok(99)
+        });
+        let mut calls = 0;
+        let result = await_lighting_op(&op, "FromIdAsync", Duration::from_secs(1), || {
+            calls += 1;
+            if calls >= 2 {
+                Err("window closed".into())
+            } else {
+                Ok(())
+            }
+        });
+        drop(tx);
+        assert_eq!(result.unwrap_err(), "window closed");
+        assert_eq!(calls, 2);
+    }
+
+    #[test]
+    fn winrt_deadline_stops_a_pending_operation_but_keeps_ready_results_and_errors() {
+        use windows_future::IAsyncOperation;
+        let (tx, rx) = std::sync::mpsc::channel::<()>();
+        let pending = IAsyncOperation::<i32>::spawn(move || {
+            let _ = rx.recv_timeout(Duration::from_secs(2));
+            Ok(12)
+        });
+        let err =
+            await_lighting_op(&pending, "FromIdAsync", Duration::ZERO, || Ok(())).unwrap_err();
+        drop(tx);
+        assert!(
+            err.contains("FromIdAsync") && err.contains("timed out"),
+            "{err}"
+        );
+        let ready = IAsyncOperation::<i32>::ready(Ok(78));
+        assert_eq!(
+            await_lighting_op(&ready, "open", Duration::ZERO, || Ok(())).unwrap(),
+            78
+        );
+        let failed = IAsyncOperation::<i32>::ready(Err(windows::core::Error::from_hresult(
+            windows::core::HRESULT(0x80070005u32 as i32),
+        )));
+        assert!(await_lighting_op(&failed, "open", Duration::from_secs(1), || Ok(())).is_err());
+    }
 
     const HUNTSMAN: &str =
         r"\\?\HID#VID_1532&PID_02A7&MI_04#8&2b1c2d3e&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}";

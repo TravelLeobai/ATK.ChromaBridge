@@ -288,7 +288,7 @@ pub fn classify_driver_error(error: &DriverError) -> ErrorSeverity {
 #[cfg(windows)]
 mod imp {
     use super::{
-        classify_win32_error, ConnectionState, ErrorSeverity, LatestFrameSlot,
+        classify_win32_error, ErrorSeverity, LatestFrameSlot,
         ReconnectStateMachine, WorkerStatus,
     };
     use crate::driver_ipc::{
@@ -764,6 +764,13 @@ mod imp {
             }
         }
 
+        /// Query the same driver handle used for the frame being verified.
+        pub fn vhf_diagnostics(&mut self) -> Result<driver_ipc::VhfDiagnostics, DriverError> {
+            let mut bytes = [0; driver_ipc::VHF_DIAGNOSTICS_BYTES];
+            let got = self.ioctl(ioctl::GET_DIAGNOSTICS, None, &mut bytes)?;
+            driver_ipc::decode_vhf_diagnostics(&bytes[..got])
+        }
+
         /// Fetch the latest frame with optional cancellation and timeout.
         pub fn next_frame_cancellable(
             &mut self,
@@ -1086,6 +1093,10 @@ mod imp {
     pub struct WindowsDriverClient;
 
     impl WindowsDriverClient {
+        pub fn vhf_diagnostics(&mut self) -> Result<crate::driver_ipc::VhfDiagnostics, DriverError> {
+            Err(DriverError::NotInstalled)
+        }
+
         pub fn connect() -> Result<Self, DriverError> {
             Err(DriverError::NotInstalled)
         }

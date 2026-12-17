@@ -98,6 +98,11 @@ typedef unsigned long long atk_u64;
 #define ATK_ATTRIBUTES_REPORT_PAYLOAD_BYTES  22u
 #define ATK_ATTRIBUTES_REQUEST_BYTES          3u
 #define ATK_ATTRIBUTES_RESPONSE_BYTES        29u  /* id + 28-byte MS payload */
+/* HUTRR84 3.2.5: Red/Green/Blue 255 + IntensityLevelCount 1 is "an RGB lamp that
+ * supports 16,777,216 unique colors". Declaring 255 told Windows the lamp had
+ * 255 levels of overall gain; Windows then normalised the colour and split the
+ * brightness into the intensity channel (M3 2026-12-17: #500000 -> #ff0000). */
+#define ATK_INTENSITY_LEVEL_COUNT             1u
 /* id + flags + start(2) + end(2) + r + g + b + intensity = 10.
  * The old 9-byte minimum let a caller read the intensity byte from a buffer that
  * was never long enough. There is one length now, and it is this one. */

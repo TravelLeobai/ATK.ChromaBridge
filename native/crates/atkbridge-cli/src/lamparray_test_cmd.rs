@@ -19,7 +19,7 @@
 use std::time::{Duration, Instant};
 
 use bridge_core::driver_ipc::{
-    DriverClient, DriverError, DriverFrame, FrameFlags, MockDriverClient,
+    DriverClient, DriverFrame, FrameFlags, MockDriverClient, VhfDiagnostics,
 };
 use bridge_core::windows_transport::WindowsDriverClient;
 use lamparray::TopologyKind;
@@ -27,8 +27,8 @@ use windows::Devices::Lights::{LampArray, LampArrayKind};
 use windows::UI::Color;
 
 use crate::lamparray_cmd::{
-    enumerate_devices, fetch_device, DeviceSummary, KIND_KEYBOARD, PROJECT_VIRTUAL_CONTAINER,
-    PROJECT_VIRTUAL_HARDWARE_HINT,
+    enumerate_interfaces, fetch_device_with_pump, read_array_properties, DeviceSummary,
+    KIND_KEYBOARD, PROJECT_VIRTUAL_CONTAINER, PROJECT_VIRTUAL_HARDWARE_HINT,
 };
 
 const DEFAULT_ANIMATION_FPS: u32 = 30;
@@ -36,7 +36,7 @@ const MIN_ANIMATION_FPS: u32 = 1;
 const MAX_ANIMATION_FPS: u32 = 60;
 const DEFAULT_ANIMATION_FRAMES: usize = 30;
 const MAX_ANIMATION_FRAMES: usize = 600;
-const ROUNDTRIP_POLL_TIMEOUT: Duration = Duration::from_millis(500);
+const ROUNDTRIP_POLL_TIMEOUT: Duration = Duration::from_secs(2);
 const ROUNDTRIP_POLL_INTERVAL: Duration = Duration::from_millis(10);
 
 /// Options forwarded from CLI flags for the M3 test subcommands.
@@ -151,6 +151,25 @@ fn parse_topology_arg(raw: &str) -> Result<TopologyKind, String> {
 /// 3. `LampCount` is `63` or `126`.
 /// 4. `LampArrayKind` is `Keyboard` (`1`).
 pub fn verify_virtual_device_summary(device: &DeviceSummary) -> Result<TopologyKind, String> {
+    verify_virtual_identity(device)?;
+    if device.kind_raw != KIND_KEYBOARD {
+        return Err(format!(
+            "refusing device `{}`: LampArrayKind is `{}` ({}), expected Keyboard ({KIND_KEYBOARD})",
+            device.instance_id, device.kind, device.kind_raw
+        ));
+    }
+    TopologyKind::all()
+        .into_iter()
+        .find(|kind| kind.lamp_count() as i32 == device.lamp_count)
+        .ok_or_else(|| {
+            format!(
+                "refusing device {}: LampCount {} is not 63 or 126",
+                device.instance_id, device.lamp_count
+            )
+        })
+}
+
+fn verify_virtual_identity(device: &DeviceSummary) -> Result<(), String> {
     if !has_virtual_hardware_id(device) {
         return Err(format!(
             "refusing device `{}`: hardware/instance id does not match `{PROJECT_VIRTUAL_HARDWARE_HINT}`",
@@ -171,39 +190,31 @@ pub fn verify_virtual_device_summary(device: &DeviceSummary) -> Result<TopologyK
         ));
     }
 
-    if device.kind_raw != KIND_KEYBOARD {
-        return Err(format!(
-            "refusing device `{}`: LampArrayKind is `{}` ({}), expected Keyboard ({KIND_KEYBOARD})",
-            device.instance_id, device.kind, device.kind_raw
-        ));
-    }
-
-    let count = u16::try_from(device.lamp_count).unwrap_or(0);
-    let topology = TopologyKind::all()
-        .into_iter()
-        .find(|kind| kind.lamp_count() == usize::from(count))
-        .ok_or_else(|| {
-            format!(
-                "refusing device `{}`: LampCount {} is not 63 or 126",
-                device.instance_id, device.lamp_count
-            )
-        })?;
-
-    Ok(topology)
+    Ok(())
 }
 
 fn has_virtual_hardware_id(device: &DeviceSummary) -> bool {
-    let hint = PROJECT_VIRTUAL_HARDWARE_HINT.to_ascii_uppercase();
-    let instance_folded = device.instance_id.to_ascii_uppercase().replace('#', "\\");
-    let instance_matches = instance_folded.contains("ROOT") && instance_folded.contains(&hint);
-    let vhf_virtual = instance_folded.contains(r"HID\HID_DEVICE_SYSTEM_VHF")
-        && !instance_folded.contains("VID_");
-    let hw_matches = device
-        .hardware_id
-        .as_deref()
-        .map(|hw| hw.to_ascii_uppercase().contains(&hint))
-        .unwrap_or(false);
-    instance_matches || vhf_virtual || hw_matches
+    let path = device.instance_id.to_ascii_uppercase().replace('#', "\\");
+    let path = path.strip_prefix(r"\\?\").unwrap_or(&path);
+    let mut segments = path.split('\\');
+    let (Some(bus), Some(model), Some(instance)) =
+        (segments.next(), segments.next(), segments.next())
+    else {
+        return false;
+    };
+    if instance.is_empty() || path.contains("VID_") || path.contains("PID_") {
+        return false;
+    }
+    match bus {
+        "ROOT" => model.eq_ignore_ascii_case(PROJECT_VIRTUAL_HARDWARE_HINT),
+        "HID" => {
+            model == "HID_DEVICE_SYSTEM_VHF"
+                || model
+                    .strip_prefix("HID_DEVICE_SYSTEM_VHF&COL")
+                    .is_some_and(|n| n.len() == 2 && n.bytes().all(|c| c.is_ascii_hexdigit()))
+        }
+        _ => false,
+    }
 }
 
 /// Select and open the unique verified virtual LampArray device.
@@ -211,14 +222,17 @@ fn has_virtual_hardware_id(device: &DeviceSummary) -> bool {
 /// Refuses to run if the virtual device is not found or if multiple devices
 /// match, and never opens any non-virtual LampArray device.
 fn open_verified_virtual_device() -> Result<(DeviceSummary, TopologyKind, LampArray), String> {
-    let devices = enumerate_devices()?;
-    let mut verified: Vec<(DeviceSummary, TopologyKind)> = Vec::new();
-    for device in devices {
-        if let Ok(topology) = verify_virtual_device_summary(&device) {
-            verified.push((device, topology));
-        }
-    }
+    open_virtual_interface(
+        select_virtual_interface(enumerate_interfaces()?)?,
+        || Ok(()),
+    )
+}
 
+fn select_virtual_interface(devices: Vec<DeviceSummary>) -> Result<DeviceSummary, String> {
+    let mut verified = devices
+        .into_iter()
+        .filter(|d| verify_virtual_identity(d).is_ok())
+        .collect::<Vec<_>>();
     match verified.len() {
         0 => Err(format!(
             "refusing to run: virtual LampArray device (Hardware ID `{PROJECT_VIRTUAL_HARDWARE_HINT}`, \
@@ -226,16 +240,36 @@ fn open_verified_virtual_device() -> Result<(DeviceSummary, TopologyKind, LampAr
              Physical LampArray devices are never targeted. \
              Use `verify-roundtrip --mock` to run the in-memory self-test."
         )),
-        1 => {
-            let (summary, topology) = verified.remove(0);
-            let array = fetch_device(&summary.instance_id)?;
-            verify_opened_lamparray(&array, topology)?;
-            Ok((summary, topology, array))
-        }
+        1 => Ok(verified.remove(0)),
         count => Err(format!(
             "refusing to run: found {count} matching virtual LampArray devices; expected exactly 1"
         )),
     }
+}
+
+fn open_virtual_interface(
+    mut summary: DeviceSummary,
+    pump: impl FnMut() -> Result<(), String>,
+) -> Result<(DeviceSummary, TopologyKind, LampArray), String> {
+    verify_virtual_identity(&summary)?;
+    let array = fetch_device_with_pump(&summary.instance_id, pump)?;
+    let id = array
+        .DeviceId()
+        .map_err(|e| format!("LampArray DeviceId: {e}"))?;
+    if !id
+        .to_string_lossy()
+        .eq_ignore_ascii_case(&summary.instance_id)
+    {
+        return Err("refusing opened LampArray with a different DeviceId".into());
+    }
+    let mut problems = Vec::new();
+    read_array_properties(&mut summary, &array, &mut problems);
+    if !problems.is_empty() {
+        return Err(problems.join("; "));
+    }
+    let topology = verify_virtual_device_summary(&summary)?;
+    verify_opened_lamparray(&array, topology)?;
+    Ok((summary, topology, array))
 }
 
 /// Re-verify attributes directly on the opened WinRT `LampArray` handle before
@@ -357,8 +391,10 @@ fn to_winrt_colors(rgb: &[[u8; 3]]) -> Vec<Color> {
 }
 
 fn write_colors_to_lamparray(array: &LampArray, rgb: &[[u8; 3]]) -> Result<(), String> {
-    if let Ok(false) = array.IsEnabled() {
-        let _ = array.SetIsEnabled(true);
+    if !array.IsEnabled().map_err(|e| e.to_string())? {
+        array
+            .SetIsEnabled(true)
+            .map_err(|e| format!("enable failed: {e}"))?;
     }
     let colors = to_winrt_colors(rgb);
     let indices: Vec<i32> = (0..rgb.len() as i32).collect();
@@ -505,74 +541,456 @@ fn command_test_animation(options: TestOptions) -> Result<(), String> {
     Ok(())
 }
 
+fn fresh(valid: bool, baseline: Option<(u32, u32)>, current: (u32, u32)) -> bool {
+    valid
+        && current.1 != 0
+        && baseline.is_none_or(|(epoch, seq)| {
+            epoch == current.0 && (current.1.wrapping_sub(seq) as i32) > 0
+        })
+}
+
+#[derive(Clone, Copy, Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct FocusState {
+    pid: u32,
+    session_id: u32,
+    user_interactive: bool,
+    hwnd: usize,
+    foreground: usize,
+    foreground_pid: u32,
+}
+
+impl FocusState {
+    fn owns_foreground(&self) -> bool {
+        self.session_id != 0
+            && self.user_interactive
+            && self.hwnd != 0
+            && self.hwnd == self.foreground
+            && self.pid == self.foreground_pid
+    }
+}
+
+use windows::Win32::{
+    Foundation::{HANDLE, HWND},
+    System::{
+        RemoteDesktop::ProcessIdToSessionId,
+        StationsAndDesktops::{
+            GetProcessWindowStation, GetUserObjectInformationW, UOI_FLAGS, USEROBJECTFLAGS,
+        },
+    },
+    UI::WindowsAndMessaging::*,
+};
+
+struct FocusWindow {
+    hwnd: HWND,
+    session_id: u32,
+    interactive: bool,
+}
+
+impl FocusWindow {
+    fn open() -> Result<Self, String> {
+        use windows::core::w;
+        let mut session_id = 0;
+        let mut flags = USEROBJECTFLAGS::default();
+        // SAFETY: query the current process and its borrowed window station.
+        // The flags buffer lives through the synchronous query.
+        unsafe {
+            ProcessIdToSessionId(std::process::id(), &mut session_id)
+                .map_err(|e| format!("ProcessIdToSessionId: {e}"))?;
+            let station = GetProcessWindowStation().map_err(|e| format!("window station: {e}"))?;
+            GetUserObjectInformationW(
+                HANDLE(station.0),
+                UOI_FLAGS,
+                Some(std::ptr::addr_of_mut!(flags).cast()),
+                std::mem::size_of_val(&flags) as u32,
+                None,
+            )
+            .map_err(|e| format!("window station flags: {e}"))?;
+        }
+        const WSF_VISIBLE: u32 = 1;
+        let interactive = flags.dwFlags & WSF_VISIBLE != 0;
+        if session_id == 0 || !interactive {
+            return Err(format!(
+                "interactive desktop required: session={session_id} userInteractive={interactive}"
+            ));
+        }
+        // Use a real, owned top-level HWND. A console can be hosted by another
+        // process, and a scheduled task starting successfully says nothing
+        // about which process Windows actually put in the foreground.
+        let hwnd = unsafe {
+            CreateWindowExW(
+                WS_EX_APPWINDOW,
+                w!("STATIC"),
+                w!("ATK M3  |  Click here to verify the virtual keyboard"),
+                WS_CAPTION | WS_SYSMENU | WS_VISIBLE | WINDOW_STYLE(0x0101), // SS_NOTIFY | SS_CENTER
+                100,
+                100,
+                510,
+                128,
+                None,
+                None,
+                None,
+                None,
+            )
+        }
+        .map_err(|e| format!("M3 window: {e}"))?;
+        let window = Self {
+            hwnd,
+            session_id,
+            interactive,
+        };
+        // Request focus once using normal Windows foreground policy. If it
+        // declines, keep the message loop alive for a real click or close.
+        unsafe {
+            let _ = ShowWindow(hwnd, SW_SHOWNORMAL);
+            let _ = SetForegroundWindow(hwnd);
+        }
+        let end = Instant::now() + Duration::from_secs(45);
+        let mut last = None;
+        loop {
+            let state = window.sample()?;
+            if last != Some(state.foreground) {
+                eprintln!("M3 focus {}", serde_json::json!(state));
+                last = Some(state.foreground);
+            }
+            if state.owns_foreground() {
+                eprintln!(
+                    "M3 foreground confirmed pid={} hwnd={} session={}",
+                    state.pid, state.hwnd, state.session_id
+                );
+                return Ok(window);
+            }
+            if Instant::now() >= end {
+                return Err(format!("M3 foreground timeout: {state:?}"));
+            }
+            std::thread::sleep(ROUNDTRIP_POLL_INTERVAL);
+        }
+    }
+
+    fn sample(&self) -> Result<FocusState, String> {
+        // SAFETY: messages are pumped on the creating thread. No pointer to a
+        // message or a process id escapes its Win32 call.
+        unsafe {
+            let mut msg = MSG::default();
+            while PeekMessageW(&mut msg, Some(self.hwnd), 0, 0, PM_REMOVE).as_bool() {
+                let _ = TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            }
+            if !IsWindow(Some(self.hwnd)).as_bool() || !IsWindowVisible(self.hwnd).as_bool() {
+                return Err("M3 window closed or hidden".into());
+            }
+            let foreground = GetForegroundWindow();
+            let mut foreground_pid = 0;
+            if !foreground.is_invalid() {
+                GetWindowThreadProcessId(foreground, Some(&mut foreground_pid));
+            }
+            Ok(FocusState {
+                pid: std::process::id(),
+                session_id: self.session_id,
+                user_interactive: self.interactive,
+                hwnd: self.hwnd.0 as usize,
+                foreground: foreground.0 as usize,
+                foreground_pid,
+            })
+        }
+    }
+
+    fn require_active(&self) -> Result<FocusState, String> {
+        let state = self.sample()?;
+        if state.owns_foreground() {
+            Ok(state)
+        } else {
+            Err(format!("M3 lost foreground: {state:?}"))
+        }
+    }
+}
+
+impl Drop for FocusWindow {
+    fn drop(&mut self) {
+        // SAFETY: only this thread owns the window. A user may already have closed it.
+        unsafe {
+            if IsWindow(Some(self.hwnd)).as_bool() {
+                let _ = DestroyWindow(self.hwnd);
+            }
+        }
+    }
+}
+
+fn color_callback(before: &VhfDiagnostics, after: &VhfDiagnostics) -> bool {
+    let advanced = |old: u32, new: u32| (new.wrapping_sub(old) as i32) > 0;
+    let color = matches!(
+        (after.last_report_id, after.last_len),
+        (4, 50 | 51) | (5, 9 | 10)
+    );
+    color
+        && after.last_stage == 3
+        && after.last_completion == 0
+        && after.vhf_return >= 0
+        && advanced(before.sequence, after.sequence)
+        && (advanced(before.set_feature, after.set_feature)
+            || advanced(before.write_report, after.write_report))
+}
+
+#[derive(Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Snapshot {
+    diag: VhfDiagnostics,
+    committed: u32,
+    rejected: u32,
+    last_rejected_status: i32,
+    last_rejected_report_id: u32,
+    autonomous: bool,
+}
+
+impl Snapshot {
+    fn read(client: &mut WindowsDriverClient) -> Result<Self, String> {
+        let diag = client
+            .vhf_diagnostics()
+            .map_err(|e| format!("GET_DIAGNOSTICS: {e}"))?;
+        let state = client.state().map_err(|e| format!("GET_STATE: {e}"))?;
+        Ok(Self {
+            diag,
+            committed: state.committed_frames,
+            rejected: state.rejected_reports,
+            last_rejected_status: state.last_rejected_status,
+            last_rejected_report_id: state.last_rejected_report_id,
+            autonomous: state.autonomous_mode,
+        })
+    }
+}
+
+fn available(array: &LampArray) -> Result<bool, String> {
+    if !array
+        .IsConnected()
+        .map_err(|e| format!("IsConnected: {e}"))?
+    {
+        return Err("LampArray disconnected".into());
+    }
+    array.IsAvailable().map_err(|e| format!("IsAvailable: {e}"))
+}
+
+fn connect_driver() -> Result<WindowsDriverClient, String> {
+    let paths = WindowsDriverClient::device_paths_for_diagnostics()
+        .map_err(|e| format!("cannot locate driver control interface: {e}"))?;
+    let [path] = paths.as_slice() else {
+        return Err(format!(
+            "expected exactly one virtual driver control interface, got {}",
+            paths.len()
+        ));
+    };
+    WindowsDriverClient::open_overlapped(path)
+        .map_err(|e| format!("cannot open virtual LampArray driver: {e}"))
+}
+
+/// Can also run in a noninteractive PowerShell Direct session. Never open
+/// WinRT here: activating a controller would disturb the experiment.
+pub(crate) fn driver_snapshot() -> Result<(), String> {
+    let mut client = connect_driver()?;
+    let state = Snapshot::read(&mut client)?;
+    let frame = client.next_frame().map_err(|e| format!("GET_FRAME: {e}"))?;
+    println!(
+        "{}",
+        serde_json::json!({
+            "command":"driver-snapshot", "mode":"hardware-virtual", "snapshot":state,
+            "sequence":frame.frame_sequence, "deviceEpoch":frame.device_epoch,
+            "flags":frame.flags.bits(), "valid":frame.frame_valid,
+            "lampCount":frame.lamp_count(), "rgb":frame.colors(),
+        })
+    );
+    Ok(())
+}
+
 fn command_verify_roundtrip(options: TestOptions) -> Result<(), String> {
     if options.mock {
         return run_verify_roundtrip_mock(options);
     }
+    let target = select_virtual_interface(enumerate_interfaces()?)?;
+    let mut client = connect_driver()?;
+    let info = client.info().map_err(|e| format!("GET_INFO: {e}"))?;
+    let initial = Snapshot::read(&mut client)?;
+    eprintln!(
+        "M3 initial {}",
+        serde_json::json!({"instanceId":target.instance_id,
+        "abi":info.abi_version, "lampCount":info.lamp_count, "snapshot":initial})
+    );
+    let result = verify_in_foreground(options, target, &mut client, info.topology);
+    if result.is_err() {
+        match Snapshot::read(&mut client) {
+            Ok(snapshot) => eprintln!("M3 final {}", serde_json::json!(snapshot)),
+            Err(e) => eprintln!("M3 final snapshot failed: {e}"),
+        }
+    }
+    result
+}
 
-    let (summary, topology, array) = open_verified_virtual_device()?;
-    let mut client = WindowsDriverClient::connect()
-        .map_err(|e| format!("cannot connect to virtual LampArray driver IOCTL interface: {e}"))?;
-
-    // Snapshot the current non-destructive frame sequence before writing so we
-    // only accept a newly committed frame produced after our write.
-    let baseline = match client.next_frame() {
-        Ok(frame) if frame.frame_valid => Some((frame.device_epoch, frame.frame_sequence)),
-        Ok(_) | Err(DriverError::NotFound) => None,
-        Err(error) => return Err(format!("driver IOCTL GET_FRAME failed: {error}")),
+fn verify_in_foreground(
+    options: TestOptions,
+    target: DeviceSummary,
+    client: &mut WindowsDriverClient,
+    driver_topology: TopologyKind,
+) -> Result<(), String> {
+    let focus = FocusWindow::open()?;
+    let opening = Instant::now();
+    let (console, remote) = unsafe {
+        (
+            windows::Win32::System::RemoteDesktop::WTSGetActiveConsoleSessionId(),
+            GetSystemMetrics(SM_REMOTESESSION) != 0,
+        )
     };
+    eprintln!("M3 FromIdAsync starting consoleSessionId={console} remoteSession={remote}");
+    let (summary, topology, array) =
+        open_virtual_interface(target, || focus.require_active().map(|_| ()))?;
+    eprintln!(
+        "M3 FromIdAsync opened in {} ms",
+        opening.elapsed().as_millis()
+    );
+    if topology != driver_topology
+        || options
+            .topology
+            .is_some_and(|requested| requested != topology)
+    {
+        return Err(format!(
+            "topology mismatch: WinRT {topology:?}, driver {driver_topology:?}, requested {:?}",
+            options.topology
+        ));
+    }
+    let end = Instant::now() + Duration::from_secs(5);
+    let mut last_available = None;
+    loop {
+        focus.require_active()?;
+        let ready = available(&array)?;
+        if last_available != Some(ready) {
+            eprintln!(
+                "M3 control available={ready} enabled={:?} brightness={:?} minUpdateMs={}",
+                array.IsEnabled(),
+                array.BrightnessLevel(),
+                summary.min_update_interval_ms
+            );
+            last_available = Some(ready);
+        }
+        if ready {
+            break;
+        }
+        if Instant::now() >= end {
+            return Err("LampArray control unavailable for 5s despite foreground ownership".into());
+        }
+        std::thread::sleep(ROUNDTRIP_POLL_INTERVAL);
+    }
 
-    let expected = generate_test_pattern(topology.lamp_count());
+    let baseline = client
+        .next_frame()
+        .map_err(|e| format!("baseline GET_FRAME: {e}"))?;
+    let before = Snapshot::read(client)?;
+    let mut expected = generate_test_pattern(topology.lamp_count());
+    // A repeated identical pattern may be elided by the Windows compositor.
+    // Change every index if the last committed frame already has this pattern.
+    if baseline.frame_valid && baseline.colors() == expected {
+        expected.rotate_left(1);
+    }
+    let start_focus = focus.require_active()?;
+    if !available(&array)? {
+        return Err("lost LampArray control before write".into());
+    }
+    eprintln!(
+        "M3 before {}",
+        serde_json::json!({"focus":start_focus, "snapshot":before,
+        "sequence":baseline.frame_sequence,"epoch":baseline.device_epoch, "valid":baseline.frame_valid})
+    );
+    let started = Instant::now();
     write_colors_to_lamparray(&array, &expected)?;
-
-    let deadline = Instant::now() + ROUNDTRIP_POLL_TIMEOUT;
-    let frame = loop {
-        match client.next_frame() {
-            Ok(frame) => {
-                let is_new = frame.frame_valid
-                    && baseline.map_or(true, |prev| {
-                        (frame.device_epoch, frame.frame_sequence) != prev
-                    });
-                if is_new && verify_frame_matches(&expected, &frame).is_ok() {
-                    break frame;
+    let deadline = started + ROUNDTRIP_POLL_TIMEOUT;
+    let mut observed = String::from("no fresh valid frame");
+    let mut last_seen = None;
+    loop {
+        let current_focus = focus.require_active()?;
+        if !available(&array)? {
+            return Err("lost LampArray control after write".into());
+        }
+        let frame = client
+            .next_frame_cancellable(None, Some(Duration::from_millis(250)))
+            .map_err(|e| format!("GET_FRAME: {e}"))?;
+        let key = (frame.device_epoch, frame.frame_sequence);
+        if frame.device_epoch != baseline.device_epoch
+            || frame.topology_version != baseline.topology_version
+        {
+            return Err("device or topology changed during M3".into());
+        }
+        if fresh(
+            frame.frame_valid,
+            Some((baseline.device_epoch, baseline.frame_sequence)),
+            key,
+        ) {
+            let after = Snapshot::read(client)?;
+            if last_seen != Some(key) {
+                eprintln!(
+                    "M3 frame {}",
+                    serde_json::json!({"sequence":frame.frame_sequence,
+                    "flags":frame.flags.bits(), "rgb":frame.colors(), "snapshot":after})
+                );
+                last_seen = Some(key);
+            }
+            match verify_frame_matches(&expected, &frame) {
+                Err(e) => observed = format!("sequence {}: {e}", frame.frame_sequence),
+                Ok(()) if after.rejected != before.rejected => {
+                    return Err(format!("driver rejected reports: {after:?}"))
+                }
+                Ok(())
+                    if !color_callback(&before.diag, &after.diag)
+                        || (after.committed.wrapping_sub(before.committed) as i32) <= 0 =>
+                {
+                    observed =
+                        format!("RGB matched, waiting for color callback and commit: {after:?}");
+                }
+                Ok(()) => {
+                    let end_focus = focus.require_active()?;
+                    if !available(&array)? {
+                        return Err("lost LampArray control at verification".into());
+                    }
+                    if options.json {
+                        println!(
+                            "{}",
+                            serde_json::json!({
+                                "command":"verify-roundtrip","mode":"hardware-virtual",
+                                "instanceId":summary.instance_id,"containerId":summary.container_id,
+                                "lampCount":frame.lamp_count(),"sequence":frame.frame_sequence,
+                                "baselineSequence":baseline.frame_sequence, "deviceEpoch":frame.device_epoch,
+                                "stateSequence":frame.state_sequence, "timestamp100ns":frame.timestamp_100ns,
+                                "flags":frame.flags.bits(), "valid":frame.frame_valid, "matched":true,
+                                "expected":expected, "received":frame.colors(),
+                                "before":before,"after":after,"focus":start_focus,"endFocus":end_focus,
+                            "consoleSessionId":console,"remoteSession":remote,
+                            "available":true,"elapsedMs":started.elapsed().as_millis(),
+                            })
+                        );
+                    } else {
+                        println!(
+                            "verify-roundtrip: PASS — {} lamps matched DriverFrame #{} on {}",
+                            frame.lamp_count(),
+                            frame.frame_sequence,
+                            summary.instance_id
+                        );
+                    }
+                    return Ok(());
                 }
             }
-            Err(DriverError::NotFound) => {}
-            Err(error) => return Err(format!("driver IOCTL GET_FRAME failed: {error}")),
         }
         if Instant::now() >= deadline {
+            let after = Snapshot::read(client)?;
+            eprintln!(
+                "M3 timeout {}",
+                serde_json::json!({"focus":current_focus, "snapshot":after,
+                "sequence":frame.frame_sequence, "valid":frame.frame_valid, "expected":expected})
+            );
             return Err(format!(
-                "timed out after {} ms waiting for matching DriverFrame from `{}`",
-                ROUNDTRIP_POLL_TIMEOUT.as_millis(),
-                summary.instance_id
+                "timed out after {} ms: {observed}; baseline={}, last={}",
+                started.elapsed().as_millis(),
+                baseline.frame_sequence,
+                frame.frame_sequence
             ));
         }
         std::thread::sleep(ROUNDTRIP_POLL_INTERVAL);
-    };
-
-    if options.json {
-        println!(
-            "{}",
-            serde_json::json!({
-                "command": "verify-roundtrip",
-                "mode": "hardware-virtual",
-                "instanceId": summary.instance_id,
-                "lampCount": frame.lamp_count(),
-                "sequence": frame.frame_sequence,
-                "matched": true,
-            })
-        );
-    } else {
-        println!(
-            "verify-roundtrip: PASS — {} lamps matched DriverFrame #{} on {}",
-            frame.lamp_count(),
-            frame.frame_sequence,
-            summary.instance_id
-        );
     }
-    Ok(())
 }
-
 fn run_verify_roundtrip_mock(options: TestOptions) -> Result<(), String> {
     let topology = options.topology.unwrap_or(TopologyKind::Keyboard63);
     let mut client = MockDriverClient::new(topology);
@@ -618,6 +1036,9 @@ pub fn verify_roundtrip_with_mock_client(
 /// Verify that a received [`DriverFrame`] is complete and matches `expected` RGB
 /// values lamp-for-lamp.
 pub fn verify_frame_matches(expected: &[[u8; 3]], frame: &DriverFrame) -> Result<(), String> {
+    if !frame.frame_valid || frame.frame_sequence == 0 {
+        return Err("received DriverFrame has no valid commit".into());
+    }
     if !frame.is_complete() {
         return Err("received DriverFrame is not marked complete".into());
     }
@@ -647,6 +1068,143 @@ pub fn verify_frame_matches(expected: &[[u8; 3]], frame: &DriverFrame) -> Result
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bridge_core::driver_ipc::VhfDiagnostics;
+
+    #[test]
+    fn proof_requires_a_completed_color_callback_not_an_enumeration_or_release() {
+        let before = VhfDiagnostics {
+            sequence: 131,
+            get_feature: 64,
+            set_feature: 67,
+            write_report: 0,
+            last_report_id: 5,
+            last_len: 10,
+            last_completion: 0,
+            vhf_return: 259,
+            last_stage: 3,
+        };
+        let after = VhfDiagnostics {
+            sequence: 139,
+            set_feature: 75,
+            last_report_id: 4,
+            last_len: 51,
+            ..before
+        };
+        assert!(color_callback(&before, &after));
+        assert!(color_callback(
+            &before,
+            &VhfDiagnostics {
+                write_report: 8,
+                set_feature: 67,
+                ..after
+            }
+        ));
+        for bad in [
+            before,
+            VhfDiagnostics {
+                sequence: 131,
+                ..after
+            },
+            VhfDiagnostics {
+                sequence: 12,
+                set_feature: 7,
+                ..after
+            },
+            VhfDiagnostics {
+                get_feature: 72,
+                set_feature: 67,
+                ..after
+            },
+            VhfDiagnostics {
+                last_report_id: 6,
+                last_len: 2,
+                ..after
+            },
+            VhfDiagnostics {
+                last_report_id: 2,
+                last_len: 3,
+                ..after
+            },
+            VhfDiagnostics {
+                last_len: 3,
+                ..after
+            },
+            VhfDiagnostics {
+                last_completion: -1073741811,
+                ..after
+            },
+            VhfDiagnostics {
+                last_stage: 1,
+                ..after
+            },
+        ] {
+            assert!(!color_callback(&before, &bad), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn only_the_visible_writer_in_an_interactive_session_can_proceed() {
+        let focus = FocusState {
+            session_id: 1,
+            user_interactive: true,
+            pid: 101,
+            hwnd: 42,
+            foreground: 42,
+            foreground_pid: 101,
+        };
+        assert!(focus.owns_foreground());
+        for invalid in [
+            FocusState {
+                session_id: 0,
+                ..focus
+            },
+            FocusState {
+                user_interactive: false,
+                ..focus
+            },
+            FocusState {
+                foreground_pid: 102,
+                ..focus
+            },
+            FocusState {
+                foreground: 43,
+                ..focus
+            },
+            FocusState {
+                hwnd: 0,
+                foreground: 0,
+                ..focus
+            },
+        ] {
+            assert!(!invalid.owns_foreground());
+        }
+    }
+
+    #[test]
+    fn m3_requires_new_valid_snapshot_even_if_colors_match() {
+        assert!(!fresh(true, Some((3, 7)), (3, 7)));
+        assert!(!fresh(false, None, (3, 8)));
+        // This run must not silently switch to a re-created device.
+        assert!(!fresh(true, Some((3, 7)), (4, 7)));
+        assert!(fresh(true, Some((3, 7)), (3, 8)));
+    }
+
+    #[test]
+    fn stale_or_regressing_sequence_cannot_pass_a_repeated_pattern() {
+        assert!(!fresh(true, Some((3, 7)), (3, 6)));
+        assert!(!fresh(true, None, (3, 0)));
+        assert!(fresh(true, Some((3, u32::MAX)), (3, 1)));
+        assert!(fresh(true, None, (3, 1)));
+    }
+
+    #[test]
+    fn complete_bits_and_matching_colors_do_not_make_an_invalid_frame_valid() {
+        let colors = generate_test_pattern(63);
+        let mut frame =
+            DriverFrame::new(1, 10, false, FrameFlags::COMPLETE, colors.clone()).unwrap();
+        frame.frame_valid = false;
+        assert!(verify_frame_matches(&colors, &frame).is_err());
+    }
 
     const RAZER_HUNTSMAN: &str =
         r"\\?\HID#VID_1532&PID_02A7&MI_04#8&2b1c2d3e&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}";
@@ -667,6 +1225,45 @@ mod tests {
             lamp_count,
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn vhf_gate_checks_the_device_segment_not_incidental_path_text() {
+        let observed = r"\\?\HID#HID_DEVICE_SYSTEM_VHF&Col01#2&127c6283&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}";
+        let summary = |path| make_summary(path, Some(PROJECT_VIRTUAL_CONTAINER), KIND_KEYBOARD, 63);
+        assert_eq!(
+            verify_virtual_device_summary(&summary(observed)),
+            Ok(TopologyKind::Keyboard63)
+        );
+        for path in [
+            r"\\?\HID#HID_DEVICE_SYSTEM_VHF_OTHER&Col01#2",
+            r"\\?\USB#HID#HID_DEVICE_SYSTEM_VHF&Col01#2",
+            r"\\?\HID#VID_1532&PID_0001#ROOT#ATKChromaLampArray",
+            r"ROOT\ATKChromaLampArray_backup\0000",
+        ] {
+            assert!(
+                verify_virtual_device_summary(&summary(path)).is_err(),
+                "{path}"
+            );
+        }
+    }
+
+    #[test]
+    fn interface_selection_precedes_opening_and_refuses_ambiguity() {
+        let project = make_summary(VIRTUAL_INSTANCE, Some(PROJECT_VIRTUAL_CONTAINER), 0, 0);
+        let physical = make_summary(
+            RAZER_HUNTSMAN,
+            Some(PROJECT_VIRTUAL_CONTAINER),
+            KIND_KEYBOARD,
+            63,
+        );
+        assert!(select_virtual_interface(vec![]).is_err());
+        assert!(select_virtual_interface(vec![physical.clone()]).is_err());
+        assert_eq!(
+            select_virtual_interface(vec![physical, project.clone()]).unwrap(),
+            project
+        );
+        assert!(select_virtual_interface(vec![project.clone(), project]).is_err());
     }
 
     #[test]

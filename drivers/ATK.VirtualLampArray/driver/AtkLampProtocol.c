@@ -424,7 +424,7 @@ atk_u32 AtkBuildAttributesResponse(
     buffer[23] = 255u; /* RedLevelCount */
     buffer[24] = 255u; /* GreenLevelCount */
     buffer[25] = 255u; /* BlueLevelCount */
-    buffer[26] = 255u; /* IntensityLevelCount */
+    buffer[26] = ATK_INTENSITY_LEVEL_COUNT; /* IntensityLevelCount: RGB-only */
     buffer[27] = 1u;   /* IsProgrammable */
     buffer[28] = (atk_u8)(lamp->InputBinding & 0xFFu);
     return ATK_ATTRIBUTES_RESPONSE_BYTES;

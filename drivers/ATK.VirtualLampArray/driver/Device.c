@@ -171,12 +171,17 @@ NTSTATUS AtkVlampHandleOutputReport(
 
     for (index = 0; index < decoded.LampCount; index++) {
         atk_u16 lamp = decoded.Lamps[index].LampId;
+        atk_u8 intensity = decoded.Lamps[index].Intensity;
         if (lamp >= Context->LampCount) {
             continue;  /* the decoder refuses these; belt and braces */
         }
-        Context->Staging[(atk_u32)lamp * 3u + 0u] = decoded.Lamps[index].Red;
-        Context->Staging[(atk_u32)lamp * 3u + 1u] = decoded.Lamps[index].Green;
-        Context->Staging[(atk_u32)lamp * 3u + 2u] = decoded.Lamps[index].Blue;
+        /* IntensityLevelCount is 1 (RGB-only, HUTRR84 3.2.5). Per 3.2.4 level 0
+         * is the "off" state and the single non-zero level is unity gain, so the
+         * colour channels alone carry any dimming; a non-zero intensity never
+         * scales them. */
+        Context->Staging[(atk_u32)lamp * 3u + 0u] = (intensity == 0u) ? 0u : decoded.Lamps[index].Red;
+        Context->Staging[(atk_u32)lamp * 3u + 1u] = (intensity == 0u) ? 0u : decoded.Lamps[index].Green;
+        Context->Staging[(atk_u32)lamp * 3u + 2u] = (intensity == 0u) ? 0u : decoded.Lamps[index].Blue;
     }
 
     if (decoded.Complete) {

@@ -75,3 +75,12 @@ INF DriverVer = 12/13/2026,1.0.0.0。.sys 无嵌入版本资源（FileVersion �
 
 ## 每份 C 线报告必答八问
 1. 本轮解决了什么真实问题？2. 哪个具体根因？3. 有什么源码或运行证据？4. FromIdAsync 是否通过？5. DL 是否实际控制了虚拟设备？6. Chroma App 是否实际接管？7. Studio 是否已出现独立设备？8. 当前最关键剩余阻塞是什么？
+## 验收口径修订 · 2026-12-17（M3 虚拟灯阵往返）
+
+**已通过**：WinRT → VHF → DriverFrame 三轮 63/63 灯 RGB 逐通道相等（`D:\lab\intensity-runs3\AtkM3-9e71cb1a47224fdbb136aebd48271653\run-{1,2,3}`，host.log：三行 PASS；567 通道值一致，Test-M3Result.ps1 独立校验）。
+
+**Feature 路径判据**（Windows 对本设备用 Feature 报告 4 发更新时）：前台/进程/session 匹配；`available=true`；同一 `device_epoch` + 拓扑下出现完整新帧（frame_valid，flags=3），63 灯 RGB 逐项等于写入值；`rejected` 不增长；DIAG 的 `sequence` 与 `SetFeature` 随报告增长（本轮 142→150 / 152→160 / 162→170；78→86 / 88→96 / 98→106），末次报告 ID 4、51 字节（lastStage=3、lastCompletion=0）。
+
+**WriteReport 不属本判据**：它是 Output 路径计数，本设备上 Windows 走 Feature 报告，故三轮均为 0→0。若要验证 Output 路径，需另立验证项，不能把 Feature 结果记成 Output。
+
+修复：`IntensityLevelCount` 255→1（HUTRR84 3.2.5 RGB-only：255/255/255 + Intensity=1 = 16,777,216 色）；intensity 0 → 熄灭、非零 → unity；C 与 Rust 同步（`ATK-M3-intensity.patch`）。详见 `outputs\M3-intensity-fix-20261217.md`。

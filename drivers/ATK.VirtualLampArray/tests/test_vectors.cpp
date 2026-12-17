@@ -542,6 +542,9 @@ void test_feature_reports()
         CHECK_EQ((unsigned)(lamp->X & 0xFF), (unsigned)buffer[3]);
         CHECK_EQ(4000, (unsigned)(buffer[15] | (buffer[16] << 8)));
         CHECK_EQ(255u, (unsigned)buffer[23]);
+        // HUTRR84 3.2.5: 255/255/255 channels + IntensityLevelCount 1 = the RGB
+        // lamp with 16,777,216 colours (no separate overall-brightness levels).
+        CHECK_EQ(1u, (unsigned)buffer[26]);
         CHECK_EQ(1u, (unsigned)buffer[27]);
         CHECK_EQ((unsigned)(lamp->InputBinding & 0xFFu), (unsigned)buffer[28]);
     }

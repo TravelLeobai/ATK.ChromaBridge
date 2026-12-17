@@ -24,12 +24,17 @@ tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
 
 [target.'cfg(windows)'.dependencies]
+windows-future = "0.101"
 windows = { workspace = true, features = [
     "Devices_Lights",
     "Devices_Enumeration",
     "Foundation",
     "Foundation_Collections",
     "UI",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_Graphics_Gdi",
+    "Win32_System_RemoteDesktop",
+    "Win32_System_StationsAndDesktops",
     "Win32_System_Console",
     "Win32_System_WinRT",
 ] }

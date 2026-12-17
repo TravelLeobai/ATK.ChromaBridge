@@ -28,6 +28,21 @@ pub enum UpdateOutcome {
     StagedAfterIncomplete { batches: u64 },
 }
 
+/// Apply the overall intensity channel to a colour.
+///
+/// This device declares `IntensityLevelCount == 1` (HUTRR84 3.2.5: "an RGB lamp
+/// that supports 16,777,216 unique colors"), so the only legal overall levels
+/// are 0 (off) and 1 (unity gain). A host sending one of the single "on" level
+/// values never dims the colour; values above the declared count are clamped
+/// to unity rather than rejected.
+pub fn effective_color(rgb: [u8; 3], intensity: u8) -> [u8; 3] {
+    if intensity == 0 {
+        [0, 0, 0]
+    } else {
+        rgb
+    }
+}
+
 /// Holds the three buffers.
 #[derive(Debug, Clone)]
 pub struct FrameStore {
@@ -56,9 +71,9 @@ impl FrameStore {
 
     /// Apply one update report.
     pub fn apply(&mut self, update: &LampUpdate, _kind: UpdateKind) -> UpdateOutcome {
-        for (lamp_id, rgb, _intensity) in &update.lamps {
+        for (lamp_id, rgb, intensity) in &update.lamps {
             if let Some(slot) = self.staging.get_mut(*lamp_id as usize) {
-                *slot = Some(*rgb);
+                *slot = Some(effective_color(*rgb, *intensity));
             }
         }
 
@@ -222,6 +237,58 @@ mod tests {
             UpdateKind::Multi,
         );
         assert_eq!(outcome, UpdateOutcome::Committed { changed: 0 });
+    }
+
+    #[test]
+    fn a_zero_intensity_turns_the_lamp_off() {
+        // HUTRR84 3.2.4: intensity 0 is the "off" state. With IntensityLevelCount
+        // 1 the only other level is unity, so colour [] stays untouched.
+        let mut store = FrameStore::new(8);
+        store.apply(&update(vec![(0, [80, 0, 0], 0)], true), UpdateKind::Multi);
+        assert_eq!(store.committed()[0], [0, 0, 0]);
+    }
+
+    #[test]
+    fn a_nonzero_intensity_is_unity_for_an_rgb_only_lamp() {
+        let mut store = FrameStore::new(8);
+        store.apply(&update(vec![(0, [80, 0, 0], 1)], true), UpdateKind::Multi);
+        assert_eq!(store.committed()[0], [80, 0, 0]);
+        store.apply(&update(vec![(0, [24, 0, 49], 255)], true), UpdateKind::Multi);
+        assert_eq!(store.committed()[0], [24, 0, 49]);
+    }
+
+    #[test]
+    fn a_range_update_applies_the_intensity_to_the_whole_range() {
+        use crate::protocol::decode_update;
+        use crate::report_id;
+        let mut report = vec![report_id::RANGE_UPDATE, 0x01, 0, 0, 0, 0, 80, 0, 0, 1];
+        report[2..4].copy_from_slice(&0u16.to_le_bytes());
+        report[4..6].copy_from_slice(&1u16.to_le_bytes());
+        let (update, kind) = decode_update(&report, 63).unwrap();
+        let mut store = FrameStore::new(63);
+        store.apply(&update, kind);
+        assert_eq!(store.committed()[0], [80, 0, 0]);
+        assert_eq!(store.committed()[1], [80, 0, 0]);
+
+        report[9] = 0;
+        let (update, kind) = decode_update(&report, 63).unwrap();
+        let mut store = FrameStore::new(63);
+        store.apply(&update, kind);
+        assert_eq!(store.committed()[0], [0, 0, 0]);
+        assert_eq!(store.committed()[1], [0, 0, 0]);
+    }
+
+    #[test]
+    fn a_mixed_batch_stays_atomic_across_reports() {
+        let mut store = FrameStore::new(8);
+        store.apply(&update(vec![(0, [255, 0, 0], 1)], false), UpdateKind::Multi);
+        store.apply(&update(vec![(1, [0, 0, 255], 1)], false), UpdateKind::Range);
+        assert_eq!(store.committed()[0], [0, 0, 0], "nothing committed yet");
+        let outcome = store.apply(&update(vec![(2, [0, 128, 0], 1)], true), UpdateKind::Range);
+        assert_eq!(outcome, UpdateOutcome::Committed { changed: 3 });
+        assert_eq!(store.committed()[0], [255, 0, 0]);
+        assert_eq!(store.committed()[1], [0, 0, 255]);
+        assert_eq!(store.committed()[2], [0, 128, 0]);
     }
 
     #[test]
