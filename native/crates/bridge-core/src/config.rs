@@ -71,6 +71,8 @@ pub enum SourceKind {
     /// The same source backed by the mock driver, for software tests on a
     /// machine without the signed driver. Reports itself simulated.
     LampArrayMock,
+    /// Recorded frames replayed from a JSON file (software test).
+    Replay,
 }
 
 impl SourceKind {
@@ -83,10 +85,11 @@ impl SourceKind {
             SourceKind::Screen => "screen capture",
             SourceKind::LampArray => "lamp array",
             SourceKind::LampArrayMock => "lamp array (mock)",
+            SourceKind::Replay => "replay",
         }
     }
 
-    pub fn all() -> [SourceKind; 7] {
+    pub fn all() -> [SourceKind; 8] {
         [
             SourceKind::Off,
             SourceKind::Static,
@@ -95,6 +98,7 @@ impl SourceKind {
             SourceKind::Screen,
             SourceKind::LampArray,
             SourceKind::LampArrayMock,
+            SourceKind::Replay,
         ]
     }
 }
@@ -113,6 +117,8 @@ pub struct SourceSettings {
     pub mapping: SpatialMapping,
     /// Reuse of the last good frame when capture stalls, in milliseconds.
     pub stale_after_ms: u64,
+    /// JSON file of recorded frames for `SourceKind::Replay`.
+    pub replay_path: String,
 }
 
 impl Default for SourceSettings {
@@ -127,6 +133,7 @@ impl Default for SourceSettings {
                 margin: 0.02,
             },
             stale_after_ms: 500,
+            replay_path: String::new(),
         }
     }
 }
@@ -354,4 +361,5 @@ mod tests {
         assert!(settings.lighting.enabled);
     }
 }
+
 

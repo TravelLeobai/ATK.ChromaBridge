@@ -480,6 +480,117 @@ impl Source for ScreenSource {
     }
 }
 
+// ---------------------------------------------------------------------------
+// replay
+// ---------------------------------------------------------------------------
+
+/// Replays recorded frames from a JSON array of frames, each an array of
+/// `[r, g, b]` triples in key order (63 or 126 entries). Software test only;
+/// reports itself simulated.
+pub struct ReplaySource {
+    frames: Vec<Vec<[u8; 3]>>,
+    path: String,
+    index: usize,
+    started: Option<Instant>,
+    period: Duration,
+    samples: u64,
+    detail: String,
+}
+
+impl ReplaySource {
+    pub fn new(path: String) -> Self {
+        let mut detail = String::from("waiting for the first replay step");
+        let frames = match std::fs::read_to_string(&path) {
+            Ok(text) => match serde_json::from_str::<Vec<Vec<[u8; 3]>>>(&text) {
+                Ok(frames) => {
+                    detail = format!("{} recorded frames from {path}", frames.len());
+                    frames
+                }
+                Err(error) => {
+                    detail = format!("replay file did not parse: {error}");
+                    Vec::new()
+                }
+            },
+            Err(error) => {
+                detail = format!("replay file could not be read: {error}");
+                Vec::new()
+            }
+        };
+        Self {
+            frames,
+            path,
+            index: 0,
+            started: None,
+            period: Duration::from_millis(100),
+            samples: 0,
+            detail,
+        }
+    }
+}
+
+impl Source for ReplaySource {
+    fn name(&self) -> &str {
+        "replay"
+    }
+
+    fn sample(
+        &mut self,
+        model: &DeviceModel,
+        _mapping: &SpatialMapping,
+        _dual_led: DualLedMode,
+        now: Instant,
+    ) -> Result<SourceOutput, SourceError> {
+        self.samples += 1;
+        if self.frames.is_empty() {
+            return Ok(SourceOutput::black(model.keys.len()));
+        }
+        let start = *self.started.get_or_insert(now);
+        let step = now.saturating_duration_since(start).as_millis()
+            / self.period.as_millis().max(1);
+        self.index = (step as usize) % self.frames.len();
+        let frame = &self.frames[self.index];
+        let per_key = if frame.len() == model.keys.len() {
+            frame.iter().map(|c| Rgb8::from_array(*c)).collect()
+        } else {
+            vec![Rgb8::BLACK; model.keys.len()]
+        };
+        self.detail = format!(
+            "replay frame {}/{} ({})",
+            self.index + 1,
+            self.frames.len(),
+            self.path
+        );
+        Ok(SourceOutput {
+            per_key,
+            bands: None,
+            detail: self.detail.clone(),
+        })
+    }
+
+    fn status(&self) -> SourceStatus {
+        SourceStatus {
+            name: "replay".into(),
+            kind: "replay".into(),
+            available: !self.frames.is_empty(),
+            simulated: true,
+            reason: if self.frames.is_empty() {
+                Some(self.detail.clone())
+            } else {
+                None
+            },
+            detail: self.detail.clone(),
+            sample_ms: 0.0,
+            samples: self.samples,
+            errors: 0,
+        }
+    }
+
+    fn is_simulated(&self) -> bool {
+        true
+    }
+}
+
+
 #[cfg(test)]
 mod tests {
     use super::*;

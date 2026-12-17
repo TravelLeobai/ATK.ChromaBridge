@@ -670,6 +670,7 @@ pub fn make_source(settings: &Settings) -> Box<dyn Source> {
             }
         }
         SourceKind::LampArrayMock => Box::new(crate::sources::LampArrayFrames::mock()),
+        SourceKind::Replay => Box::new(crate::sources::ReplaySource::new(settings.source.replay_path.clone())),
     }
 }
 
@@ -1247,4 +1248,5 @@ mod tests {
         }
     }
 }
+
 
