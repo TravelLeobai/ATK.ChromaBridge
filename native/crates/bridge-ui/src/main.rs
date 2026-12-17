@@ -1,28 +1,35 @@
 //! ATK.ChromaBridge foreground UI, rewritten with rust-reactor (`windows-reactor`).
 //!
-//! The shape of the process is unchanged: a resident `atkbridge-host` owns the
-//! lighting loop and the tray icon, this process only draws. Tray clicks are
-//! delivered through two session events (`tray.rs`): left click asks for the
-//! main window, right click asks for the small tray panel.
-//!
-//! The main window is one component with a `NavigationView`; the tray panel is
-//! a second, smaller window. Both live off the same pipe client.
+//! Layout and behaviour follow the C# WinUI app: a `NavigationView` with the
+//! seven pages plus Settings, the tray panel, and the same pipe client, state
+//! derivations and local confirmations. The host (`atkbridge-host`) still owns
+//! the lighting loop and the tray icon; tray clicks arrive through two session
+//! events (`tray.rs`).
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod client;
+mod settings;
+mod shell;
+mod state;
 mod tray;
 
-use bridge_core::ipc::{Request, Response};
-use client::{DeviceRow, StatusView};
+use bridge_core::ipc::Request;
+use client::DeviceRow;
+use serde_json::{json, Value};
+use state::{LogRow, PreviewView, Tone, UiState, UNKNOWN};
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
+use std::time::Duration;
 use windows_reactor::*;
 
 static EVENTS: OnceLock<tray::Events> = OnceLock::new();
+static PREVIEW_WANTED: AtomicBool = AtomicBool::new(false);
+static LOGS_WANTED: AtomicBool = AtomicBool::new(false);
 
 // ---------------------------------------------------------------------------
-// Application root: the two windows and the message routing between them
+// Application root
 // ---------------------------------------------------------------------------
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -72,24 +79,41 @@ impl Application for BridgeApp {
 // Shared helpers
 // ---------------------------------------------------------------------------
 
-fn fetch_status() -> Result<StatusView, String> {
-    let response = client::call(&Request::Status)?;
-    StatusView::from_response(response)
-}
-
-fn fetch_logs() -> Result<Vec<String>, String> {
-    let response = client::call(&Request::Logs { since: 0 })?;
-    client::logs_from_response(response)
-}
-
-fn wait_for_signal(timeout_ms: u32) -> Option<tray::Signal> {
-    EVENTS.get().and_then(|events| events.wait(timeout_ms))
+fn now_hms() -> String {
+    #[repr(C)]
+    struct SystemTime {
+        year: u16,
+        month: u16,
+        day_of_week: u16,
+        day: u16,
+        hour: u16,
+        minute: u16,
+        second: u16,
+        milliseconds: u16,
+    }
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetLocalTime(time: *mut SystemTime);
+    }
+    let mut time = SystemTime {
+        year: 0,
+        month: 0,
+        day_of_week: 0,
+        day: 0,
+        hour: 0,
+        minute: 0,
+        second: 0,
+        milliseconds: 0,
+    };
+    // SAFETY: SYSTEMTIME is a plain out-struct.
+    unsafe { GetLocalTime(&mut time) };
+    format!("{:02}:{:02}:{:02}", time.hour, time.minute, time.second)
 }
 
 fn row(label: &str, value: &str) -> View {
     StackPanel::new()
         .orientation(Orientation::Horizontal)
-        .spacing(12.0)
+        .spacing(24.0)
         .children((
             TextBlock::new().text(label).opacity(0.6).width(170.0),
             TextBlock::new().text(value),
@@ -97,46 +121,234 @@ fn row(label: &str, value: &str) -> View {
         .into()
 }
 
-fn card(title: &str, body: impl Into<View>) -> View {
-    let body: View = body.into();
+fn card_body(title: &str, body: impl Into<View>) -> View {
     Border::new()
         .corner_radius(8.0)
         .padding(16.0)
+        .background(ThemeBrush::CardBackground)
         .border_brush(ThemeBrush::CardStroke)
         .border_thickness(1.0)
         .content(
             StackPanel::new().spacing(8.0).children((
-                TextBlock::new().text(title).font_size(16.0),
-                body,
+                TextBlock::new().text(title).font_size(18.0),
+                body.into(),
             )),
         )
         .into()
 }
 
-fn page_stack() -> StackPanel {
-    StackPanel::new().margin(24.0).spacing(16.0)
+fn page_title(title: &str) -> View {
+    TextBlock::new().text(title).font_size(28.0).into()
 }
 
-fn on_off(value: bool) -> &'static str {
-    if value { "是" } else { "否" }
+fn tone_color(tone: Tone) -> Color {
+    match tone {
+        Tone::Ok => Color::rgb(0x6c, 0xc0, 0x4a),
+        Tone::Warn => Color::rgb(0xe0, 0xa0, 0x30),
+        Tone::Bad => Color::rgb(0xd0,
+            0x40, 0x40),
+        Tone::Info => Color::rgb(0x99, 0x99, 0x99),
+        Tone::Unknown => Color::rgb(0x80, 0x80, 0x80),
+    }
 }
 
-const SOURCES: [(&str, &str); 6] = [
-    ("Chroma（共享内存）", "chroma"),
-    ("屏幕感应（本地采集）", "screen"),
-    ("静态颜色", "static"),
-    ("测试图案", "test-pattern"),
-    ("LampArray（虚拟驱动）", "lamp-array"),
-    ("关闭（保持键盘原有效果）", "off"),
+fn glyph_for(tone: Tone) -> &'static str {
+    match tone {
+        Tone::Ok => "\u{2713}",
+        Tone::Warn => "\u{26A0}",
+        Tone::Bad => "\u{2717}",
+        Tone::Info => "i",
+        Tone::Unknown => "?",
+    }
+}
+
+/// One status tile: title, glyph+value, detail, tone (the C# `StatusCard`).
+fn status_tile(title: &str, value: &str, detail: &str, tone: Tone) -> View {
+    Border::new()
+        .corner_radius(8.0)
+        .padding(16.0)
+        .background(ThemeBrush::CardBackground)
+        .border_brush(ThemeBrush::CardStroke)
+        .border_thickness(1.0)
+        .width(420.0)
+        .child_or_content(
+            StackPanel::new().spacing(6.0).children((
+                TextBlock::new().text(title).font_size(12.0).opacity(0.7),
+                StackPanel::new()
+                    .orientation(Orientation::Horizontal)
+                    .spacing(8.0)
+                    .children((
+                        TextBlock::new()
+                            .text(glyph_for(tone))
+                            .foreground(Brush::Solid(tone_color(tone))),
+                        TextBlock::new().text(value).font_size(18.0).width(330.0),
+                    )),
+                TextBlock::new().text(detail).font_size(12.0).opacity(0.7).width(380.0),
+            )),
+        )
+        .into()
+}
+
+trait BorderExt {
+    fn child_or_content(self, content: impl Into<View>) -> Self;
+}
+
+impl BorderExt for Border {
+    fn child_or_content(self, content: impl Into<View>) -> Self {
+        self.content(content)
+    }
+}
+
+fn slider_row(
+    label: &str,
+    value: f64,
+    min: f64,
+    max: f64,
+    step: f64,
+    readout: String,
+    on_change: Callback<f64>,
+) -> View {
+    StackPanel::new()
+        .orientation(Orientation::Horizontal)
+        .spacing(16.0)
+        .children((
+            TextBlock::new().text(label).width(150.0),
+            Slider::new()
+                .minimum(min)
+                .maximum(max)
+                .step_frequency(step)
+                .value(value)
+                .width(520.0)
+                .on_value_changed(on_change),
+            TextBlock::new().text(readout).width(56.0),
+        ))
+        .into()
+}
+
+fn button_row(buttons: Vec<View>) -> View {
+    StackPanel::new()
+        .orientation(Orientation::Horizontal)
+        .spacing(8.0)
+        .children(buttons)
+        .into()
+}
+
+// ---------------------------------------------------------------------------
+// Small edit-state holders (the C# page fields)
+// ---------------------------------------------------------------------------
+
+#[derive(Clone)]
+struct LightingEdit {
+    doc: Option<Value>,
+    source: Option<usize>,
+    fps: Option<usize>,
+    dual: Option<usize>,
+    brightness: f64,
+    saturation: f64,
+    gamma: f64,
+    dark_boost: f64,
+    smoothing: f64,
+    budget: f64,
+    enabled: bool,
+    dirty: bool,
+}
+
+impl Default for LightingEdit {
+    fn default() -> Self {
+        Self {
+            doc: None,
+            source: None,
+            fps: None,
+            dual: None,
+            brightness: 1.0,
+            saturation: 1.0,
+            gamma: 1.0,
+            dark_boost: 0.0,
+            smoothing: 0.0,
+            budget: 24.0,
+            enabled: true,
+            dirty: false,
+        }
+    }
+}
+
+#[derive(Clone)]
+struct ScreenEdit {
+    doc: Option<Value>,
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+    margin: f64,
+}
+
+impl Default for ScreenEdit {
+    fn default() -> Self {
+        Self {
+            doc: None,
+            x: 0.0,
+            y: 0.0,
+            w: 1.0,
+            h: 1.0,
+            margin: 0.02,
+        }
+    }
+}
+
+#[derive(Clone)]
+struct SettingsEdit {
+    doc: Option<Value>,
+    launch_at_login: bool,
+    close_to_tray: bool,
+    release_on_exit: bool,
+    auto_reconnect: bool,
+    experimental: bool,
+    log_level: Option<usize>,
+}
+
+impl Default for SettingsEdit {
+    fn default() -> Self {
+        Self {
+            doc: None,
+            launch_at_login: false,
+            close_to_tray: true,
+            release_on_exit: true,
+            auto_reconnect: true,
+            experimental: false,
+            log_level: Some(2),
+        }
+    }
+}
+
+const SOURCE_LABELS: [&str; 5] = [
+    "Razer Chroma（读取 Chroma 共享内存）",
+    "屏幕感应（本地采集）",
+    "静态颜色",
+    "测试图案",
+    "关闭（保持键盘原有效果）",
 ];
+const SOURCE_KINDS: [&str; 5] = ["chroma", "screen", "static", "test-pattern", "off"];
+const FPS_LABELS: [&str; 3] = ["15 FPS", "30 FPS", "60 FPS"];
+const FPS_KINDS: [&str; 3] = ["fps15", "fps30", "fps60"];
+const DUAL_LABELS: [&str; 4] = [
+    "上下同色",
+    "上下分割（按键内）",
+    "上下跟随屏幕条带",
+    "下灯位作暗色点缀",
+];
+const DUAL_KINDS: [&str; 4] = ["same-color", "vertical-split", "screen-bands", "accent"];
+const LOG_LEVEL_LABELS: [&str; 5] = ["Error", "Warn", "Info", "Debug", "Trace"];
+const LOG_LEVEL_KINDS: [&str; 5] = ["error", "warn", "info", "debug", "trace"];
+const LOG_FILTER_LABELS: [&str; 4] = ["All", "Info and above", "Warn and above", "Error only"];
+const TOPOLOGY_LABELS: [&str; 2] = [
+    "63 键标准 / 63-key standard",
+    "126 LED 实验 / 126-LED dual (experimental)",
+];
+const TOPOLOGY_KINDS: [&str; 2] = ["keyboard63", "dual-led-126"];
 
-// ---------------------------------------------------------------------------
-// Main window
-// ---------------------------------------------------------------------------
-
-#[derive(Clone, PartialEq)]
-struct MainInput {
-    app: Callback<AppMessage>,
+fn index_of<const N: usize>(kinds: &[&str; N], value: Option<&str>) -> Option<usize> {
+    let value = value?;
+    kinds.iter().position(|kind| *kind == value)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -151,44 +363,147 @@ enum Page {
     Settings,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Severity {
+    Info,
+    Success,
+    Warning,
+    Error,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Task {
+    Pause,
+    Release,
+    Scan,
+    SelectDevice,
+    RefreshDevice,
+    ApplySettings,
+    Autostart,
+    Diagnostics,
+    LogPath,
+    MockDisconnect,
+    SetVirtualDevice,
+    SetTopology,
+    Shutdown,
+    Reconnect,
+}
+
+// ---------------------------------------------------------------------------
+// Main window
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, PartialEq)]
+struct MainInput {
+    app: Callback<AppMessage>,
+}
+
 #[derive(Clone)]
 enum MainMessage {
-    Wake(Option<tray::Signal>),
-    Status(Result<StatusView, String>),
+    TraySignal(tray::Signal),
+    StatusPolled(Value),
+    ChromaPolled(Value),
+    PreviewPolled(Option<PreviewView>),
+    LogsPolled(Value),
     Navigate(Option<String>),
+    HelloFetched(Option<String>),
+    MockDisconnect,
     Refresh,
+    RefreshChroma,
     TogglePause,
-    Paused(Result<String, String>),
-    ToggleRelease,
+    Release,
     Scan,
-    DeviceList(Result<Vec<DeviceRow>, String>),
-    SelectDevice(usize),
-    SetSource(Option<usize>),
-    SourceSet(Result<String, String>),
-    SetAutostart(bool),
-    AutostartDone(Result<String, String>),
-    RefreshLogs,
-    LogsReady(Result<Vec<String>, String>),
-    Diagnostics,
-    DiagnosticsReady(Result<String, String>),
+    UseDevice(usize),
+    RefreshDevice,
+    ExportDeviceDefinition,
+    DevicesScanned(Result<Vec<DeviceRow>, String>),
+    // settings document loading (shared by Lighting, Screen, Settings pages)
+    SettingsLoaded(Result<Value, String>),
+    LoadSettings,
+    // Lighting page edits
+    LightSource(Option<usize>),
+    LightFps(Option<usize>),
+    LightDual(Option<usize>),
+    LightBrightness(f64),
+    LightSaturation(f64),
+    LightGamma(f64),
+    LightDarkBoost(f64),
+    LightSmoothing(f64),
+    LightBudget(f64),
+    LightEnabled(bool),
+    LightApply,
+    // Screen page edits
+    ScreenX(f64),
+    ScreenY(f64),
+    ScreenW(f64),
+    ScreenH(f64),
+    ScreenMargin(f64),
+    ScreenApply,
+    ScreenReset,
+    // Settings page edits
+    SetLaunchAtLogin(bool),
+    SetCloseToTray(bool),
+    SetReleaseOnExit(bool),
+    SetAutoReconnect(bool),
+    SetExperimental(bool),
+    SetLogLevel(Option<usize>),
+    SettingsReset,
+    SettingsResetConfirm(bool),
+    // Chroma page
+    OpenDynamicLighting,
+    OpenChromaApp,
+    VirtualToggle(bool),
+    TopologyPick(Option<usize>),
+    TopologyConfirm,
+    TopologyCancel,
+    // Logs page
+    LogLevelFilter(Option<usize>),
+    LogFollow(bool),
     OpenLogFolder,
-    LogFolder(Result<String, String>),
-    ActionDone(Result<String, String>),
-    Quit,
+    ExportLogs,
+    // Diagnostics page
+    CopyActivity,
+    // task completion
+    TaskDone(Task, Result<Value, String>),
+    Notice(Option<Result<String, String>>),
 }
 
 struct MainWindow {
     app: Callback<AppMessage>,
     page: Page,
-    status: StatusView,
-    connected: bool,
-    paused: bool,
-    error: Option<String>,
-    notice: Option<String>,
+    ui: UiState,
+    activity: Vec<String>,
+    notice: Option<(Severity, String)>,
     devices: Vec<DeviceRow>,
-    logs: Vec<String>,
-    diag: String,
-    source_choice: Option<usize>,
+    device_note: String,
+    export_note: String,
+    action_note: String,
+    light: LightingEdit,
+    screen: ScreenEdit,
+    set: SettingsEdit,
+    pending_topology: Option<usize>,
+    logs: Vec<LogRow>,
+    log_filter: usize,
+    log_follow: bool,
+    diag_text: String,
+}
+
+impl MainWindow {
+    fn add_activity(&mut self, line: &str) {
+        self.activity.insert(0, format!("{}  {}", now_hms(), line));
+        if self.activity.len() > 200 {
+            self.activity.truncate(200);
+        }
+    }
+
+    fn show(&mut self, severity: Severity, message: impl Into<String>) {
+        self.notice = Some((severity, message.into()));
+    }
+
+    fn arm_page_wants(&self) {
+        PREVIEW_WANTED.store(self.page == Page::Overview, Ordering::Relaxed);
+        LOGS_WANTED.store(self.page == Page::Logs, Ordering::Relaxed);
+    }
 }
 
 impl Component for MainWindow {
@@ -196,47 +511,64 @@ impl Component for MainWindow {
     type Message = MainMessage;
 
     fn create(input: &MainInput, context: &ComponentContext<Self>) -> Self {
-        arm_wait(context);
-        context.spawn_background(|_| MainMessage::Status(fetch_status()));
-        Self {
+        start_main_pollers(context);
+        context.spawn_background(|_| {
+            let value = client::call_value(&json!({ "op": "hello", "client": "atkbridge-ui", "version": 1 }));
+            let version = value.ok().and_then(|value| {
+                value
+                    .get("host_version")
+                    .and_then(|s| s.as_str())
+                    .map(|s| s.to_string())
+            });
+            MainMessage::HelloFetched(version)
+        });
+        let mut window = Self {
             app: input.app.clone(),
             page: Page::Overview,
-            status: StatusView::default(),
-            connected: false,
-            paused: false,
-            error: None,
+            ui: UiState::new(),
+            activity: Vec::new(),
             notice: None,
             devices: Vec::new(),
+            device_note: String::new(),
+            export_note: String::new(),
+            action_note: String::new(),
+            light: LightingEdit::default(),
+            screen: ScreenEdit::default(),
+            set: SettingsEdit::default(),
+            pending_topology: None,
             logs: Vec::new(),
-            diag: String::new(),
-            source_choice: None,
-        }
+            log_filter: 0,
+            log_follow: true,
+            diag_text: String::new(),
+        };
+        window.arm_page_wants();
+        window.add_activity("UI 启动（rust-reactor）");
+        window
     }
 
     fn update(&mut self, message: MainMessage, context: &ComponentContext<Self>) {
         match message {
-            MainMessage::Wake(signal) => {
-                arm_wait(context);
-                match signal {
-                    Some(tray::Signal::ShowMain) => self.app.call(AppMessage::ShowMain),
-                    Some(tray::Signal::ShowFlyout) => self.app.call(AppMessage::ShowFlyout),
-                    None => {
-                        context
-                            .spawn_background(|_| MainMessage::Status(fetch_status()));
-                    }
+            MainMessage::TraySignal(signal) => match signal {
+                tray::Signal::ShowMain => self.app.call(AppMessage::ShowMain),
+                tray::Signal::ShowFlyout => self.app.call(AppMessage::ShowFlyout),
+            },
+            MainMessage::StatusPolled(value) => {
+                self.ui.apply_status(value);
+                self.ui.chroma_ticks += 1;
+                if self.ui.chroma_ticks >= 5 {
+                    self.ui.chroma_ticks = 0;
+                    context.spawn_background(|_| MainMessage::ChromaPolled(fetch_chroma()));
                 }
             }
-            MainMessage::Status(result) => match result {
-                Ok(status) => {
-                    self.connected = true;
-                    self.error = None;
-                    self.paused = !status.running;
-                    self.status = status;
+            MainMessage::ChromaPolled(value) => self.ui.apply_chroma_value(value),
+            MainMessage::PreviewPolled(preview) => {
+                if let Some(preview) = preview {
+                    self.ui.preview = Some(preview);
                 }
-                Err(message) => {
-                    self.connected = false;
-                    self.error = Some(message);
-                }
+            }
+            MainMessage::LogsPolled(value) => match client::logs_from_value(value) {
+                Ok((rows, _next)) => self.logs = rows,
+                Err(_) => {}
             },
             MainMessage::Navigate(tag) => {
                 if let Some(tag) = tag {
@@ -250,206 +582,746 @@ impl Component for MainWindow {
                         "settings" => Page::Settings,
                         _ => Page::Overview,
                     };
+                    self.arm_page_wants();
+                    if matches!(self.page, Page::Lighting | Page::Screen | Page::Settings) {
+                        context.spawn_background(|_| MainMessage::LoadSettings);
+                    }
+                    if self.page == Page::Chroma {
+                        context.spawn_background(|_| MainMessage::ChromaPolled(fetch_chroma()));
+                    }
+                    if self.page == Page::Diagnostics {
+                        context.spawn_background(|_| MainMessage::Refresh);
+                    }
+                }
+            }
+            MainMessage::HelloFetched(version) => {
+                if let Some(version) = version {
+                    self.ui.host_version = version;
                 }
             }
             MainMessage::Refresh => {
-                context.spawn_background(|_| MainMessage::Status(fetch_status()));
+                context.spawn_background(|_| MainMessage::StatusPolled(fetch_status()));
+            }
+            MainMessage::RefreshChroma => {
+                context.spawn_background(|_| MainMessage::ChromaPolled(fetch_chroma()));
             }
             MainMessage::TogglePause => {
-                let paused = !self.paused;
-                self.paused = paused;
-                context.spawn_background(move |_| {
-                    MainMessage::Paused(
-                        client::call(&Request::SetPaused { paused })
-                            .and_then(client::ok_from_response),
-                    )
-                });
+                let paused = !self.ui.paused;
+                task(
+                    context,
+                    Task::Pause,
+                    json!({ "op": "set-paused", "paused": paused }),
+                );
             }
-            MainMessage::Paused(result) => match result {
-                Ok(_) => {
-                    self.notice = Some(format!(
-                        "已{}",
-                        if self.paused { "暂停" } else { "继续" }
-                    ));
-                    context.spawn_background(|_| MainMessage::Status(fetch_status()));
-                }
-                Err(message) => self.error = Some(message),
-            },
-            MainMessage::ToggleRelease => {
-                context.spawn_background(|_| {
-                    MainMessage::ActionDone(
-                        client::call(&Request::Release).and_then(client::ok_from_response),
-                    )
-                });
-            }
-            MainMessage::Scan => {
-                context.spawn_background(|_| {
-                    MainMessage::DeviceList(
-                        client::call(&Request::Scan).and_then(client::devices_from_response),
-                    )
-                });
-            }
-            MainMessage::DeviceList(result) => match result {
-                Ok(devices) => {
-                    self.devices = devices;
-                    self.notice = Some(format!("扫描到 {} 个设备", self.devices.len()));
-                }
-                Err(message) => self.error = Some(message),
-            },
-            MainMessage::SelectDevice(index) => {
+            MainMessage::Release => task(context, Task::Release, json!({ "op": "release" })),
+            MainMessage::Scan => task(context, Task::Scan, json!({ "op": "scan" })),
+            MainMessage::UseDevice(index) => {
                 if let Some(device) = self.devices.get(index).cloned() {
-                    let request = Request::SelectDevice {
-                        backend: device.backend.clone(),
-                        model_id: device.model_id.clone(),
-                        hid_path: device.hid_path.clone(),
-                    };
-                    context.spawn_background(move |_| {
-                        MainMessage::ActionDone(
-                            client::call(&request).and_then(client::ok_from_response),
-                        )
+                    task(
+                        context,
+                        Task::SelectDevice,
+                        json!({
+                            "op": "select-device",
+                            "backend": device.backend,
+                            "model_id": device.model_id,
+                            "hid_path": device.hid_path,
+                        }),
+                    );
+                }
+            }
+            MainMessage::RefreshDevice => task(
+                context,
+                Task::RefreshDevice,
+                json!({ "op": "refresh-device-status" }),
+            ),
+            MainMessage::ExportDeviceDefinition => {
+                context.spawn_background(|_| {
+                    let result = client::call_value(&json!({ "op": "diagnostics" }))
+                        .and_then(client::diagnostics_from_value);
+                    MainMessage::TaskDone(Task::Diagnostics, result.map(Value::String))
+                });
+            }
+            MainMessage::DevicesScanned(result) => match result {
+                Ok(devices) => {
+                    let count = devices.len();
+                    self.devices = devices;
+                    if count == 0 {
+                        self.show(
+                            Severity::Warning,
+                            "没有找到匹配的设备。请确认键盘已连接，且 ATK HUB 没有占用配置集合。",
+                        );
+                    } else {
+                        self.show(Severity::Info, format!("找到 {count} 项。"));
+                    }
+                    self.add_activity(&format!("扫描到 {count} 个设备条目"));
+                }
+                Err(message) => self.show(Severity::Error, message),
+            },
+            MainMessage::LoadSettings => {
+                context.spawn_background(|_| {
+                    let json_text = client::call_value(&json!({ "op": "settings" }))
+                        .and_then(client::settings_json_from_value);
+                    let parsed = json_text.and_then(|text| {
+                        serde_json::from_str::<Value>(&text)
+                            .map_err(|error| format!("设置解析失败：{error}"))
                     });
-                }
-            }
-            MainMessage::SetSource(index) => {
-                self.source_choice = index;
-                if let Some((_, kind)) = index.and_then(|index| SOURCES.get(index)) {
-                    let kind = kind.to_string();
-                    context.spawn_background(move |_| {
-                        MainMessage::SourceSet(
-                            client::call(&Request::SetSource { kind })
-                                .and_then(client::ok_from_response),
-                        )
-                    });
-                }
-            }
-            MainMessage::SourceSet(result) => match result {
-                Ok(detail) => self.notice = Some(format!("灯光来源已切换：{detail}")),
-                Err(message) => self.error = Some(message),
-            },
-            MainMessage::SetAutostart(enabled) => {
-                context.spawn_background(move |_| {
-                    MainMessage::AutostartDone(
-                        client::call(&Request::SetAutostart { enabled })
-                            .and_then(client::ok_from_response),
-                    )
+                    MainMessage::SettingsLoaded(parsed)
                 });
             }
-            MainMessage::AutostartDone(result) => match result {
-                Ok(detail) => {
-                    self.notice = Some(detail);
-                    context.spawn_background(|_| MainMessage::Status(fetch_status()));
-                }
-                Err(message) => self.error = Some(message),
+            MainMessage::SettingsLoaded(result) => match result {
+                Err(message) => self.show(Severity::Error, message),
+                Ok(document) => match self.page {
+                    Page::Lighting => {
+                        let source = settings::get_string(&document, "source.kind")
+                            .and_then(|v| index_of(&SOURCE_KINDS, Some(v.as_str())));
+                        let fps = settings::get_string(&document, "lighting.target_fps")
+                            .and_then(|v| index_of(&FPS_KINDS, Some(v.as_str())));
+                        let dual = settings::get_string(&document, "lighting.dual_led")
+                            .and_then(|v| index_of(&DUAL_KINDS, Some(v.as_str())));
+                        self.light = LightingEdit {
+                            doc: Some(document),
+                            source,
+                            fps,
+                            dual,
+                            brightness: settings::get_number(
+                                self.light_doc(),
+                                "lighting.color.brightness",
+                            )
+                            .unwrap_or(1.0),
+                            saturation: 1.0,
+                            gamma: 1.0,
+                            dark_boost: 0.0,
+                            smoothing: 0.0,
+                            budget: 24.0,
+                            enabled: true,
+                            dirty: false,
+                        };
+                        if let Some(doc) = &self.light.doc {
+                            self.light.brightness =
+                                settings::get_number(doc, "lighting.color.brightness").unwrap_or(1.0);
+                            self.light.saturation =
+                                settings::get_number(doc, "lighting.color.saturation").unwrap_or(1.0);
+                            self.light.gamma =
+                                settings::get_number(doc, "lighting.color.gamma").unwrap_or(1.0);
+                            self.light.dark_boost =
+                                settings::get_number(doc, "lighting.color.dark_boost").unwrap_or(0.0);
+                            self.light.smoothing =
+                                settings::get_number(doc, "lighting.color.smoothing").unwrap_or(0.0);
+                            self.light.budget =
+                                settings::get_number(doc, "lighting.write_budget").unwrap_or(24.0);
+                            self.light.enabled =
+                                settings::get_bool(doc, "lighting.enabled").unwrap_or(true);
+                        }
+                    }
+                    Page::Screen => {
+                        let doc = document;
+                        self.screen = ScreenEdit {
+                            x: settings::get_number(&doc, "source.region.x").unwrap_or(0.0),
+                            y: settings::get_number(&doc, "source.region.y").unwrap_or(0.0),
+                            w: settings::get_number(&doc, "source.region.w").unwrap_or(1.0),
+                            h: settings::get_number(&doc, "source.region.h").unwrap_or(1.0),
+                            margin: settings::get_number(&doc, "source.mapping.margin").unwrap_or(0.02),
+                            doc: Some(doc),
+                        };
+                    }
+                    Page::Settings => {
+                        let doc = document;
+                        let level = settings::get_string(&doc, "general.log_level")
+                            .and_then(|v| index_of(&LOG_LEVEL_KINDS, Some(v.as_str())));
+                        self.set = SettingsEdit {
+                            launch_at_login: settings::get_bool(&doc, "general.launch_at_login")
+                                .unwrap_or(false),
+                            close_to_tray: settings::get_bool(&doc, "general.close_to_tray")
+                                .unwrap_or(true),
+                            release_on_exit: settings::get_bool(&doc, "general.release_on_exit")
+                                .unwrap_or(true),
+                            auto_reconnect: settings::get_bool(&doc, "device.auto_reconnect")
+                                .unwrap_or(true),
+                            experimental: settings::get_bool(&doc, "general.experimental")
+                                .unwrap_or(false),
+                            log_level: level.or(Some(2)),
+                            doc: Some(doc),
+                        };
+                    }
+                    _ => {}
+                },
             },
-            MainMessage::RefreshLogs => {
-                context.spawn_background(|_| {
-                    MainMessage::LogsReady(client::call(&Request::Logs { since: 0 })
-                        .and_then(client::logs_from_response))
-                });
-            }
-            MainMessage::LogsReady(result) => match result {
-                Ok(logs) => self.logs = logs,
-                Err(message) => self.error = Some(message),
-            },
-            MainMessage::Diagnostics => {
-                context.spawn_background(|_| {
-                    MainMessage::DiagnosticsReady(
-                        client::call(&Request::Diagnostics)
-                            .and_then(client::diagnostics_from_response),
-                    )
-                });
-            }
-            MainMessage::DiagnosticsReady(result) => match result {
-                Ok(json) => self.diag = json,
-                Err(message) => self.error = Some(message),
-            },
-            MainMessage::OpenLogFolder => {
-                context.spawn_background(|_| {
-                    MainMessage::LogFolder(
-                        client::call(&Request::LogPath)
-                            .and_then(client::log_path_from_response),
-                    )
-                });
-            }
-            MainMessage::LogFolder(result) => match result {
-                Ok(directory) => {
-                    self.notice = Some(format!("日志目录：{directory}"));
-                    let _ = std::process::Command::new("explorer.exe")
-                        .arg(&directory)
-                        .spawn();
-                }
-                Err(message) => self.error = Some(message),
-            },
-            MainMessage::ActionDone(result) => match result {
-                Ok(detail) => {
-                    self.notice = Some(detail);
-                    context.spawn_background(|_| MainMessage::Status(fetch_status()));
-                }
-                Err(message) => self.error = Some(message),
-            },
-            MainMessage::Quit => {
-                context.spawn_background(|_| {
-                    let _ = client::call(&Request::Shutdown);
-                    MainMessage::ActionDone(Ok("已请求后台退出".into()))
-                });
-                self.app.call(AppMessage::Exit);
-            }
+            _ => handle_edit_message(self, message, context),
         }
     }
-
     fn view(&self, _input: &MainInput, context: &mut ViewContext<Self>) -> View {
         context.window_visuals(WindowVisuals::new().client_size(1180.0, 820.0));
-
         let page = self.page_view(context);
-
         context.window_frame(
             "ATK ChromaBridge",
             NavigationView::new()
                 .is_settings_visible(false)
                 .is_back_button_visible(NavigationViewBackButtonVisible::Collapsed)
+                .pane_display_mode(NavigationViewPaneDisplayMode::Left)
+                .open_pane_length(220.0)
                 .menu_items((
-                    NavigationViewItem::new()
-                        .tag("overview")
-                        .content("Overview")
-                        .is_selected(self.page == Page::Overview),
-                    NavigationViewItem::new()
-                        .tag("device")
-                        .content("Device")
-                        .is_selected(self.page == Page::Device),
-                    NavigationViewItem::new()
-                        .tag("lighting")
-                        .content("Lighting")
-                        .is_selected(self.page == Page::Lighting),
+                    nav_item("overview", "Overview", self.page == Page::Overview),
+                    nav_item("device", "Device", self.page == Page::Device),
+                    nav_item("lighting", "Lighting", self.page == Page::Lighting),
                     NavigationViewItem::new()
                         .tag("chroma")
                         .content("Chroma 接入")
                         .is_selected(self.page == Page::Chroma),
-                    NavigationViewItem::new()
-                        .tag("screen")
-                        .content("Screen mapping")
-                        .is_selected(self.page == Page::Screen),
-                    NavigationViewItem::new()
-                        .tag("logs")
-                        .content("Logs")
-                        .is_selected(self.page == Page::Logs),
-                    NavigationViewItem::new()
-                        .tag("diagnostics")
-                        .content("Diagnostics")
-                        .is_selected(self.page == Page::Diagnostics),
-                    NavigationViewItem::new()
-                        .tag("settings")
-                        .content("Settings")
-                        .is_selected(self.page == Page::Settings),
+                    nav_item("screen", "Screen mapping", self.page == Page::Screen),
+                    nav_item("logs", "Logs", self.page == Page::Logs),
+                    nav_item("diagnostics", "Diagnostics", self.page == Page::Diagnostics),
+                    nav_item("settings", "Settings", self.page == Page::Settings),
                 ))
-                .on_selection_changed(context.callback(|tag: Option<Rc<str>>| MainMessage::Navigate(tag.map(|tag| tag.to_string()))))
+                .on_selection_changed(context.callback(|tag: Option<Rc<str>>| {
+                    MainMessage::Navigate(tag.map(|tag| tag.to_string()))
+                }))
                 .content(ScrollViewer::new().content(page)),
         )
     }
 }
 
-fn arm_wait(context: &ComponentContext<MainWindow>) {
-    context.spawn_background(|_| MainMessage::Wake(wait_for_signal(800)));
+fn nav_item(tag: &str, label: &str, selected: bool) -> NavigationViewItem {
+    NavigationViewItem::new()
+        .tag(tag)
+        .content(label)
+        .is_selected(selected)
 }
+
+impl MainWindow {
+    fn light_doc(&self) -> &Value {
+        static EMPTY: OnceLock<Value> = OnceLock::new();
+        self.light
+            .doc
+            .as_ref()
+            .unwrap_or_else(|| EMPTY.get_or_init(|| json!({})))
+    }
+}
+
+// The edit/settings handling is split out to keep `update` readable.
+fn handle_edit_message(
+    this: &mut MainWindow,
+    message: MainMessage,
+    context: &ComponentContext<MainWindow>,
+) {
+    match message {
+        MainMessage::LightSource(index) => {
+            this.light.source = index;
+            this.light.dirty = true;
+        }
+        MainMessage::LightFps(index) => {
+            this.light.fps = index;
+            this.light.dirty = true;
+        }
+        MainMessage::LightDual(index) => {
+            this.light.dual = index;
+            this.light.dirty = true;
+        }
+        MainMessage::LightBrightness(value) => {
+            this.light.brightness = value;
+            this.light.dirty = true;
+        }
+        MainMessage::LightSaturation(value) => {
+            this.light.saturation = value;
+            this.light.dirty = true;
+        }
+        MainMessage::LightGamma(value) => {
+            this.light.gamma = value;
+            this.light.dirty = true;
+        }
+        MainMessage::LightDarkBoost(value) => {
+            this.light.dark_boost = value;
+            this.light.dirty = true;
+        }
+        MainMessage::LightSmoothing(value) => {
+            this.light.smoothing = value;
+            this.light.dirty = true;
+        }
+        MainMessage::LightBudget(value) => {
+            this.light.budget = value;
+            this.light.dirty = true;
+        }
+        MainMessage::LightEnabled(enabled) => {
+            this.light.enabled = enabled;
+            this.light.dirty = true;
+        }
+        MainMessage::LightApply => {
+            if let Some(doc) = this.light.doc.clone() {
+                let mut doc = doc;
+                let source = this
+                    .light
+                    .source
+                    .map(|index| SOURCE_KINDS[index])
+                    .unwrap_or("test-pattern");
+                let fps = this.light.fps.map(|index| FPS_KINDS[index]).unwrap_or("fps30");
+                let dual = this.light.dual.map(|index| DUAL_KINDS[index]).unwrap_or("same-color");
+                settings::set(&mut doc, "source.kind", json!(source));
+                settings::set(&mut doc, "lighting.target_fps", json!(fps));
+                settings::set(&mut doc, "lighting.dual_led", json!(dual));
+                settings::set(&mut doc, "lighting.color.brightness", json!(this.light.brightness));
+                settings::set(&mut doc, "lighting.color.saturation", json!(this.light.saturation));
+                settings::set(&mut doc, "lighting.color.gamma", json!(this.light.gamma));
+                settings::set(&mut doc, "lighting.color.dark_boost", json!(this.light.dark_boost));
+                settings::set(&mut doc, "lighting.color.smoothing", json!(this.light.smoothing));
+                settings::set(&mut doc, "lighting.write_budget", json!(this.light.budget.round() as i64));
+                settings::set(&mut doc, "lighting.enabled", json!(this.light.enabled));
+                let text = serde_json::to_string(&doc).unwrap_or_default();
+                task(
+                    context,
+                    Task::ApplySettings,
+                    json!({ "op": "apply-settings", "settings": text }),
+                );
+            }
+        }
+        MainMessage::ScreenX(value) => this.screen.x = value,
+        MainMessage::ScreenY(value) => this.screen.y = value,
+        MainMessage::ScreenW(value) => this.screen.w = value,
+        MainMessage::ScreenH(value) => this.screen.h = value,
+        MainMessage::ScreenMargin(value) => this.screen.margin = value,
+        MainMessage::ScreenApply => {
+            if let Some(mut doc) = this.screen.doc.clone() {
+                settings::set(&mut doc, "source.region.x", json!(this.screen.x));
+                settings::set(&mut doc, "source.region.y", json!(this.screen.y));
+                settings::set(&mut doc, "source.region.w", json!(this.screen.w));
+                settings::set(&mut doc, "source.region.h", json!(this.screen.h));
+                settings::set(
+                    &mut doc,
+                    "source.mapping",
+                    json!({
+                        "kind": "grid",
+                        "region": { "x": this.screen.x, "y": this.screen.y, "w": this.screen.w, "h": this.screen.h },
+                        "margin": this.screen.margin,
+                    }),
+                );
+                let text = serde_json::to_string(&doc).unwrap_or_default();
+                task(
+                    context,
+                    Task::ApplySettings,
+                    json!({ "op": "apply-settings", "settings": text }),
+                );
+            } else {
+                context.spawn_background(|_| MainMessage::LoadSettings);
+            }
+        }
+        MainMessage::ScreenReset => {
+            this.screen.x = 0.0;
+            this.screen.y = 0.0;
+            this.screen.w = 1.0;
+            this.screen.h = 1.0;
+            this.screen.margin = 0.02;
+            context.spawn_background(|_| MainMessage::LoadSettings);
+        }
+        MainMessage::SetLaunchAtLogin(value) => {
+            this.set.launch_at_login = value;
+            apply_settings_page(this, context);
+        }
+        MainMessage::SetCloseToTray(value) => {
+            this.set.close_to_tray = value;
+            apply_settings_page(this, context);
+        }
+        MainMessage::SetReleaseOnExit(value) => {
+            this.set.release_on_exit = value;
+            apply_settings_page(this, context);
+        }
+        MainMessage::SetAutoReconnect(value) => {
+            this.set.auto_reconnect = value;
+            apply_settings_page(this, context);
+        }
+        MainMessage::SetExperimental(value) => {
+            this.set.experimental = value;
+            apply_settings_page(this, context);
+        }
+        MainMessage::SetLogLevel(index) => {
+            this.set.log_level = index;
+            apply_settings_page(this, context);
+        }
+        MainMessage::SettingsReset => {
+            let defaults = settings::defaults();
+            this.set.doc = Some(defaults.clone());
+            let text = serde_json::to_string(&defaults).unwrap_or_default();
+            task(
+                context,
+                Task::ApplySettings,
+                json!({ "op": "apply-settings", "settings": text }),
+            );
+        }
+        MainMessage::SettingsResetConfirm(confirm) => {
+            if confirm {
+                handle_settings_reset(this, context);
+            } else {
+                this.show(Severity::Info, "已取消重置。");
+            }
+        }
+        MainMessage::OpenDynamicLighting => match shell::open_dynamic_lighting() {
+            Ok(()) => this.action_note =
+                "已请求打开设置。若本机没有「动态照明」这一页，会停在设置首页——手动路径：设置 → 个性化 → 动态照明。"
+                    .into(),
+            Err(message) => this.action_note = message,
+        },
+        MainMessage::OpenChromaApp => match shell::open_chroma_app() {
+            Ok(()) => this.action_note = "已请求启动 Razer 应用。".into(),
+            Err(message) => this.action_note = message,
+        },
+        MainMessage::VirtualToggle(enabled) => task(
+            context,
+            Task::SetVirtualDevice,
+            json!({ "op": "set-virtual-device", "enabled": enabled }),
+        ),
+        MainMessage::TopologyPick(index) => {
+            let picked = index.and_then(|index| TOPOLOGY_KINDS.get(index).copied());
+            if let Some(picked) = picked {
+                if picked != this.ui.topology_tag {
+                    this.pending_topology = index;
+                }
+            }
+        }
+        MainMessage::TopologyConfirm => {
+            if let Some(index) = this.pending_topology.take() {
+                if let Some(kind) = TOPOLOGY_KINDS.get(index) {
+                    task(
+                        context,
+                        Task::SetTopology,
+                        json!({ "op": "set-topology", "topology": kind }),
+                    );
+                }
+            }
+        }
+        MainMessage::TopologyCancel => this.pending_topology = None,
+        MainMessage::LogLevelFilter(index) => this.log_filter = index.unwrap_or(0),
+        MainMessage::LogFollow(value) => this.log_follow = value,
+        MainMessage::OpenLogFolder => task(context, Task::LogPath, json!({ "op": "log-path" })),
+        MainMessage::ExportLogs => {
+            let mut text = String::new();
+            for entry in &this.logs {
+                text.push_str(&format!(
+                    "{}  {:<5} {}  {}\n",
+                    entry.time, entry.level, entry.target, entry.message
+                ));
+            }
+            let directory = exports_directory();
+            let path = directory.join(format!("log-{}.log", now_hms().replace(':', "")));
+            match std::fs::create_dir_all(&directory).and_then(|_| std::fs::write(&path, text)) {
+                Ok(()) => this.show(Severity::Success, format!("已导出 {}", path.display())),
+                Err(error) => this.show(Severity::Error, format!("导出失败：{error}")),
+            }
+        }
+        MainMessage::CopyActivity => {
+            let text = this.activity.join("\r\n");
+            match copy_to_clipboard(&text) {
+                Ok(()) => this.show(Severity::Info, "活动日志已复制。"),
+                Err(message) => this.show(Severity::Error, message),
+            }
+        }
+        MainMessage::TaskDone(task, result) => match task {
+            Task::Pause => match result {
+                Ok(_) => {
+                    this.ui.paused = !this.ui.paused;
+                    let paused = this.ui.paused;
+                    this.add_activity(if paused { "lighting paused" } else { "lighting resumed" });
+                }
+                Err(message) => {
+                    this.show(Severity::Error, format!("pause failed: {message}"));
+                }
+            },
+            Task::Release => match result {
+                Ok(_) => {
+                    this.show(Severity::Success, "已请求释放灯效控制权。");
+                    context.spawn_background(|_| MainMessage::StatusPolled(fetch_status()));
+                }
+                Err(message) => this.show(Severity::Error, message),
+            },
+            Task::Scan => match result.and_then(client::devices_from_value) {
+                Ok(devices) => {
+                    let count = devices.len();
+                    this.devices = devices;
+                    if count == 0 {
+                        this.show(
+                            Severity::Warning,
+                            "没有找到匹配的设备。请确认键盘已连接，且 ATK HUB 没有占用配置集合。",
+                        );
+                    } else {
+                        this.show(Severity::Info, format!("找到 {count} 项。"));
+                    }
+                }
+                Err(message) => this.show(Severity::Error, message),
+            },
+            Task::SelectDevice => match result.and_then(client::ok_or_error) {
+                Ok(_) => this.show(Severity::Success, "已切换设备。"),
+                Err(message) => this.show(Severity::Error, message),
+            },
+            Task::RefreshDevice => match result {
+                Ok(_) => {
+                    this.show(Severity::Info, "已读取设备状态。");
+                    context.spawn_background(|_| MainMessage::StatusPolled(fetch_status()));
+                }
+                Err(message) => this.show(Severity::Error, message),
+            },
+            Task::ApplySettings => match result.and_then(client::ok_or_error) {
+                Ok(_) => {
+                    this.light.dirty = false;
+                    this.show(Severity::Success, "设置已应用。");
+                    context.spawn_background(|_| MainMessage::StatusPolled(fetch_status()));
+                }
+                Err(message) => this.show(Severity::Error, message),
+            },
+            Task::Autostart => match result.and_then(client::autostart_from_value) {
+                Ok((enabled, detail)) => {
+                    this.ui.autostart = enabled;
+                    this.show(Severity::Success, detail);
+                    context.spawn_background(|_| MainMessage::StatusPolled(fetch_status()));
+                }
+                Err(message) => this.show(Severity::Error, message),
+            },
+            Task::Diagnostics => match result.and_then(client::diagnostics_from_value) {
+                Ok(text) => {
+                    this.diag_text = text.clone();
+                    if this.page == Page::Device {
+                        let directory = exports_directory();
+                        let path = directory.join(format!("device-{}.json", stamp()));
+                        match std::fs::create_dir_all(&directory)
+                            .and_then(|_| std::fs::write(&path, text.as_bytes()))
+                        {
+                            Ok(()) => {
+                                this.export_note = format!("已导出到 {}", path.display());
+                                this.show(Severity::Success, "设备定义已导出。");
+                            }
+                            Err(error) => {
+                                this.export_note = error.to_string();
+                                this.show(Severity::Error, format!("导出失败：{error}"));
+                            }
+                        }
+                    } else {
+                        this.export_note = format!("已写入 {}", exports_directory().display());
+                        this.show(Severity::Success, "诊断报告已导出。");
+                    }
+                }
+                Err(message) => this.show(Severity::Error, message),
+            },
+            Task::LogPath => match result.and_then(client::log_path_from_value) {
+                Ok(directory) => {
+                    if let Err(error) = shell::open_folder(&directory) {
+                        this.show(Severity::Error, format!("无法打开日志目录：{error}"));
+                    }
+                }
+                Err(message) => this.show(Severity::Error, message),
+            },
+            Task::MockDisconnect => {
+                this.show(Severity::Warning, "已模拟断开并重连（仅模拟设备有效）。");
+            }
+            Task::SetVirtualDevice => match result {
+                Ok(_) => {
+                    this.show(Severity::Success, "已请求后台切换虚拟设备。");
+                    context.spawn_background(|_| MainMessage::ChromaPolled(fetch_chroma()));
+                }
+                Err(message) => {
+                    this.show(Severity::Error, message);
+                    context.spawn_background(|_| MainMessage::ChromaPolled(fetch_chroma()));
+                }
+            },
+            Task::SetTopology => match result {
+                Ok(_) => {
+                    this.show(Severity::Success, "拓扑已切换。Studio 需要重新识别。");
+                    context.spawn_background(|_| MainMessage::ChromaPolled(fetch_chroma()));
+                }
+                Err(message) => {
+                    this.show(Severity::Error, message);
+                    context.spawn_background(|_| MainMessage::ChromaPolled(fetch_chroma()));
+                }
+            },
+            Task::Shutdown => {
+                this.app.call(AppMessage::Exit);
+            }
+            Task::Reconnect => match result {
+                Ok(_) => {
+                    this.show(
+                        Severity::Success,
+                        "已请求后台重新打开设备并重读状态。",
+                    );
+                    context.spawn_background(|_| MainMessage::StatusPolled(fetch_status()));
+                    context.spawn_background(|_| MainMessage::ChromaPolled(fetch_chroma()));
+                }
+                Err(message) => this.show(Severity::Error, message),
+            },
+        },
+        MainMessage::MockDisconnect => task(
+            context,
+            Task::MockDisconnect,
+            json!({ "op": "mock-disconnect", "reconnect_after_ms": 1500 }),
+        ),
+        MainMessage::Notice(notice) => match notice {
+            Some(Ok(message)) => this.show(Severity::Success, message),
+            Some(Err(message)) => this.show(Severity::Error, message),
+            None => this.notice = None,
+        },
+        _ => {}
+    }
+}
+
+fn handle_settings_reset(this: &mut MainWindow, context: &ComponentContext<MainWindow>) {
+    let defaults = settings::defaults();
+    this.set.doc = Some(defaults.clone());
+    let text = serde_json::to_string(&defaults).unwrap_or_default();
+    task(
+        context,
+        Task::ApplySettings,
+        json!({ "op": "apply-settings", "settings": text }),
+    );
+}
+
+fn apply_settings_page(this: &mut MainWindow, context: &ComponentContext<MainWindow>) {
+    if let Some(mut doc) = this.set.doc.clone() {
+        settings::set(&mut doc, "general.launch_at_login", json!(this.set.launch_at_login));
+        settings::set(&mut doc, "general.close_to_tray", json!(this.set.close_to_tray));
+        settings::set(&mut doc, "general.release_on_exit", json!(this.set.release_on_exit));
+        settings::set(&mut doc, "device.auto_reconnect", json!(this.set.auto_reconnect));
+        settings::set(&mut doc, "general.experimental", json!(this.set.experimental));
+        if let Some(level) = this.set.log_level.and_then(|index| LOG_LEVEL_KINDS.get(index)) {
+            settings::set(&mut doc, "general.log_level", json!(level));
+        }
+        let text = serde_json::to_string(&doc).unwrap_or_default();
+        task(
+            context,
+            Task::ApplySettings,
+            json!({ "op": "apply-settings", "settings": text }),
+        );
+    }
+}
+
+fn exports_directory() -> std::path::PathBuf {
+    std::env::var("LOCALAPPDATA")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|_| std::path::PathBuf::from("."))
+        .join("ATK.ChromaBridge")
+        .join("exports")
+}
+
+fn stamp() -> String {
+    now_hms().replace(':', "")
+}
+
+fn copy_to_clipboard(text: &str) -> Result<(), String> {
+    #[link(name = "user32")]
+    extern "system" {
+        fn OpenClipboard(hwnd: *mut std::ffi::c_void) -> i32;
+        fn CloseClipboard() -> i32;
+        fn EmptyClipboard() -> i32;
+        fn SetClipboardData(format: u32, memory: *mut std::ffi::c_void) -> *mut std::ffi::c_void;
+    }
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GlobalAlloc(flags: u32, bytes: usize) -> *mut std::ffi::c_void;
+        fn GlobalLock(memory: *mut std::ffi::c_void) -> *mut std::ffi::c_void;
+        fn GlobalUnlock(memory: *mut std::ffi::c_void) -> i32;
+    }
+    let wide: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
+    let bytes = wide.len() * 2;
+    // SAFETY: clipboard + global memory calls in the usual order; on any failure
+    // the clipboard is closed and an error is returned.
+    unsafe {
+        if OpenClipboard(std::ptr::null_mut()) == 0 {
+            return Err("无法打开剪贴板".into());
+        }
+        EmptyClipboard();
+        let memory = GlobalAlloc(0x0002, bytes);
+        if memory.is_null() {
+            CloseClipboard();
+            return Err("GlobalAlloc 失败".into());
+        }
+        let target = GlobalLock(memory) as *mut u16;
+        if target.is_null() {
+            CloseClipboard();
+            return Err("GlobalLock 失败".into());
+        }
+        std::ptr::copy_nonoverlapping(wide.as_ptr(), target, wide.len());
+        GlobalUnlock(memory);
+        SetClipboardData(13, memory); // CF_UNICODETEXT
+        CloseClipboard();
+    }
+    Ok(())
+}
+
+fn task(context: &ComponentContext<MainWindow>, kind: Task, request: Value) {
+    context.spawn_background(move |_| MainMessage::TaskDone(kind, client::call_value(&request)));
+}
+
+fn fetch_status() -> Value {
+    client::call_value(&json!({ "op": "status" }))
+        .unwrap_or_else(|error| json!({ "op": "error", "message": error }))
+}
+
+fn fetch_chroma() -> Value {
+    client::call_value(&json!({ "op": "chroma-access" }))
+        .unwrap_or_else(|error| json!({ "op": "error", "message": error }))
+}
+
+fn start_main_pollers(context: &ComponentContext<MainWindow>) {
+    // Status: 600 ms, like the C# service.
+    let completion = context.completion();
+    std::thread::spawn(move || loop {
+        let value = fetch_status();
+        if !completion
+            .clone()
+            .complete_with(move || MainMessage::StatusPolled(value))
+        {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(600));
+    });
+
+    // Preview: 30 Hz, only while the overview page is showing.
+    let completion = context.completion();
+    std::thread::spawn(move || loop {
+        std::thread::sleep(Duration::from_millis(33));
+        if !PREVIEW_WANTED.load(Ordering::Relaxed) {
+            continue;
+        }
+        let Some(preview) = client::call_value(&json!({ "op": "preview" }))
+            .ok()
+            .and_then(client::preview_from_value)
+        else {
+            continue;
+        };
+        if !completion
+            .clone()
+            .complete_with(move || MainMessage::PreviewPolled(Some(preview)))
+        {
+            break;
+        }
+    });
+
+    // Logs: 800 ms, only while the logs page is showing.
+    let completion = context.completion();
+    std::thread::spawn(move || loop {
+        std::thread::sleep(Duration::from_millis(800));
+        if !LOGS_WANTED.load(Ordering::Relaxed) {
+            continue;
+        }
+        let value = client::call_value(&json!({ "op": "logs", "since": 0 }))
+            .unwrap_or_else(|error| json!({ "op": "error", "message": error }));
+        if !completion
+            .clone()
+            .complete_with(move || MainMessage::LogsPolled(value))
+        {
+            break;
+        }
+    });
+
+    // Tray signals from the host.
+    let completion = context.completion();
+    std::thread::spawn(move || loop {
+        if let Some(signal) = EVENTS.get().and_then(|events| events.wait(500)) {
+            if !completion
+                .clone()
+                .complete_with(move || MainMessage::TraySignal(signal))
+            {
+                break;
+            }
+        }
+    });
+}
+
+// ---------------------------------------------------------------------------
+// Main window pages
+// ---------------------------------------------------------------------------
 
 impl MainWindow {
     fn page_view(&self, context: &mut ViewContext<Self>) -> View {
@@ -458,320 +1330,1004 @@ impl MainWindow {
             Page::Device => self.device_page(context),
             Page::Lighting => self.lighting_page(context),
             Page::Chroma => self.chroma_page(context),
-            Page::Screen => self.screen_page(),
+            Page::Screen => self.screen_page(context),
             Page::Logs => self.logs_page(context),
             Page::Diagnostics => self.diagnostics_page(context),
             Page::Settings => self.settings_page(context),
         }
     }
 
-    fn connection_text(&self) -> String {
-        if self.connected {
-            format!(
-                "已连接 · {}",
-                if self.status.simulated {
-                    "模拟设备"
-                } else {
-                    "实机"
-                }
-            )
-        } else {
-            "后台未连接".into()
+    fn notice_bar(&self) -> Option<View> {
+        match &self.notice {
+            None => None,
+            Some((severity, message)) => Some(
+                Border::new()
+                    .corner_radius(4.0)
+                    .padding(10.0)
+                    .background(ThemeBrush::CardBackground)
+                    .border_brush(ThemeBrush::CardStroke)
+                    .border_thickness(1.0)
+                    .content(TextBlock::new().text(format!(
+                        "[{}] {}",
+                        match severity {
+                            Severity::Info => "i",
+                            Severity::Success => "✓",
+                            Severity::Warning => "!",
+                            Severity::Error => "✗",
+                        },
+                        message
+                    )))
+                    .into(),
+            ),
         }
     }
 
     fn overview_page(&self, context: &mut ViewContext<Self>) -> View {
-        let status = &self.status;
-        let mut cards: Vec<View> = Vec::new();
+        let ui = &self.ui;
+        let mut children: Vec<View> = Vec::new();
+        children.push(page_title("Overview"));
+        children.push(
+            TextBlock::new()
+                .text(ui.connection_text.as_str())
+                .opacity(0.7)
+                .into(),
+        );
+        if let Some(bar) = self.notice_bar() {
+            children.push(bar);
+        }
+        if ui.host_notice_open {
+            children.push(card_body(
+                "后台未连接 / Bridge host not connected",
+                TextBlock::new().text(ui.host_notice.as_str()),
+            ));
+        }
+        children.push(TextBlock::new().text("桥接状态 / Bridge status").font_size(18.0).into());
 
-        cards.push(card(
-            "桥接状态 / Bridge status",
-            StackPanel::new().spacing(8.0).children((
-                row("后台", &self.connection_text()),
-                row("设备", &status.device_name),
-                row("固件", &status.firmware),
-                row("灯光来源", &status.source_name),
-                row(
-                    "调度",
-                    &format!(
-                        "目标 {} Hz / 实际 {} Hz",
-                        status.target_hz, status.effective_hz
-                    ),
+        let t = |i: usize| -> View {
+            let (title, value, detail, tone) = match i {
+                0 => (
+                    "Razer Chroma 服务 / Razer service",
+                    &ui.razer_service_value,
+                    &ui.razer_service_detail,
+                    ui.razer_service_tone,
                 ),
-                row("帧率", &format!("{:.1} FPS", status.fps)),
-                row("软件延迟 p95", &format!("{:.2} ms", status.latency_ms)),
-                row("帧数 / 已写 LED", &format!("{} / {}", status.frames, status.leds_written)),
-                row("最后错误", if status.last_error.is_empty() { "—" } else { &status.last_error }),
+                1 => (
+                    "Windows LampArray 设备 / on this machine",
+                    &ui.lamp_array_value,
+                    &ui.lamp_array_detail,
+                    ui.lamp_array_tone,
+                ),
+                2 => (
+                    "虚拟驱动 / Virtual HID driver",
+                    &ui.driver_value,
+                    &ui.driver_detail,
+                    ui.driver_tone,
+                ),
+                3 => (
+                    "Chroma Studio 接入 / Studio link",
+                    &ui.studio_value,
+                    &ui.studio_detail,
+                    ui.studio_tone,
+                ),
+                4 => (
+                    "设备 / Device",
+                    &ui.device_reality_value,
+                    &ui.device_reality_detail,
+                    ui.device_reality_tone,
+                ),
+                _ => (
+                    "灯光来源与控制权 / Lighting source and control",
+                    &ui.control_value,
+                    &ui.control_detail,
+                    ui.control_tone,
+                ),
+            };
+            status_tile(title, value.as_str(), detail.as_str(), tone)
+        };
+
+        children.push(button_row(vec![t(0), t(1)]));
+        children.push(button_row(vec![t(2), t(3)]));
+        children.push(button_row(vec![t(4), t(5)]));
+
+        // Rates
+        children.push(card_body(
+            "速率 / Rates",
+            StackPanel::new().spacing(8.0).children((
+                StackPanel::new()
+                    .orientation(Orientation::Horizontal)
+                    .spacing(24.0)
+                    .children((
+                        metric_block("输入帧率 / Input rate", ui.input_fps.as_str()),
+                        metric_block("输出帧率 / Output rate", ui.output_fps.as_str()),
+                        metric_block("软件桥接延迟 / Software latency", ui.bridge_latency.as_str()),
+                    )),
+                TextBlock::new().text(ui.rates_note.as_str()).font_size(12.0).opacity(0.6),
             )),
         ));
 
-        if let Some(error) = &self.error {
-            cards.push(card(
-                "错误",
-                TextBlock::new().text(error.as_str()),
-            ));
-        }
-        if let Some(notice) = &self.notice {
-            cards.push(card("提示", TextBlock::new().text(notice.as_str())));
-        }
-
-        cards.push(card(
-            "操作",
-            StackPanel::new()
-                .orientation(Orientation::Horizontal)
-                .spacing(8.0)
-                .children((
-                    Button::new()
-                        .content(if self.paused { "继续灯光" } else { "暂停灯光" })
-                        .on_click(context.message(MainMessage::TogglePause)),
-                    Button::new()
-                        .content("释放给键盘自身")
-                        .on_click(context.message(MainMessage::ToggleRelease)),
-                    Button::new()
-                        .content("刷新")
-                        .on_click(context.message(MainMessage::Refresh)),
-                )),
-        ));
-
-        page_stack().children(cards).into()
-    }
-
-    fn device_page(&self, context: &mut ViewContext<Self>) -> View {
-        let status = &self.status;
-        let device_card = card(
-            "Connected device",
-            StackPanel::new().spacing(8.0).children((
-                row("Name", &status.device_name),
-                row("Model id", &status.device_model),
-                row("Firmware", &status.firmware),
-                row("Session traffic", &status.stats),
+        // Live preview card
+        let preview: View = match &ui.preview {
+            Some(preview) => keyboard_preview(preview),
+            None => TextBlock::new().text("等待预览帧…").into(),
+        };
+        let pause_label = if ui.paused {
+            "Resume lighting"
+        } else {
+            "Pause lighting"
+        };
+        children.push(card_body(
+            "Live preview",
+            StackPanel::new().spacing(12.0).children((
                 StackPanel::new()
                     .orientation(Orientation::Horizontal)
                     .spacing(8.0)
                     .children((
                         Button::new()
-                            .content("Scan")
-                            .on_click(context.message(MainMessage::Scan)),
+                            .content(pause_label)
+                            .on_click(context.message(MainMessage::TogglePause)),
                         Button::new()
-                            .content("Refresh")
-                            .on_click(context.message(MainMessage::Refresh)),
+                            .content("Release to the board")
+                            .on_click(context.message(MainMessage::Release)),
                     )),
+                preview,
             )),
+        ));
+
+        // Stage timings + session and resources
+        children.push(button_row(vec![
+            card_body(
+                "Stage timings (most recent frame)",
+                StackPanel::new().spacing(4.0).children((
+                    row("Source sample", ui.capture_ms.as_str()),
+                    row("Colour processing", ui.process_ms.as_str()),
+                    row("Device write", ui.write_ms.as_str()),
+                )),
+            ),
+            card_body(
+                "Session and resources",
+                StackPanel::new().spacing(4.0).children((
+                    TextBlock::new().text(ui.atk_summary.as_str()),
+                    TextBlock::new().text(ui.session_traffic.as_str()).font_size(12.0).opacity(0.7),
+                    TextBlock::new().text(ui.effective_rate.as_str()).font_size(12.0).opacity(0.6),
+                    TextBlock::new().text(ui.memory_mb.as_str()),
+                )),
+            ),
+        ]));
+
+        children.push(
+            TextBlock::new()
+                .text("运行模式：屏幕采集与 Chroma 读取都在后台进程中完成；关闭此窗口不会停止灯效。")
+                .font_size(12.0)
+                .opacity(0.6)
+                .into(),
         );
 
+        ScrollViewer::new()
+            .content(StackPanel::new().margin(24.0).spacing(16.0).children(children))
+            .into()
+    }
+
+    fn device_page(&self, context: &mut ViewContext<Self>) -> View {
+        let ui = &self.ui;
+        let mut children: Vec<View> = Vec::new();
+        children.push(page_title("Device"));
+        if let Some(bar) = self.notice_bar() {
+            children.push(bar);
+        }
+
+        children.push(card_body(
+            "Connected device",
+            StackPanel::new().spacing(8.0).children((
+                button_row(vec![
+                    Button::new()
+                        .content("Scan")
+                        .on_click(context.message(MainMessage::Scan))
+                        .into(),
+                    Button::new()
+                        .content("Read status")
+                        .on_click(context.message(MainMessage::RefreshDevice))
+                        .into(),
+                ]),
+                row("Name", ui.device_name.as_str()),
+                row("Model id", ui.device_model.as_str()),
+                row(
+                    "Backend",
+                    if ui.simulated_device {
+                        "simulated — no USB traffic"
+                    } else {
+                        "hardware"
+                    },
+                ),
+                row("Firmware", ui.firmware.as_str()),
+                row("Protocol", ui.protocol_version.as_str()),
+                row("Capabilities read", ui.atk_summary.as_str()),
+                row(
+                    "Transport",
+                    if ui.simulated_device {
+                        "in-process simulator, protocol-accurate"
+                    } else {
+                        "Windows HID, usage page 0xFF60 / usage 0x61"
+                    },
+                ),
+            )),
+        ));
+
         let mut list: Vec<View> = Vec::new();
+        list.push(
+            TextBlock::new()
+                .text("扫描会列出所有匹配 ATK 配置集合（0xFF60:0x61）的设备，以及模拟设备。模拟设备不产生任何 USB 流量。")
+                .font_size(12.0)
+                .opacity(0.7)
+                .into(),
+        );
         for (index, device) in self.devices.iter().enumerate() {
             list.push(
                 StackPanel::new()
                     .orientation(Orientation::Horizontal)
                     .spacing(12.0)
                     .children((
-                        StackPanel::new()
-                            .spacing(2.0)
-                            .width(720.0)
-                            .children((
-                                TextBlock::new().text(device.name.as_str()),
-                                TextBlock::new().text(device.detail.as_str()).opacity(0.6),
-                            )),
+                        StackPanel::new().spacing(2.0).width(760.0).children((
+                            TextBlock::new().text(device.name.as_str()),
+                            TextBlock::new().text(device.detail.as_str()).font_size(12.0).opacity(0.7),
+                        )),
                         Button::new()
                             .content("Use this")
-                            .on_click(context.message(MainMessage::SelectDevice(index))),
+                            .on_click(context.message(MainMessage::UseDevice(index))),
                     ))
                     .into(),
             );
         }
-        if list.is_empty() {
-            list.push(TextBlock::new().text("还没有扫描。点 Scan 列出匹配 ATK 集合的设备与模拟设备。").into());
-        }
+        children.push(card_body(
+            "Available devices",
+            StackPanel::new().spacing(8.0).children(list),
+        ));
 
-        let scan_card = card("Available devices", StackPanel::new().spacing(8.0).children(list));
+        children.push(card_body(
+            "Protocol verification",
+            StackPanel::new().spacing(8.0).children((
+                TextBlock::new()
+                    .text(
+                        "FUZZY63 V2 的 VID 已确认为 0x373B，但它的 USB 产品 ID 不在上游 108 个已编目 ID 中，因此设备匹配依赖产品字符串并会在界面上标注「matched by product string」。LED 编号、上下灯位顺序、逐键写入索引均属未验证项；在实机上完成诊断页的校准前，界面不会把这些参数显示为已确认。",
+                    )
+                    .font_size(12.0)
+                    .opacity(0.7),
+                Button::new()
+                    .content("Export device definition")
+                    .on_click(context.message(MainMessage::ExportDeviceDefinition)),
+                TextBlock::new().text(self.export_note.as_str()).font_size(12.0).opacity(0.6),
+            )),
+        ));
 
-        page_stack().children((device_card, scan_card)).into()
+        ScrollViewer::new()
+            .content(StackPanel::new().margin(24.0).spacing(16.0).children(children))
+            .into()
     }
 
     fn lighting_page(&self, context: &mut ViewContext<Self>) -> View {
-        let status = &self.status;
-        page_stack()
-            .children((
-                card(
-                    "Source",
-                    StackPanel::new().spacing(8.0).children((
-                        TextBlock::new().text("灯光来源决定颜色从哪里来；切换立即生效。"),
-                        ComboBox::new()
-                            .items_source(SOURCES.iter().map(|(label, _)| *label))
-                            .selected_index(self.source_choice)
-                            .placeholder_text("选择灯光来源")
-                            .on_selection_changed(context.callback(MainMessage::SetSource)),
-                        row("当前来源", &status.source_name),
-                        row(
-                            "可用",
-                            if status.source_available { "可用" } else { "不可用" },
-                        ),
-                    )),
+        let light = &self.light;
+        let mut children: Vec<View> = Vec::new();
+        children.push(page_title("Lighting"));
+        if let Some(bar) = self.notice_bar() {
+            children.push(bar);
+        }
+
+        children.push(card_body(
+            "Source",
+            StackPanel::new().spacing(12.0).children((
+                RadioButtons::new()
+                    .items_source(SOURCE_LABELS)
+                    .selected_index(light.source)
+                    .on_selection_changed(context.callback(MainMessage::LightSource)),
+                TextBlock::new()
+                    .text(source_note(light.source))
+                    .font_size(12.0)
+                    .opacity(0.7),
+            )),
+        ));
+
+        let budget = light.budget;
+        let per_frame = budget * 0.9;
+        let ceiling = if per_frame <= 0.0 {
+            0.0
+        } else {
+            1000.0 / per_frame
+        };
+        children.push(card_body(
+            "Output",
+            StackPanel::new().spacing(12.0).children((
+                StackPanel::new().orientation(Orientation::Horizontal).spacing(16.0).children((
+                    TextBlock::new().text("Target frame rate").width(170.0),
+                    ComboBox::new()
+                        .items_source(FPS_LABELS)
+                        .selected_index(light.fps)
+                        .width(320.0)
+                        .on_selection_changed(context.callback(MainMessage::LightFps)),
+                )),
+                StackPanel::new().orientation(Orientation::Horizontal).spacing(16.0).children((
+                    TextBlock::new().text("Dual LED mapping").width(170.0),
+                    ComboBox::new()
+                        .items_source(DUAL_LABELS)
+                        .selected_index(light.dual)
+                        .width(320.0)
+                        .on_selection_changed(context.callback(MainMessage::LightDual)),
+                )),
+                slider_row(
+                    "LED writes per frame",
+                    light.budget,
+                    1.0,
+                    126.0,
+                    1.0,
+                    format!("{:.0}", light.budget),
+                    context.callback(MainMessage::LightBudget),
                 ),
-                card(
-                    "Output",
-                    StackPanel::new().spacing(8.0).children((
-                        row("灯光", if self.paused { "已暂停" } else { "运行中" }),
-                        row("目标 / 实际 Hz", &format!("{} / {}", status.target_hz, status.effective_hz)),
-                        row("输出帧率", &format!("{:.1} FPS", status.fps)),
-                        Button::new()
-                            .content(if self.paused { "继续灯光" } else { "暂停灯光" })
-                            .on_click(context.message(MainMessage::TogglePause)),
-                    )),
+                TextBlock::new()
+                    .text(format!(
+                        "协议每颗 LED 需要一个 32 字节报文，没有整帧写入命令。按模拟链路 0.9 ms/报文估算，{:.0} 颗/帧 的上限约为 {:.0} FPS；真实键盘到手后需实测替换该估算值。",
+                        budget, ceiling
+                    ))
+                    .font_size(12.0)
+                    .opacity(0.6),
+            )),
+        ));
+
+        children.push(card_body(
+            "Colour",
+            StackPanel::new().spacing(8.0).children((
+                slider_row(
+                    "Brightness",
+                    light.brightness,
+                    0.0,
+                    2.0,
+                    0.05,
+                    format!("{:.2}", light.brightness),
+                    context.callback(MainMessage::LightBrightness),
                 ),
-            ))
+                slider_row(
+                    "Saturation",
+                    light.saturation,
+                    0.0,
+                    2.0,
+                    0.05,
+                    format!("{:.2}", light.saturation),
+                    context.callback(MainMessage::LightSaturation),
+                ),
+                slider_row(
+                    "Gamma",
+                    light.gamma,
+                    0.4,
+                    2.6,
+                    0.05,
+                    format!("{:.2}", light.gamma),
+                    context.callback(MainMessage::LightGamma),
+                ),
+                slider_row(
+                    "Dark boost",
+                    light.dark_boost,
+                    0.0,
+                    1.5,
+                    0.05,
+                    format!("{:.2}", light.dark_boost),
+                    context.callback(MainMessage::LightDarkBoost),
+                ),
+                slider_row(
+                    "Smoothing",
+                    light.smoothing,
+                    0.0,
+                    0.95,
+                    0.05,
+                    format!("{:.2}", light.smoothing),
+                    context.callback(MainMessage::LightSmoothing),
+                ),
+            )),
+        ));
+
+        children.push(button_row(vec![
+            Button::new()
+                .content("Apply")
+                .on_click(context.message(MainMessage::LightApply))
+                .into(),
+            Button::new()
+                .content("Reload from host")
+                .on_click(context.message(MainMessage::LoadSettings))
+                .into(),
+        ]));
+        children.push(
+            ToggleSwitch::new()
+                .is_on(light.enabled)
+                .header("Lighting enabled")
+                .on_content("On")
+                .off_content("Off")
+                .on_toggled(context.callback(MainMessage::LightEnabled))
+                .into(),
+        );
+        if light.dirty {
+            children.push(
+                TextBlock::new()
+                    .text("有未应用的改动 / Unsaved changes — 点 Apply 才会写入后台")
+                    .font_size(12.0)
+                    .opacity(0.8)
+                    .into(),
+            );
+        }
+
+        ScrollViewer::new()
+            .content(StackPanel::new().margin(24.0).spacing(16.0).children(children))
             .into()
     }
 
     fn chroma_page(&self, context: &mut ViewContext<Self>) -> View {
-        page_stack()
-            .children((
-                card(
-                    "Chroma access",
-                    StackPanel::new().spacing(8.0).children((
-                        TextBlock::new().text(
-                            "这一页只报告事实：虚拟设备、驱动、拓扑、以及原生接入的验证结果。后台没有上报的项显示为未知。",
-                        ),
-                        row("后台连接", &self.connection_text()),
-                        row("来源", &self.status.source_name),
-                        row("设备", &self.status.device_name),
-                    )),
-                ),
-                card(
-                    "Actions",
-                    StackPanel::new()
-                        .orientation(Orientation::Horizontal)
-                        .spacing(8.0)
-                        .children((
-                            Button::new()
-                                .content("重新连接")
-                                .on_click(context.message(MainMessage::Refresh)),
-                            Button::new()
-                                .content("打开 Windows 动态照明设置")
-                                .on_click(|| {
-                                    let _ = std::process::Command::new("cmd")
-                                        .args(["/C", "start", "ms-settings:personalization-lighting"])
-                                        .spawn();
-                                }),
-                            Button::new().content("诊断").on_click(context.message(MainMessage::Diagnostics)),
+        let ui = &self.ui;
+        let mut children: Vec<View> = Vec::new();
+        children.push(page_title("Chroma 接入 / Chroma access"));
+        children.push(
+            TextBlock::new()
+                .text("这一页只报告事实：虚拟设备、驱动、拓扑、以及原生接入的验证结果。后台没有上报的项显示「未知（后台未上报）」——未知不代表「否」，也不代表「是」，只是没人测过。")
+                .font_size(12.0)
+                .opacity(0.7)
+                .into(),
+        );
+        if !ui.host_reachable {
+            children.push(card_body(
+                "后台未连接 / Bridge host not connected",
+                TextBlock::new().text("没有后台进程时，这一页所有开关都被禁用，所有状态为未知。"),
+            ));
+        }
+        if !ui.access_notice.is_empty() {
+            children.push(card_body(
+                "后台上报情况 / What the host reported",
+                TextBlock::new().text(ui.access_notice.as_str()),
+            ));
+        }
+        if !ui.access_diagnostic.is_empty() {
+            children.push(
+                TextBlock::new()
+                    .text(ui.access_diagnostic.as_str())
+                    .font_size(12.0)
+                    .opacity(0.6)
+                    .into(),
+            );
+        }
+        if let Some(bar) = self.notice_bar() {
+            children.push(bar);
+        }
+
+        children.push(card_body(
+            "操作 / Actions",
+            StackPanel::new().spacing(8.0).children((
+                Button::new()
+                    .content("重新连接 / Reconnect")
+                    .on_click(context.message(MainMessage::RefreshChroma)),
+                Button::new()
+                    .content("打开 Windows 动态照明设置 / Open Dynamic Lighting")
+                    .on_click(context.message(MainMessage::OpenDynamicLighting)),
+                Button::new()
+                    .content("打开 Chroma 应用 / Open Razer app")
+                    .on_click(context.message(MainMessage::OpenChromaApp)),
+                TextBlock::new().text(self.action_note.as_str()).font_size(12.0).opacity(0.6),
+            )),
+        ));
+
+        children.push(card_body(
+            "虚拟设备 / Virtual LampArray",
+            StackPanel::new().spacing(10.0).children((
+                ToggleSwitch::new()
+                    .is_on(ui.virtual_device_on)
+                    .is_enabled(ui.virtual_toggle_enabled)
+                    .header("对外通告虚拟 LampArray 设备 / Advertise a virtual LampArray")
+                    .on_content("已启用 / On")
+                    .off_content("已停用 / Off")
+                    .on_toggled(context.callback(MainMessage::VirtualToggle)),
+                TextBlock::new()
+                    .text(ui.virtual_blocked_reason.as_str())
+                    .font_size(12.0)
+                    .opacity(0.8),
+                TextBlock::new()
+                    .text(ui.virtual_device_detail.as_str())
+                    .font_size(12.0)
+                    .opacity(0.7),
+                TextBlock::new()
+                    .text(format!("当前拓扑 / current topology: {}", ui.topology_value))
+                    .font_size(12.0)
+                    .opacity(0.6),
+            )),
+        ));
+
+        children.push(card_body(
+            "驱动 / Virtual HID driver",
+            StackPanel::new().spacing(8.0).children((
+                button_row(vec![
+                    Button::new()
+                        .content("刷新 / Refresh")
+                        .on_click(context.message(MainMessage::RefreshChroma))
+                        .into(),
+                ]),
+                row("状态 / State", ui.driver_value.as_str()),
+                row("签名 / Signature", ui.driver_signature_value.as_str()),
+                row("版本 / Version", ui.driver_version_value.as_str()),
+                row("路径 / Path", ui.driver_path_value.as_str()),
+                TextBlock::new().text(ui.driver_detail.as_str()).font_size(12.0).opacity(0.6),
+            )),
+        ));
+
+        let topology_selected = index_of(&TOPOLOGY_KINDS, Some(ui.topology_tag.as_str()));
+        let mut topology_children: Vec<View> = Vec::new();
+        topology_children.push(
+            RadioButtons::new()
+                .items_source(TOPOLOGY_LABELS)
+                .selected_index(topology_selected)
+                .is_enabled(ui.host_reachable)
+                .on_selection_changed(context.callback(MainMessage::TopologyPick))
+                .into(),
+        );
+        topology_children.push(
+            TextBlock::new()
+                .text("切换拓扑会改变广播的 HID 报告描述符，Chroma Studio 会把这当成一个新设备重新识别，已配好的效果需要重新指认。切换前会再弹一次确认。")
+                .font_size(12.0)
+                .opacity(0.8)
+                .into(),
+        );
+        if self.pending_topology.is_some() {
+            topology_children.push(
+                TextBlock::new()
+                    .text("切换拓扑会重新识别设备 / Studio will re-enumerate this device：新的报告描述符会让 Chroma Studio 把这台设备当成一个新设备，已保存的灯光效果不会自动跟过去，需要重新指认一次。")
+                    .into(),
+            );
+            topology_children.push(button_row(vec![
+                Button::new()
+                    .content("继续切换 / Switch")
+                    .on_click(context.message(MainMessage::TopologyConfirm))
+                    .into(),
+                Button::new()
+                    .content("取消 / Cancel")
+                    .on_click(context.message(MainMessage::TopologyCancel))
+                    .into(),
+            ]));
+        }
+        children.push(card_body(
+            "拓扑 / Topology",
+            StackPanel::new().spacing(10.0).children(topology_children),
+        ));
+
+        let mut checks: Vec<View> = Vec::new();
+        for check in &ui.native_checks {
+            checks.push(
+                StackPanel::new()
+                    .orientation(Orientation::Horizontal)
+                    .spacing(12.0)
+                    .children((
+                        StackPanel::new().spacing(2.0).width(760.0).children((
+                            TextBlock::new().text(check.label.as_str()),
+                            TextBlock::new().text(check.detail.as_str()).font_size(12.0).opacity(0.7),
                         )),
-                ),
-            ))
+                        StackPanel::new().spacing(2.0).children((
+                            TextBlock::new().text(check.state.as_str()),
+                            TextBlock::new().text(check.evidence.as_str()).font_size(12.0).opacity(0.6),
+                        )),
+                    ))
+                    .into(),
+            );
+        }
+        children.push(card_body(
+            "原生接入验证 / Native link verification",
+            StackPanel::new().spacing(10.0).children((
+                TextBlock::new()
+                    .text("每项都标出证据来源：自动检测是桥接自己读到的，用户确认是人说的。没有来源的结论不列在这里。")
+                    .font_size(12.0)
+                    .opacity(0.7),
+                StackPanel::new().spacing(6.0).children(checks),
+            )),
+        ));
+        children.push(
+            TextBlock::new()
+                .text("说明：本页不写入设备固件，也不代表雷蛇已授权。原生接入（Chroma Studio 识别到这台虚拟设备）只有实际看到才算确认。")
+                .font_size(12.0)
+                .opacity(0.6)
+                .into(),
+        );
+
+        ScrollViewer::new()
+            .content(StackPanel::new().margin(24.0).spacing(16.0).children(children))
             .into()
     }
 
-    fn screen_page(&self) -> View {
-        page_stack()
-            .children((
-                card(
-                    "Screen mapping",
-                    StackPanel::new().spacing(8.0).children((
-                        row("Capture backend", &self.status.source_name),
-                        TextBlock::new().text(
-                            "屏幕内容仅在本机内存中处理，不上传、不录制、不落盘。采样范围在后台设置里配置。",
-                        ),
-                    )),
-                ),
-            ))
+    fn screen_page(&self, context: &mut ViewContext<Self>) -> View {
+        let ui = &self.ui;
+        let screen = &self.screen;
+        let mut children: Vec<View> = Vec::new();
+        children.push(page_title("Screen mapping"));
+        if let Some(bar) = self.notice_bar() {
+            children.push(bar);
+        }
+        children.push(card_body(
+            "Capture backend",
+            StackPanel::new().spacing(6.0).children((
+                TextBlock::new().text(ui.source_name.as_str()),
+                TextBlock::new().text(ui.source_availability.as_str()).font_size(12.0).opacity(0.7),
+                TextBlock::new()
+                    .text("GPU 路径需要 Windows Graphics Capture 与 D3D11。若初始化失败，采样器会退化为模拟实现，并在概览页显示为 simulated —— 不会伪装成真实屏幕采集。")
+                    .font_size(12.0)
+                    .opacity(0.6),
+            )),
+        ));
+
+        children.push(card_body(
+            "Sampling range",
+            StackPanel::new().spacing(8.0).children((
+                TextBlock::new()
+                    .text("归一化到所选显示器：0 是左/上边缘，1 是右/下边缘。分辨率变化后无需重新校准。")
+                    .font_size(12.0)
+                    .opacity(0.7),
+                slider_row("Left (x)", screen.x, 0.0, 0.95, 0.01, format!("{:.2}", screen.x), context.callback(MainMessage::ScreenX)),
+                slider_row("Top (y)", screen.y, 0.0, 0.95, 0.01, format!("{:.2}", screen.y), context.callback(MainMessage::ScreenY)),
+                slider_row("Width", screen.w, 0.05, 1.0, 0.01, format!("{:.2}", screen.w), context.callback(MainMessage::ScreenW)),
+                slider_row("Height", screen.h, 0.05, 1.0, 0.01, format!("{:.2}", screen.h), context.callback(MainMessage::ScreenH)),
+                slider_row("Edge margin", screen.margin, 0.0, 0.45, 0.01, format!("{:.2}", screen.margin), context.callback(MainMessage::ScreenMargin)),
+                button_row(vec![
+                    Button::new().content("Apply").on_click(context.message(MainMessage::ScreenApply)).into(),
+                    Button::new().content("Reset to full screen").on_click(context.message(MainMessage::ScreenReset)).into(),
+                ]),
+            )),
+        ));
+
+        children.push(card_body(
+            "What this mode is, and is not",
+            StackPanel::new().spacing(8.0).children((
+                TextBlock::new()
+                    .text("这是独立环境感应模式的本地实现：与雷蛇 Ambient Awareness 使用同样的思路（约 5 Hz 的缩略采样、主色加对比色），但颜色由本程序采样计算，不是由 Chroma Studio 输出。两者观感接近，数值不会相同 —— 雷蛇官方文档也说明不应期望逐像素一致。")
+                    .font_size(12.0)
+                    .opacity(0.7),
+                TextBlock::new()
+                    .text("屏幕内容仅在本机内存中处理，不上传、不录制、不落盘。")
+                    .font_size(12.0)
+                    .opacity(0.6),
+            )),
+        ));
+
+        ScrollViewer::new()
+            .content(StackPanel::new().margin(24.0).spacing(16.0).children(children))
             .into()
     }
 
     fn logs_page(&self, context: &mut ViewContext<Self>) -> View {
-        let mut lines: Vec<View> = Vec::new();
-        for line in &self.logs {
-            lines.push(TextBlock::new().text(line.as_str()).font_size(12.0).into());
-        }
-        if lines.is_empty() {
-            lines.push(TextBlock::new().text("暂无日志。点 Refresh 拉取。").into());
-        }
-        page_stack()
-            .children((
+        let mut children: Vec<View> = Vec::new();
+        children.push(page_title("Log"));
+        children.push(button_row(vec![
+            ComboBox::new()
+                .items_source(LOG_FILTER_LABELS)
+                .selected_index(Some(self.log_filter))
+                .header("Level")
+                .width(160.0)
+                .on_selection_changed(context.callback(MainMessage::LogLevelFilter))
+                .into(),
+            ToggleSwitch::new()
+                .is_on(self.log_follow)
+                .header("Follow")
+                .on_content("On")
+                .off_content("Off")
+                .on_toggled(context.callback(MainMessage::LogFollow))
+                .into(),
+            Button::new().content("Refresh").on_click(context.message(MainMessage::Refresh)).into(),
+            Button::new().content("Open log folder").on_click(context.message(MainMessage::OpenLogFolder)).into(),
+            Button::new().content("Export").on_click(context.message(MainMessage::ExportLogs)).into(),
+        ]));
+
+        let minimum = match self.log_filter {
+            1 => 1, // INFO+
+            2 => 2, // WARN+
+            3 => 3, // ERROR
+            _ => 0,
+        };
+        let level_rank = |level: &str| match level.to_uppercase().as_str() {
+            "ERROR" => 3,
+            "WARN" => 2,
+            "INFO" => 1,
+            _ => 0,
+        };
+        let mut rows: Vec<View> = Vec::new();
+        for entry in &self.logs {
+            if level_rank(&entry.level) < minimum {
+                continue;
+            }
+            let message = if entry.target.is_empty() {
+                entry.message.clone()
+            } else {
+                format!("{}  {}", entry.target, entry.message)
+            };
+            rows.push(
                 StackPanel::new()
                     .orientation(Orientation::Horizontal)
-                    .spacing(8.0)
+                    .spacing(10.0)
                     .children((
-                        Button::new()
-                            .content("Refresh")
-                            .on_click(context.message(MainMessage::RefreshLogs)),
-                        Button::new()
-                            .content("Open log folder")
-                            .on_click(context.message(MainMessage::OpenLogFolder)),
-                    )),
-                card("Log", StackPanel::new().spacing(4.0).children(lines)),
-            ))
-            .into()
+                        TextBlock::new().text(entry.time.as_str()).font_size(12.0).width(90.0).opacity(0.6),
+                        TextBlock::new().text(entry.level.as_str()).font_size(12.0).width(56.0),
+                        TextBlock::new().text(message).font_size(12.0),
+                    ))
+                    .into(),
+            );
+        }
+        if rows.len() > 800 {
+            let skip = rows.len() - 800;
+            rows = rows.split_off(skip);
+        }
+        let count = rows.len();
+        children.push(card_body(
+            "Log",
+            ScrollViewer::new().content(StackPanel::new().spacing(2.0).children(rows)).height(420.0),
+        ));
+        children.push(
+            TextBlock::new()
+                .text(format!(
+                    "{count} 行（主机环形缓冲保留最近约 2000 行；本机日志见 %LOCALAPPDATA%\\ATK.ChromaBridge\\logs\\host.log）"
+                ))
+                .font_size(12.0)
+                .opacity(0.6)
+                .into(),
+        );
+
+        StackPanel::new().margin(24.0).spacing(12.0).children(children).into()
     }
 
     fn diagnostics_page(&self, context: &mut ViewContext<Self>) -> View {
-        let status = &self.status;
-        let diag_text = if self.diag.is_empty() {
-            "还没有拉取诊断。点 Refresh diagnostics。".to_string()
-        } else {
-            self.diag.chars().take(4000).collect()
-        };
-        page_stack()
-            .children((
-                card(
-                    "Diagnostics",
-                    StackPanel::new().spacing(8.0).children((
-                        row("Session traffic", &status.stats),
-                        row("Frames / writes", &format!("{} / {}", status.frames, status.leds_written)),
-                        row("Write ms", &format!("{:.2}", status.write_ms)),
-                        StackPanel::new()
-                            .orientation(Orientation::Horizontal)
-                            .spacing(8.0)
-                            .children((
-                                Button::new()
-                                    .content("Refresh diagnostics")
-                                    .on_click(context.message(MainMessage::Diagnostics)),
-                                Button::new()
-                                    .content("Release lighting")
-                                    .on_click(context.message(MainMessage::ToggleRelease)),
-                            )),
-                        TextBlock::new().text(diag_text.as_str()).font_size(12.0),
-                    )),
-                ),
-            ))
+        let ui = &self.ui;
+        let mut children: Vec<View> = Vec::new();
+        children.push(page_title("Diagnostics"));
+        if let Some(bar) = self.notice_bar() {
+            children.push(bar);
+        }
+        children.push(button_row(vec![
+            card_body("HID traffic", TextBlock::new().text(ui.session_traffic.as_str())),
+            card_body("Scheduler", TextBlock::new().text(ui.scheduler_text.as_str())),
+        ]));
+        children.push(button_row(vec![
+            card_body("Frame timings", TextBlock::new().text(ui.timing_text.as_str())),
+            card_body(
+                "Device",
+                StackPanel::new().spacing(6.0).children((
+                    TextBlock::new().text(ui.atk_summary.as_str()),
+                    TextBlock::new().text(ui.last_error.as_str()).opacity(0.8),
+                )),
+            ),
+        ]));
+        children.push(card_body(
+            "Actions",
+            StackPanel::new().spacing(8.0).children((
+                button_row(vec![
+                    Button::new().content("Refresh").on_click(context.message(MainMessage::Refresh)).into(),
+                    Button::new().content("Export diagnostics").on_click(context.message(MainMessage::ExportDeviceDefinition)).into(),
+                    Button::new().content("Copy to clipboard").on_click(context.message(MainMessage::CopyActivity)).into(),
+                    Button::new().content("Release lighting").on_click(context.message(MainMessage::Release)).into(),
+                    Button::new().content("Simulate unplug (mock only)").on_click(context.message(MainMessage::MockDisconnect)).into(),
+                ]),
+                TextBlock::new().text(self.export_note.as_str()).font_size(12.0).opacity(0.6),
+                TextBlock::new().text(self.diag_text.chars().take(4000).collect::<String>()).font_size(12.0),
+            )),
+        ));
+        children.push(card_body(
+            "Activity log",
+            TextBlock::new().text(self.activity.join("\n")).font_size(12.0),
+        ));
+        children.push(card_body(
+            "Recording and replay",
+            StackPanel::new().spacing(8.0).children((
+                TextBlock::new()
+                    .text("命令行工具支持流量录制与回放：atkbridge replay <file> 会把录下的请求逐帧重放到模拟设备上比对响应。界面暂不直接调用，避免两处实现同一件事。")
+                    .font_size(12.0)
+                    .opacity(0.7),
+                TextBlock::new()
+                    .text("atkbridge chroma · atkbridge probe · atkbridge hid-descriptor · atkbridge benchmark --mock")
+                    .font_size(12.0),
+            )),
+        ));
+        ScrollViewer::new()
+            .content(StackPanel::new().margin(24.0).spacing(16.0).children(children))
             .into()
     }
 
     fn settings_page(&self, context: &mut ViewContext<Self>) -> View {
-        page_stack()
-            .children((
-                card(
-                    "Startup and lifetime",
-                    StackPanel::new().spacing(8.0).children((
-                        ToggleSwitch::new()
-                            .is_on(self.status.autostart)
-                            .header("登录时自动启动后台")
-                            .on_content("开")
-                            .off_content("关")
-                            .on_toggled(context.callback(MainMessage::SetAutostart)),
-                        TextBlock::new().text(
-                            "后台是独立进程（atkbridge-host.exe），关闭此窗口不会停止灯效；托盘图标在后台进程里。",
-                        ),
-                    )),
-                ),
-                card(
-                    "About",
-                    StackPanel::new().spacing(8.0).children((
-                        row("连接", &self.connection_text()),
-                        Button::new()
-                            .content("刷新")
-                            .on_click(context.message(MainMessage::Refresh)),
-                        Button::new()
-                            .content("退出后台并退出")
-                            .on_click(context.message(MainMessage::Quit)),
-                    )),
-                ),
-            ))
+        let ui = &self.ui;
+        let set = &self.set;
+        let mut children: Vec<View> = Vec::new();
+        children.push(page_title("Settings"));
+        if let Some(bar) = self.notice_bar() {
+            children.push(bar);
+        }
+        children.push(card_body(
+            "Startup and lifetime",
+            StackPanel::new().spacing(10.0).children((
+                ToggleSwitch::new()
+                    .is_on(set.launch_at_login)
+                    .header("Launch at sign-in")
+                    .on_content("On")
+                    .off_content("Off")
+                    .on_toggled(context.callback(MainMessage::SetLaunchAtLogin)),
+                ToggleSwitch::new()
+                    .is_on(set.close_to_tray)
+                    .header("Keep running when the window closes")
+                    .on_content("Keep running")
+                    .off_content("Exit")
+                    .on_toggled(context.callback(MainMessage::SetCloseToTray)),
+                ToggleSwitch::new()
+                    .is_on(set.release_on_exit)
+                    .header("Release lighting control on exit")
+                    .on_content("Release")
+                    .off_content("Leave as-is")
+                    .on_toggled(context.callback(MainMessage::SetReleaseOnExit)),
+                TextBlock::new()
+                    .text("后台是独立进程（atkbridge-host.exe），因此关闭窗口不会停止灯效。托盘图标在后台进程里，菜单提供打开界面、暂停与退出。")
+                    .font_size(12.0)
+                    .opacity(0.7),
+            )),
+        ));
+        children.push(card_body(
+            "Device",
+            StackPanel::new().spacing(10.0).children((
+                ToggleSwitch::new()
+                    .is_on(set.auto_reconnect)
+                    .header("Reconnect after a disconnect")
+                    .on_content("Reconnect")
+                    .off_content("Stay disconnected")
+                    .on_toggled(context.callback(MainMessage::SetAutoReconnect)),
+                TextBlock::new()
+                    .text("ATK HUB 与本程序会争用同一个配置集合。同一时间只应有一个程序写入；关闭 ATK HUB 的灯效控制后再切换到硬件模式。")
+                    .font_size(12.0)
+                    .opacity(0.7),
+            )),
+        ));
+        children.push(card_body(
+            "Experimental",
+            StackPanel::new().spacing(10.0).children((
+                ToggleSwitch::new()
+                    .is_on(set.experimental)
+                    .header("Allow unverified writes")
+                    .on_content("Enabled")
+                    .off_content("Disabled")
+                    .on_toggled(context.callback(MainMessage::SetExperimental)),
+                TextBlock::new()
+                    .text("开启后会允许写入证据等级仅为「同类推断」的通道。除非你已经完成实机校准，否则不要打开：磁轴触发点、RT 与键位映射都在这个范围内。")
+                    .font_size(12.0)
+                    .opacity(0.7),
+            )),
+        ));
+        children.push(card_body(
+            "Logging",
+            ComboBox::new()
+                .items_source(LOG_LEVEL_LABELS)
+                .selected_index(set.log_level)
+                .header("Log level")
+                .width(220.0)
+                .on_selection_changed(context.callback(MainMessage::SetLogLevel)),
+        ));
+        children.push(card_body(
+            "Danger zone",
+            StackPanel::new().spacing(8.0).children((
+                TextBlock::new()
+                    .text("重置会删除设置文件并回到默认值（模拟设备 + 测试图案）。不会触碰设备定义。")
+                    .font_size(12.0)
+                    .opacity(0.7),
+                button_row(vec![
+                    Button::new().content("Reset to defaults").on_click(context.message(MainMessage::SettingsResetConfirm(true))).into(),
+                    Button::new().content("Cancel reset").on_click(context.message(MainMessage::SettingsResetConfirm(false))).into(),
+                    Button::new().content("Reload from host").on_click(context.message(MainMessage::LoadSettings)).into(),
+                ]),
+            )),
+        ));
+        children.push(card_body(
+            "About",
+            StackPanel::new().spacing(6.0).children((
+                TextBlock::new().text(ui.connection_text.as_str()),
+                TextBlock::new()
+                    .text(format!("host {} · protocol v1 · rust-reactor", ui.host_version))
+                    .font_size(12.0)
+                    .opacity(0.6),
+            )),
+        ));
+        ScrollViewer::new()
+            .content(StackPanel::new().margin(24.0).spacing(16.0).children(children))
             .into()
     }
 }
 
+fn metric_block(label: &str, value: &str) -> View {
+    StackPanel::new().spacing(2.0).children((
+        TextBlock::new().text(label).font_size(12.0).opacity(0.7),
+        TextBlock::new().text(value).font_size(22.0),
+    )).into()
+}
+
+fn source_note(index: Option<usize>) -> &'static str {
+    match index.map(|index| SOURCE_KINDS[index]) {
+        Some("chroma") => "读取 Chroma 4.x 共享内存环。这是逆向得到的通道，读到的是「应用程序请求渲染」的帧，不是 Synapse 自身合成结果。",
+        Some("screen") => "本地屏幕采集。若 GPU 采集不可用，会退化为模拟采样器，并在设备页与概览页明确标注。",
+        Some("static") => "单一颜色，用于确认写入链路。",
+        Some("test-pattern") => "生成的动画，用于验证整条管线而不需要屏幕或键盘。",
+        Some("off") => "停止输出；键盘保留自身固件灯效。",
+        _ => "",
+    }
+}
+
+fn keyboard_preview(preview: &PreviewView) -> View {
+    const UNIT: f32 = 54.0;
+    const GAP: f32 = 3.0;
+    let width = preview.width_u.max(1.0) * UNIT;
+    let height = 5.0 * UNIT;
+    let mut children: Vec<View> = Vec::new();
+    for key in &preview.keys {
+        let x = key.x * UNIT + GAP / 2.0;
+        let y = key.y * UNIT + GAP / 2.0;
+        let w = (key.w * UNIT - GAP).max(4.0);
+        let h = (key.h * UNIT - GAP).max(4.0);
+        let upper = key.led_upper.map(|led| preview.color(0, led)).unwrap_or(0);
+        let lower = match key.led_lower {
+            Some(led) if preview.planes > 1 => preview.color(1, led),
+            _ => upper,
+        };
+        let cell = |rgb: u32| -> Color {
+            let r = ((rgb >> 16) & 0xff) as u8;
+            let g = ((rgb >> 8) & 0xff) as u8;
+            let b = (rgb & 0xff) as u8;
+            if r == 0 && g == 0 && b == 0 {
+                Color::rgb(22, 22, 24)
+            } else {
+                Color::rgb(r, g, b)
+            }
+        };
+        children.push(
+            Rectangle::new()
+                .width(w as f64)
+                .height(h as f64)
+                .canvas_left(x as f64)
+                .canvas_top(y as f64)
+                .fill(Brush::Solid(Color::argb(60, 0, 0, 0)))
+                .into(),
+        );
+        children.push(
+            Rectangle::new()
+                .width(w as f64)
+                .height((h / 2.0 - 1.0) as f64)
+                .canvas_left(x as f64)
+                .canvas_top(y as f64)
+                .fill(Brush::Solid(cell(upper)))
+                .into(),
+        );
+        children.push(
+            Rectangle::new()
+                .width(w as f64)
+                .height((h / 2.0 - 1.0) as f64)
+                .canvas_left(x as f64)
+                .canvas_top((y + h / 2.0 + 1.0) as f64)
+                .fill(Brush::Solid(cell(lower)))
+                .into(),
+        );
+        if !key.label.is_empty() {
+            children.push(
+                TextBlock::new()
+                    .text(key.label.as_str())
+                    .font_size(13.0)
+                    .foreground(Brush::Solid(Color::argb(220, 255, 255, 255)))
+                    .canvas_left((x + 4.0) as f64)
+                    .canvas_top((y + h / 2.0 - 11.0) as f64)
+                    .into(),
+            );
+        }
+    }
+    let caption = format!(
+        "frame {} · {} plane(s) · {} LEDs{}",
+        preview.seq,
+        preview.planes,
+        preview.led_count,
+        if preview.simulated { " · simulated device" } else { "" }
+    );
+    StackPanel::new().spacing(8.0).children((
+        Canvas::new()
+            .width(width as f64)
+            .height(height as f64)
+            .children(children),
+        TextBlock::new().text(caption).font_size(12.0).opacity(0.6),
+    )).into()
+}
+
 // ---------------------------------------------------------------------------
-// Tray panel (the small window the tray's right click asks for)
+// Tray panel
 // ---------------------------------------------------------------------------
 
 #[derive(Clone, PartialEq)]
@@ -781,26 +2337,23 @@ struct TrayInput {
 
 #[derive(Clone)]
 enum FlyoutMessage {
-    Wake(Option<tray::Signal>),
-    Status(Result<StatusView, String>),
-    Logs(Result<Vec<String>, String>),
+    TraySignal(tray::Signal),
+    StatusPolled(Value),
+    LogsPolled(Value),
     Refresh,
     TogglePause,
-    Paused(Result<String, String>),
     SetAutostart(bool),
-    AutostartDone(Result<String, String>),
-    ActionDone(Result<String, String>),
+    TaskDone(Task, Result<Value, String>),
     OpenMain,
     Quit,
 }
 
 struct TrayPanel {
     app: Callback<AppMessage>,
-    status: StatusView,
-    connected: bool,
+    ui: UiState,
     paused: bool,
+    logs: Vec<LogRow>,
     error: Option<String>,
-    logs: Vec<String>,
 }
 
 impl Component for TrayPanel {
@@ -808,88 +2361,108 @@ impl Component for TrayPanel {
     type Message = FlyoutMessage;
 
     fn create(input: &TrayInput, context: &ComponentContext<Self>) -> Self {
-        context.spawn_background(|_| FlyoutMessage::Wake(wait_for_signal(700)));
-        context.spawn_background(|_| FlyoutMessage::Status(fetch_status()));
-        context.spawn_background(|_| FlyoutMessage::Logs(fetch_logs()));
+        let completion = context.completion();
+        std::thread::spawn(move || loop {
+            let value = fetch_status();
+            if !completion
+                .clone()
+                .complete_with(move || FlyoutMessage::StatusPolled(value))
+            {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(700));
+        });
+        let completion = context.completion();
+        std::thread::spawn(move || loop {
+            let value = client::call_value(&json!({ "op": "logs", "since": 0 }))
+                .unwrap_or_else(|error| json!({ "op": "error", "message": error }));
+            if !completion
+                .clone()
+                .complete_with(move || FlyoutMessage::LogsPolled(value))
+            {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(1500));
+        });
+        let completion = context.completion();
+        std::thread::spawn(move || loop {
+            if let Some(signal) = EVENTS.get().and_then(|events| events.wait(500)) {
+                if !completion
+                    .clone()
+                    .complete_with(move || FlyoutMessage::TraySignal(signal))
+                {
+                    break;
+                }
+            }
+        });
         Self {
             app: input.app.clone(),
-            status: StatusView::default(),
-            connected: false,
+            ui: UiState::new(),
             paused: false,
-            error: None,
             logs: Vec::new(),
+            error: None,
         }
     }
 
     fn update(&mut self, message: FlyoutMessage, context: &ComponentContext<Self>) {
         match message {
-            FlyoutMessage::Wake(signal) => {
-                context.spawn_background(|_| FlyoutMessage::Wake(wait_for_signal(700)));
-                match signal {
-                    Some(tray::Signal::ShowMain) => {
-                        self.app.call(AppMessage::ShowMain);
-                    }
-                    Some(tray::Signal::ShowFlyout) => {
-                        self.app.call(AppMessage::ShowFlyout);
-                    }
-                    None => {
-                        context.spawn_background(|_| FlyoutMessage::Status(fetch_status()));
-                    }
+            FlyoutMessage::TraySignal(signal) => match signal {
+                tray::Signal::ShowMain => self.app.call(AppMessage::ShowMain),
+                tray::Signal::ShowFlyout => self.app.call(AppMessage::ShowFlyout),
+            },
+            FlyoutMessage::StatusPolled(value) => {
+                self.ui.apply_status(value);
+            }
+            FlyoutMessage::LogsPolled(value) => {
+                if let Ok((rows, _)) = client::logs_from_value(value) {
+                    self.logs = rows;
                 }
             }
-            FlyoutMessage::Status(result) => match result {
-                Ok(status) => {
-                    self.connected = true;
-                    self.error = None;
-                    self.paused = !status.running;
-                    self.status = status;
-                }
-                Err(message) => {
-                    self.connected = false;
-                    self.error = Some(message);
-                }
-            },
-            FlyoutMessage::Logs(result) => match result {
-                Ok(logs) => self.logs = logs,
-                Err(message) => self.error = Some(message),
-            },
             FlyoutMessage::Refresh => {
-                context.spawn_background(|_| FlyoutMessage::Status(fetch_status()));
-                context.spawn_background(|_| FlyoutMessage::Logs(fetch_logs()));
+                context.spawn_background(|_| {
+                    let value = fetch_status();
+                    FlyoutMessage::StatusPolled(value)
+                });
             }
             FlyoutMessage::TogglePause => {
                 let paused = !self.paused;
-                self.paused = paused;
                 context.spawn_background(move |_| {
-                    FlyoutMessage::Paused(
-                        client::call(&Request::SetPaused { paused })
-                            .and_then(client::ok_from_response),
+                    FlyoutMessage::TaskDone(
+                        Task::Pause,
+                        client::call_value(&json!({ "op": "set-paused", "paused": paused })),
                     )
                 });
             }
-            FlyoutMessage::Paused(result) | FlyoutMessage::AutostartDone(result) | FlyoutMessage::ActionDone(result) => match result {
-                Ok(_) => {
-                    context.spawn_background(|_| FlyoutMessage::Status(fetch_status()));
-                }
-                Err(message) => self.error = Some(message),
-            },
             FlyoutMessage::SetAutostart(enabled) => {
                 context.spawn_background(move |_| {
-                    FlyoutMessage::AutostartDone(
-                        client::call(&Request::SetAutostart { enabled })
-                            .and_then(client::ok_from_response),
+                    FlyoutMessage::TaskDone(
+                        Task::Autostart,
+                        client::call_value(&json!({ "op": "set-autostart", "enabled": enabled })),
                     )
                 });
             }
-            FlyoutMessage::OpenMain => {
-                self.app.call(AppMessage::ShowMain);
-            }
+            FlyoutMessage::TaskDone(task, result) => match task {
+                Task::Pause => {
+                    if let Err(message) = result {
+                        self.error = Some(message);
+                    }
+                }
+                Task::Autostart => {
+                    if let Err(message) = result {
+                        self.error = Some(message);
+                    }
+                }
+                Task::Shutdown => {
+                    self.app.call(AppMessage::Exit);
+                }
+                _ => {}
+            },
+            FlyoutMessage::OpenMain => self.app.call(AppMessage::ShowMain),
             FlyoutMessage::Quit => {
                 context.spawn_background(|_| {
-                    let _ = client::call(&Request::Shutdown);
-                    FlyoutMessage::ActionDone(Ok("已请求后台退出".into()))
+                    let result = client::call_value(&json!({ "op": "shutdown" }));
+                    FlyoutMessage::TaskDone(Task::Shutdown, result)
                 });
-                self.app.call(AppMessage::Exit);
             }
         }
     }
@@ -902,38 +2475,41 @@ impl Component for TrayPanel {
                 .is_minimizable(false)
                 .is_maximizable(false),
         );
-
-        let status = &self.status;
-        let device = if status.device_name.is_empty() {
+        let ui = &self.ui;
+        let device = if ui.device_name == "—" {
             "（后台未上报设备名）".to_string()
         } else {
-            status.device_name.replace(" (simulated)", "")
+            ui.device_name.replace(" (simulated)", "")
         };
         let mut log_lines: Vec<View> = Vec::new();
         for line in self.logs.iter().rev().take(6).rev() {
-            log_lines.push(TextBlock::new().text(line.as_str()).font_size(11.0).into());
+            log_lines.push(
+                TextBlock::new()
+                    .text(format!("{} {} {}", line.time, line.level, line.message))
+                    .font_size(11.0)
+                    .into(),
+            );
         }
         if log_lines.is_empty() {
             log_lines.push(TextBlock::new().text("暂无日志。").into());
         }
-
         context.window_frame(
             "ATK ChromaBridge",
             StackPanel::new().margin(16.0).spacing(10.0).children((
                 TextBlock::new().text(device.as_str()).font_size(20.0),
                 TextBlock::new().text(format!(
                     "{} · {}",
-                    if status.simulated { "模拟设备" } else { "实机" },
-                    if status.firmware.is_empty() { "固件未读" } else { &status.firmware }
+                    if ui.simulated_device { "模拟设备" } else { "实机" },
+                    if ui.firmware.is_empty() { "固件未读" } else { &ui.firmware }
                 )),
                 TextBlock::new().text(format!(
                     "{} · {} · {:.1} FPS",
-                    if self.connected { "已连接" } else { "未连接" },
-                    if status.source_name.is_empty() { "—" } else { &status.source_name },
-                    status.fps
+                    if ui.host_reachable { "已连接" } else { "未连接" },
+                    if ui.source_name == "—" { "—" } else { &ui.source_name },
+                    ui.fps.parse::<f32>().unwrap_or(0.0)
                 )),
                 ToggleSwitch::new()
-                    .is_on(status.autostart)
+                    .is_on(ui.autostart)
                     .header("登录时自动启动后台")
                     .on_content("开")
                     .off_content("关")
@@ -949,15 +2525,10 @@ impl Component for TrayPanel {
                         .content("退出")
                         .on_click(context.message(FlyoutMessage::Quit)),
                 )),
-                card("最近日志", StackPanel::new().spacing(2.0).children(log_lines)),
-                TextBlock::new().text(
-                    if let Some(error) = &self.error {
-                        error.as_str()
-                    } else {
-                        "700 ms 轮询后台状态"
-                    },
-                )
-                .opacity(0.6),
+                card_body("最近日志", StackPanel::new().spacing(2.0).children(log_lines)),
+                TextBlock::new()
+                    .text(self.error.clone().unwrap_or_else(|| "700 ms 轮询后台状态".into()))
+                    .opacity(0.6),
             )),
         )
     }
@@ -971,7 +2542,6 @@ fn main() {
     let _ = EVENTS.set(tray::Events::create());
 
     if !tray::acquire_single_instance() {
-        // Another copy owns the windows: forward the request to it and leave.
         tray::signal(tray::SHOW_MAIN);
         return;
     }
@@ -985,10 +2555,9 @@ fn main() {
     App::run_application::<BridgeApp>(start).unwrap();
 }
 
-// Keep the Response import meaningful for future response variants.
 #[allow(dead_code)]
-fn _response_is_the_wire_type(response: Response) -> Response {
-    response
+fn _unused(request: &Request) -> Value {
+    serde_json::to_value(request).unwrap_or(Value::Null)
 }
 
 

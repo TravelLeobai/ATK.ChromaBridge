@@ -1,116 +1,102 @@
-//! The pipe client for `atkbridge-host`.
+//! The named-pipe client for `atkbridge-host`.
 //!
-//! Every call opens its own connection: the pipe server accepts as many as it
-//! likes, and a UI that polls in the background must not make the other polls
-//! wait on one long-lived connection. The wire format is `bridge_core::ipc`.
+//! One connection per call: the pipe server accepts as many as it likes and a
+//! UI that polls from background threads must not make the polls wait on one
+//! long-lived connection. Wire format is `bridge_core::ipc` (4-byte length +
+//! UTF-8 JSON).
 
+use crate::state::{LogRow, PreviewKey, PreviewView};
 use bridge_core::ipc::{self, Request, Response};
+use serde_json::Value;
 use std::fs::OpenOptions;
 use std::io::{Read, Write};
 
-/// One request round trip. The error is a message the UI can show as-is.
-pub fn call(request: &Request) -> Result<Response, String> {
+/// One raw request round trip. The error is a message the UI can show as-is.
+pub fn call_value(request: &Value) -> Result<Value, String> {
     let mut pipe = OpenOptions::new()
         .read(true)
         .write(true)
         .open(ipc::PIPE_NAME)
         .map_err(|error| format!("后台未运行或无法连接（{error}）"))?;
 
-    let bytes = ipc::encode(request).map_err(|error| error.to_string())?;
+    let body = serde_json::to_vec(request).map_err(|error| error.to_string())?;
+    if body.len() > ipc::MAX_MESSAGE {
+        return Err("request too large".into());
+    }
+    let mut bytes = Vec::with_capacity(body.len() + 4);
+    bytes.extend_from_slice(&(body.len() as u32).to_le_bytes());
+    bytes.extend_from_slice(&body);
+
     pipe.write_all(&bytes).map_err(|error| error.to_string())?;
     pipe.flush().map_err(|error| error.to_string())?;
 
     let mut prefix = [0u8; 4];
     pipe.read_exact(&mut prefix).map_err(|error| error.to_string())?;
     let length = ipc::decode_length(prefix).map_err(|error| error.to_string())?;
-    let mut body = vec![0u8; length];
-    pipe.read_exact(&mut body).map_err(|error| error.to_string())?;
-    serde_json::from_slice::<Response>(&body).map_err(|error| error.to_string())
+    let mut response = vec![0u8; length];
+    pipe.read_exact(&mut response).map_err(|error| error.to_string())?;
+    serde_json::from_slice::<Value>(&response).map_err(|error| error.to_string())
 }
 
-/// The slice of `BridgeStatus` the UI renders, copied out so the view layer
-/// does not depend on host-only types.
-#[derive(Clone, Debug, Default)]
-pub struct StatusView {
-    pub ok: bool,
-    pub running: bool,
-    pub simulated: bool,
-    pub device_name: String,
-    pub device_model: String,
-    pub firmware: String,
-    pub connected: bool,
-    pub source_name: String,
-    pub source_available: bool,
-    pub fps: f32,
-    pub target_hz: u32,
-    pub effective_hz: u32,
-    pub latency_ms: f32,
-    pub frames: u64,
-    pub leds_written: u64,
-    pub write_ms: f32,
-    pub autostart: bool,
-    pub last_error: String,
-    pub stats: String,
+pub fn call(request: &Request) -> Result<Value, String> {
+    let value = serde_json::to_value(request).map_err(|error| error.to_string())?;
+    call_value(&value)
 }
 
-impl StatusView {
-    pub fn from_response(response: Response) -> Result<StatusView, String> {
-        match response {
-            Response::Status {
-                status,
-                session_stats,
-            } => {
-                let mut view = StatusView {
-                    ok: true,
-                    running: status.running,
-                    simulated: status.simulated,
-                    device_name: status.device_name.clone(),
-                    device_model: status.device_model.clone(),
-                    connected: status.connected,
-                    autostart: status.autostart,
-                    last_error: status.last_error.clone().unwrap_or_default(),
-                    ..Default::default()
-                };
-                if let Some(session) = &status.session {
-                    view.firmware = session
-                        .firmware
-                        .clone()
-                        .unwrap_or_else(|| "固件未读".into());
-                } else {
-                    view.firmware = "固件未读".into();
-                }
-                if let Some(source) = &status.source {
-                    view.source_name = source.name.clone();
-                    view.source_available = source.available;
-                }
-                if let Some(scheduler) = &status.scheduler {
-                    view.target_hz = scheduler.target_hz;
-                    view.effective_hz = scheduler.effective_hz;
-                }
-                view.fps = status.metrics.fps;
-                view.latency_ms = status.metrics.latency_p95_ms;
-                view.frames = status.metrics.frames;
-                view.leds_written = status.metrics.leds_written;
-                view.write_ms = status.metrics.write_ms;
-                if let Some(stats) = session_stats {
-                    view.stats = format!(
-                        "写 {} · 读 {} · 查询 {} · 失败 {} · 超时 {} · 拒绝 {} · 限流 {} · 重连 {}",
-                        stats.reports_written,
-                        stats.reports_read,
-                        stats.queries,
-                        stats.write_failures,
-                        stats.timeouts,
-                        stats.denied,
-                        stats.rate_limited,
-                        stats.reconnects
-                    );
-                }
-                Ok(view)
-            }
-            Response::Error { message } => Err(message),
-            _ => Err("后台返回了意外的响应".into()),
-        }
+/// Parse a value as the strongly typed response (for the ops bridge-core knows).
+pub fn parse(value: Value) -> Result<Response, String> {
+    serde_json::from_value(value).map_err(|error| error.to_string())
+}
+
+/// `{"op":"<name>"}`
+pub fn op(name: &str) -> Value {
+    serde_json::json!({ "op": name })
+}
+
+pub fn error_message(value: &Value) -> Option<String> {
+    if value.get("op").and_then(Value::as_str) == Some("error") {
+        Some(
+            value
+                .get("message")
+                .and_then(Value::as_str)
+                .unwrap_or("unknown error")
+                .to_string(),
+        )
+    } else {
+        None
     }
+}
+
+// ---------------------------------------------------------------------------
+// Typed conversions the UI consumes
+// ---------------------------------------------------------------------------
+
+pub fn preview_from_value(value: Value) -> Option<PreviewView> {
+    let response = parse(value).ok()?;
+    let Response::Preview(preview) = response else {
+        return None;
+    };
+    Some(PreviewView {
+        seq: preview.seq,
+        planes: preview.planes,
+        led_count: preview.led_count,
+        width_u: preview.width_u,
+        simulated: preview.simulated,
+        keys: preview
+            .keys
+            .iter()
+            .map(|key| PreviewKey {
+                label: key.label.clone(),
+                x: key.x,
+                y: key.y,
+                w: key.w,
+                h: key.h,
+                led_upper: key.led_upper,
+                led_lower: key.led_lower,
+            })
+            .collect(),
+        colors: preview.colors.clone(),
+    })
 }
 
 #[derive(Clone, Debug)]
@@ -123,25 +109,37 @@ pub struct DeviceRow {
     pub simulated: bool,
 }
 
-pub fn devices_from_response(response: Response) -> Result<Vec<DeviceRow>, String> {
+pub fn devices_from_value(value: Value) -> Result<Vec<DeviceRow>, String> {
+    let response = parse(value)?;
     match response {
         Response::Devices { devices } => Ok(devices
             .into_iter()
-            .map(|device| DeviceRow {
-                detail: format!(
-                    "{} · VID {:04X} PID {:04X} · 用量页 {:04X}:{:02X}{}",
-                    device.backend,
-                    device.vendor_id,
-                    device.product_id,
-                    device.usage_page,
-                    device.usage,
-                    if device.simulated { " · 模拟" } else { "" }
-                ),
-                name: device.name,
-                backend: device.backend,
-                model_id: device.model_id,
-                hid_path: device.hid_path,
-                simulated: device.simulated,
+            .map(|entry| DeviceRow {
+                name: if entry.simulated {
+                    format!("{}（模拟）", entry.name)
+                } else {
+                    entry.name.clone()
+                },
+                detail: if entry.simulated {
+                    format!("{} · 无 USB 流量", entry.model_id)
+                } else {
+                    format!(
+                        "{} · {:x}:{:x} · {}{}",
+                        entry.model_id,
+                        entry.vendor_id,
+                        entry.product_id,
+                        entry.product_string.clone().unwrap_or_else(|| "?".into()),
+                        if entry.matched_by_hint {
+                            " · 按产品字符串匹配"
+                        } else {
+                            ""
+                        }
+                    )
+                },
+                backend: entry.backend,
+                model_id: entry.model_id,
+                hid_path: entry.hid_path,
+                simulated: entry.simulated,
             })
             .collect()),
         Response::Error { message } => Err(message),
@@ -149,36 +147,38 @@ pub fn devices_from_response(response: Response) -> Result<Vec<DeviceRow>, Strin
     }
 }
 
-pub fn logs_from_response(response: Response) -> Result<Vec<String>, String> {
+pub fn logs_from_value(value: Value) -> Result<(Vec<LogRow>, u64), String> {
+    let response = parse(value)?;
     match response {
-        Response::Logs { entries, .. } => Ok(entries
-            .iter()
-            .rev()
-            .take(120)
-            .map(|entry| {
-                format!(
-                    "{:>7.3}s [{:<5}] {}",
-                    entry.ts_ms as f64 / 1000.0,
-                    entry.level,
-                    entry.message
-                )
-            })
-            .rev()
-            .collect()),
+        Response::Logs { entries, next } => Ok((
+            entries
+                .into_iter()
+                .map(|entry| LogRow {
+                    seq: entry.seq,
+                    time: format!("{:>7.3}s", entry.ts_ms as f64 / 1000.0),
+                    level: entry.level.clone(),
+                    target: entry.target.clone(),
+                    message: entry.message,
+                })
+                .collect(),
+            next,
+        )),
         Response::Error { message } => Err(message),
         _ => Err("后台返回了意外的响应".into()),
     }
 }
 
-pub fn diagnostics_from_response(response: Response) -> Result<String, String> {
+pub fn settings_json_from_value(value: Value) -> Result<String, String> {
+    let response = parse(value)?;
     match response {
-        Response::Diagnostics { json } => Ok(json),
+        Response::Settings { json } => Ok(json),
         Response::Error { message } => Err(message),
         _ => Err("后台返回了意外的响应".into()),
     }
 }
 
-pub fn ok_from_response(response: Response) -> Result<String, String> {
+pub fn ok_or_error(value: Value) -> Result<String, String> {
+    let response = parse(value)?;
     match response {
         Response::Ok => Ok("完成".into()),
         Response::Autostart { enabled, detail } => Ok(format!(
@@ -191,7 +191,26 @@ pub fn ok_from_response(response: Response) -> Result<String, String> {
     }
 }
 
-pub fn log_path_from_response(response: Response) -> Result<String, String> {
+pub fn autostart_from_value(value: Value) -> Result<(bool, String), String> {
+    let response = parse(value)?;
+    match response {
+        Response::Autostart { enabled, detail } => Ok((enabled, detail)),
+        Response::Error { message } => Err(message),
+        _ => Err("后台返回了意外的响应".into()),
+    }
+}
+
+pub fn diagnostics_from_value(value: Value) -> Result<String, String> {
+    let response = parse(value)?;
+    match response {
+        Response::Diagnostics { json } => Ok(json),
+        Response::Error { message } => Err(message),
+        _ => Err("后台返回了意外的响应".into()),
+    }
+}
+
+pub fn log_path_from_value(value: Value) -> Result<String, String> {
+    let response = parse(value)?;
     match response {
         Response::LogPath { directory, .. } => Ok(directory),
         Response::Error { message } => Err(message),

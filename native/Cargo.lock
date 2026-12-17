@@ -109,6 +109,7 @@ dependencies = [
 name = "bridge-ui"
 version = "0.1.0"
 dependencies = [
+ "atk-hid",
  "bridge-core",
  "serde",
  "serde_json",
