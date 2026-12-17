@@ -125,6 +125,10 @@ pub(super) fn run(opt: &Options, args: &[String]) -> Result<()> {
     // Only the isolated Esc calibration uses partial packets.
     let mut attempted = false;
     let mut samples = Vec::new();
+    let mut write_sum_ms = 0.0f64;
+    let mut write_count = 0u32;
+    let mut write_min_ms = f64::MAX;
+    let mut write_max_ms = 0.0f64;
     let test = (|| -> Result<()> {
         while start.elapsed() < hold && !restore::cancel::CANCELLED.load(Ordering::SeqCst) {
             let cap = caps();
@@ -145,9 +149,15 @@ pub(super) fn run(opt: &Options, args: &[String]) -> Result<()> {
             };
             if full || !attempted {
                 attempted = true;
+                let write_started = Instant::now();
                 for packet in &pair {
                     s.write_color_report(packet)?;
                 }
+                let this_ms = write_started.elapsed().as_secs_f64() * 1000.0;
+                write_sum_ms += this_ms;
+                write_count += 1;
+                write_min_ms = write_min_ms.min(this_ms);
+                write_max_ms = write_max_ms.max(this_ms);
                 sent += 1;
                 samples.push(json!({"ms":start.elapsed().as_millis(),"capsLock":cap,"rgb":rgb}));
                 // Refresh unchanged full frames too: the firmware times them out.
@@ -169,7 +179,7 @@ pub(super) fn run(opt: &Options, args: &[String]) -> Result<()> {
     println!(
         "{}",
         json!({"source":args[0],"framesSent":sent,"restore":"firmware-timeout",
-        "settingsUnchanged":same,"elapsedMs":start.elapsed().as_millis(),"samples":samples,"physicalAppearance":"unverified"})
+        "settingsUnchanged":same,"elapsedMs":start.elapsed().as_millis(),"samples":samples,"writeMsAvg":if write_count>0 {write_sum_ms / write_count as f64} else {0.0},"writeMsMin":if write_count>0 {write_min_ms} else {0.0},"writeMsMax":write_max_ms,"physicalAppearance":"unverified"})
     );
     if attempted && !same {
         return Err("settings changed or unavailable".into());
@@ -189,3 +199,5 @@ mod tests {
         }
     }
 }
+
+
