@@ -13,6 +13,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod autostart;
+mod chroma_access;
 mod logbuf;
 mod pipe;
 mod shutdown;
@@ -373,3 +374,4 @@ fn probe_status() -> Option<String> {
     file.read_exact(&mut body).ok()?;
     String::from_utf8(body).ok()
 }
+

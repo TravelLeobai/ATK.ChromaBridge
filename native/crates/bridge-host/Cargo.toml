@@ -18,6 +18,7 @@ capture-backend = { workspace = true }
 chroma-backend = { workspace = true }
 device-models = { workspace = true }
 lighting-engine = { workspace = true }
+lamparray = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 tracing = { workspace = true }
@@ -26,6 +27,7 @@ tokio = { workspace = true }
 parking_lot = { workspace = true }
 
 [target.'cfg(windows)'.dependencies]
+windows-future = "0.101"
 windows = { workspace = true, features = [
     "Win32_Foundation",
     "Win32_System_LibraryLoader",
@@ -33,4 +35,10 @@ windows = { workspace = true, features = [
     "Win32_UI_WindowsAndMessaging",
     "Win32_System_Threading",
     "Win32_System_Registry",
+    "Devices_Enumeration",
+    "Foundation",
+    "Foundation_Collections",
+    "Win32_System_WinRT",
 ] }
+
+

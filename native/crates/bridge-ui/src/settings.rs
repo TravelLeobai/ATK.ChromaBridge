@@ -52,8 +52,8 @@ pub fn defaults() -> Value {
     json!({
         "schema": 1,
         "device": {
-            "backend": "simulated",
-            "model_id": "velota-fuzzy63-v2-mock",
+            "backend": "hardware",
+            "model_id": "velota-fuzzy63-v2",
             "hid_path": null,
             "auto_reconnect": true
         },
@@ -97,3 +97,4 @@ pub fn defaults() -> Value {
         "diagnostics": { "record_traffic": false, "recording_dir": null }
     })
 }
+

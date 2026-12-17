@@ -95,6 +95,7 @@ dependencies = [
  "capture-backend",
  "chroma-backend",
  "device-models",
+ "lamparray",
  "lighting-engine",
  "parking_lot",
  "serde",
@@ -103,6 +104,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "windows",
+ "windows-future 0.101.0 (registry+https://github.com/rust-lang/crates.io-index)",
 ]
 
 [[package]]

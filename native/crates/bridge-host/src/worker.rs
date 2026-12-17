@@ -41,6 +41,7 @@ pub struct Worker {
     preview_seq: u64,
     logs: crate::logbuf::LogBuffer,
     log_path: std::path::PathBuf,
+    chroma_cache: Option<(Instant, serde_json::Value)>,
 }
 
 impl Worker {
@@ -66,6 +67,17 @@ impl Worker {
         if model.transport.is_mock() {
             bridge.set_session(Some(atk_hid::AtkSession::simulated(&model)));
             bridge.capture_original_light();
+        } else {
+            match open_hardware_session(&model, &context.settings) {
+                Ok(session) => {
+                    bridge.set_session(Some(session));
+                    bridge.capture_original_light();
+                    tracing::info!(model = %model.id, "hardware device opened at start-up");
+                }
+                Err(error) => {
+                    tracing::warn!(%error, "hardware device was not opened at start-up");
+                }
+            }
         }
 
         Self {
@@ -77,6 +89,7 @@ impl Worker {
             preview_seq: 0,
             logs: context.logs,
             log_path: context.log_path,
+            chroma_cache: None,
         }
     }
 
@@ -317,6 +330,17 @@ impl Worker {
             Request::Diagnostics => Response::Diagnostics {
                 json: self.diagnostics(),
             },
+            Request::ChromaAccess => self.chroma_access(),
+            Request::SetVirtualDevice { enabled } => Response::Error {
+                message: format!(
+                    "this host does not control the virtual LampArray advertisement (asked for enabled={enabled})"
+                ),
+            },
+            Request::SetTopology { topology } => Response::Error {
+                message: format!(
+                    "this host does not control the virtual LampArray topology (asked for `{topology}`)"
+                ),
+            },
             Request::Shutdown => {
                 // Release the board first, then hand the shutdown to `main`.
                 // The old code exited the whole process from this thread, so the
@@ -328,6 +352,27 @@ impl Worker {
                 crate::shutdown::request("shutdown requested");
                 Response::Ok
             }
+        }
+    }
+
+    fn chroma_access(&mut self) -> Response {
+        // The page polls every few seconds and the WinRT enumeration behind
+        // this is the expensive part, so a snapshot is reused for a moment.
+        if let Some((taken, value)) = &self.chroma_cache {
+            if taken.elapsed() < Duration::from_secs(6) {
+                return Response::ChromaAccess {
+                    supported: true,
+                    unavailable: None,
+                    access: value.clone(),
+                };
+            }
+        }
+        let value = crate::chroma_access::snapshot();
+        self.chroma_cache = Some((Instant::now(), value.clone()));
+        Response::ChromaAccess {
+            supported: true,
+            unavailable: None,
+            access: value,
         }
     }
 
@@ -498,4 +543,38 @@ fn time_now_iso8601() -> String {
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default();
     format!("unix-epoch+{}s", now.as_secs())
+}
+
+
+
+/// Open the configured hardware board at start-up, the same way
+/// `select-device` does: discover the collection, open it, identify it.
+fn open_hardware_session(
+    model: &DeviceModel,
+    settings: &Settings,
+) -> Result<atk_hid::AtkSession, String> {
+    let (found, error) = atk_hid::discovery::discover(std::slice::from_ref(model));
+    if let Some(error) = error {
+        return Err(error);
+    }
+    let wanted = settings.device.hid_path.as_deref();
+    let entry = found
+        .iter()
+        .find(|entry| wanted.map(|path| entry.candidate.path == path).unwrap_or(true))
+        .ok_or_else(|| {
+            format!(
+                "no HID collection matches {} (VID 0x{:04x}, usage 0xFF60:0x61)",
+                model.display_name,
+                model.transport.vendor_id().unwrap_or(0)
+            )
+        })?;
+    let mut session = atk_hid::AtkSession::open_real(
+        &entry.candidate,
+        bridge_core::engine::policy_for(settings),
+    )
+    .map_err(|error| format!("could not open the configuration collection: {error}"))?;
+    session
+        .identify()
+        .map_err(|error| format!("the board did not answer identification: {error}"))?;
+    Ok(session)
 }

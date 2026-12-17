@@ -82,6 +82,16 @@ pub enum Request {
     },
     /// Where the host writes its log file, so the UI can offer "open folder".
     LogPath,
+    /// Everything the Chroma access page shows, read from this machine.
+    ChromaAccess,
+    /// Turn the virtual LampArray device advertisement on or off.
+    SetVirtualDevice {
+        enabled: bool,
+    },
+    /// Choose which topology the virtual LampArray advertises.
+    SetTopology {
+        topology: String,
+    },
     Shutdown,
 }
 
@@ -124,6 +134,14 @@ pub enum Response {
         path: String,
         directory: String,
         exists: bool,
+    },
+    /// The real Chroma-access picture. `access` is a JSON object with the
+    /// sections the UI reads: razer_service, lamparray, driver, studio,
+    /// virtual_device, topologies, verification.
+    ChromaAccess {
+        supported: bool,
+        unavailable: Option<String>,
+        access: serde_json::Value,
     },
 }
 
@@ -302,3 +320,4 @@ mod tests {
         assert_eq!(preview.keys.len(), model.keys.len());
     }
 }
+
