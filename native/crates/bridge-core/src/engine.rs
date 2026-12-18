@@ -1114,12 +1114,15 @@ pub fn make_source(settings: &Settings) -> Box<dyn Source> {
             // Try the real device first. If it is not there, say so with the
             // reason the operating system gave - never substitute the mock.
             match crate::windows_transport::WindowsDriverClient::connect() {
-                Ok(client) => Box::new(crate::sources::LampArrayFrames::new(Box::new(client))),
-                Err(error) => Box::new(crate::sources::LampArrayFrames::new(Box::new(
-                    crate::driver_ipc::UnavailableDriverClient::with_reason(format!(
-                        "the virtual LampArray driver is not available: {error}"
-                    )),
-                ))),
+                Ok(client) => Box::new(crate::sources::LampArrayFrames::new(Box::new(client)).with_reconnect()),
+                Err(error) => Box::new(
+                    crate::sources::LampArrayFrames::new(Box::new(
+                        crate::driver_ipc::UnavailableDriverClient::with_reason(format!(
+                            "the virtual LampArray driver is not available: {error}"
+                        )),
+                    ))
+                    .with_reconnect(),
+                ),
             }
         }
         SourceKind::LampArrayMock => Box::new(crate::sources::LampArrayFrames::mock()),
@@ -2597,6 +2600,7 @@ mod tests {
         );
     }
 }
+
 
 
 

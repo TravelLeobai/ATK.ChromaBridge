@@ -738,6 +738,9 @@ pub struct LampArrayFrames {
     last_new_at: Option<Instant>,
     /// Backed by the mock driver (software tests only).
     mock: bool,
+    /// Retry connecting when the driver is missing (real driver sources only).
+    auto_reconnect: bool,
+    retry_at: Option<Instant>,
 }
 
 impl LampArrayFrames {
@@ -782,6 +785,8 @@ impl LampArrayFrames {
             last_epoch: None,
             last_new_at: None,
             mock: false,
+            auto_reconnect: false,
+            retry_at: None,
         }
     }
 
@@ -792,6 +797,13 @@ impl LampArrayFrames {
         let mut source = Self::new(Box::new(driver_ipc::MockDriverClient::default()));
         source.mock = true;
         source
+    }
+
+    /// Retry connecting every couple of seconds while the driver is missing,
+    /// so the source picks the device up again once it is back.
+    pub fn with_reconnect(mut self) -> Self {
+        self.auto_reconnect = true;
+        self
     }
 
     /// Frames relayed so far.
@@ -823,7 +835,27 @@ impl Source for LampArrayFrames {
         self.samples += 1;
 
         if !self.available {
-            return Ok(SourceOutput::black(model.keys.len()));
+            if self.auto_reconnect && self.retry_at.map_or(true, |at| now >= at) {
+                self.retry_at = Some(now + Duration::from_secs(2));
+                match crate::windows_transport::WindowsDriverClient::connect() {
+                    Ok(client) => {
+                        self.client = Box::new(client);
+                        self.available = true;
+                        self.reason = None;
+                        self.last_snapshot = None;
+                        self.last_new_at = None;
+                        tracing::info!("lamp array source reconnected");
+                    }
+                    Err(error) => {
+                        self.reason =
+                            Some(format!("waiting for the virtual LampArray driver: {error}"));
+                        self.detail = self.reason.clone().unwrap_or_default();
+                    }
+                }
+            }
+            if !self.available {
+                return Ok(SourceOutput::black(model.keys.len()));
+            }
         }
 
         match self.client.next_frame() {
@@ -1086,6 +1118,7 @@ mod lamp_array_tests {
         assert!(!source.status().simulated);
     }
 }
+
 
 
 
