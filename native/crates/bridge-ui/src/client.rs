@@ -11,12 +11,18 @@ use serde_json::Value;
 use std::fs::OpenOptions;
 use std::io::{Read, Write};
 
+/// Mirror the host's --instance-id for side-by-side lab sessions.
+pub fn instance_id() -> Option<String> {
+    std::env::args().skip_while(|arg| arg != "--instance-id").nth(1)
+        .filter(|s| !s.is_empty())
+}
+
 /// One raw request round trip. The error is a message the UI can show as-is.
 pub fn call_value(request: &Value) -> Result<Value, String> {
     let mut pipe = OpenOptions::new()
         .read(true)
         .write(true)
-        .open(ipc::PIPE_NAME)
+        .open(ipc::pipe_name_for(instance_id().as_deref()))
         .map_err(|error| format!("后台未运行或无法连接（{error}）"))?;
 
     let body = serde_json::to_vec(request).map_err(|error| error.to_string())?;

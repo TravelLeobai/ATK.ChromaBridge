@@ -339,6 +339,21 @@ impl HidDevice {
         })
     }
 
+    /// Read a numbered feature without sending a device configuration command.
+    pub fn read_feature(&mut self, buf: &mut [u8]) -> Result<(), TransportError> {
+        if buf.is_empty() || buf.len() > u16::MAX as usize {
+            return Err(TransportError::Os("invalid feature length".into()));
+        }
+        // SAFETY: the handle is owned and the mutable buffer covers the synchronous call.
+        if unsafe { windows::Win32::Devices::HumanInterfaceDevice::HidD_GetFeature(
+            self.handle, buf.as_mut_ptr().cast(), buf.len() as u32
+        ) } == 0 {
+            return Err(TransportError::Os(std::io::Error::last_os_error().to_string()));
+        }
+        self.reports_read += 1;
+        Ok(())
+    }
+
     pub fn input_report_len(&self) -> u16 {
         self.input_len
     }

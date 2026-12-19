@@ -320,8 +320,9 @@ impl Default for SettingsEdit {
     }
 }
 
-const SOURCE_LABELS: [&str; 8] = [
+const SOURCE_LABELS: [&str; 9] = [
     "LampArray 本机驱动（GET_FRAME）",
+    "RP2040-Zero · USB 灯阵（63 灯）",
     "LampArray 模拟驱动（无驱动软件测试）",
     "回放录制的帧文件（JSON）",
     "Razer Chroma（读取 Chroma 共享内存）",
@@ -330,7 +331,7 @@ const SOURCE_LABELS: [&str; 8] = [
     "测试图案",
     "关闭（保持键盘原有效果）",
 ];
-const SOURCE_KINDS: [&str; 8] = ["lamp-array", "lamp-array-mock", "replay", "chroma", "screen", "static", "test-pattern", "off"];
+const SOURCE_KINDS: [&str; 9] = ["lamp-array", "usb-lamp-array", "lamp-array-mock", "replay", "chroma", "screen", "static", "test-pattern", "off"];
 const FPS_LABELS: [&str; 3] = ["15 FPS", "30 FPS", "60 FPS"];
 const FPS_KINDS: [&str; 3] = ["fps15", "fps30", "fps60"];
 const DUAL_LABELS: [&str; 4] = [
@@ -1631,7 +1632,7 @@ impl MainWindow {
         }
 
         children.push(card_body(
-            "Source",
+            "灯光来源",
             StackPanel::new().spacing(12.0).children((
                 RadioButtons::new()
                     .items_source(SOURCE_LABELS)
@@ -1644,6 +1645,14 @@ impl MainWindow {
             )),
         ));
 
+        children.push(card_body(
+            "当前运行状态",
+            StackPanel::new().spacing(6.0).children((
+                TextBlock::new().text(self.ui.source_name.as_str()),
+                TextBlock::new().text(self.ui.source_availability.as_str()),
+                TextBlock::new().text(self.ui.source_detail.as_str()).font_size(12.0),
+            )),
+        ));
         let budget = light.budget;
         let per_frame = budget * 0.9;
         let ceiling = if per_frame <= 0.0 {
@@ -2255,6 +2264,7 @@ fn metric_block(label: &str, value: &str) -> View {
 
 fn source_note(index: Option<usize>) -> &'static str {
     match index.map(|index| SOURCE_KINDS[index]) {
+        Some("usb-lamp-array") => "读取 ATK1 固件的 USB Feature 8，无需虚拟驱动。断开时暂停出帧，每 2 秒重试。有效帧仅表示收到灯光数据，需切换控制方验证雷云接管。",
         Some("lamp-array") => "直接读取本机 ATK 虚拟 LampArray 驱动的 GET_FRAME 帧（Windows 动态照明 / Razer 原生后台写入的颜色）。需要已安装驱动；驱动不在时该源报告不可用，不会退回模拟。",
         Some("lamp-array-mock") => "驱动模拟源：没有签名驱动时用它跑通软件链路，状态会标成 simulated，不会当作真机结果。",
         Some("replay") => "回放录制的帧文件：source.replay_path 指向 JSON（每帧是键序的 [r,g,b] 三色数组）。",

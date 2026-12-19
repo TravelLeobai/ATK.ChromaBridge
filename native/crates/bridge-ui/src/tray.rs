@@ -37,6 +37,10 @@ extern "system" {
 }
 
 fn wide(text: &str) -> Vec<u16> {
+    let text = match crate::client::instance_id() {
+        Some(id) => format!("{text}.{id}"),
+        None => text.to_owned(),
+    };
     text.encode_utf16().chain(std::iter::once(0)).collect()
 }
 

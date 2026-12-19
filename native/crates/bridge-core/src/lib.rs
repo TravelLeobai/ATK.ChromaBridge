@@ -10,6 +10,7 @@ pub mod engine;
 pub mod ipc;
 pub mod output;
 pub mod sources;
+mod usb_lamp;
 pub mod windows_transport;
 
 pub use config::{

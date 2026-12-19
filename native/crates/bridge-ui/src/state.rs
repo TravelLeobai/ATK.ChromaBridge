@@ -339,7 +339,13 @@ impl UiState {
             .unwrap_or_else(|| "not read".into());
 
         if let Some(source) = &status.source {
-            self.source_name = source.name.clone();
+            self.source_name = if source.simulated {
+                format!("{} · 模拟源", source.name)
+            } else if source.kind == "lamparray" {
+                "本机虚拟驱动 · GET_FRAME".into()
+            } else {
+                source.name.clone()
+            };
             self.source_detail = source.detail.clone();
             self.source_kind = source.kind.clone();
             self.source_availability = if source.available {
@@ -493,7 +499,7 @@ impl UiState {
             return;
         }
         let source = source.unwrap();
-        self.control_value = "桥接输出 / Bridge output".into();
+        self.control_value = if !source.available && source.kind == "usb-lamp-array" { "USB 等待中 · 已暂停出帧" } else { "桥接输出 / Bridge output" }.into();
         let simulated_source = if source.simulated {
             " · 模拟源 / simulated source"
         } else {

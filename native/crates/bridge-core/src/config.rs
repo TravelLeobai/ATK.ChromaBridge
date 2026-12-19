@@ -68,6 +68,7 @@ pub enum SourceKind {
     /// This is the shipping path: Chroma writes to the virtual HID device, the
     /// driver hands the frames over, and they go to the board untouched.
     LampArray,
+    UsbLampArray,
     /// The same source backed by the mock driver, for software tests on a
     /// machine without the signed driver. Reports itself simulated.
     LampArrayMock,
@@ -83,13 +84,14 @@ impl SourceKind {
             SourceKind::TestPattern => "test pattern",
             SourceKind::Chroma => "Razer Chroma",
             SourceKind::Screen => "screen capture",
+            SourceKind::UsbLampArray => "RP2040-Zero USB",
             SourceKind::LampArray => "lamp array",
             SourceKind::LampArrayMock => "lamp array (mock)",
             SourceKind::Replay => "replay",
         }
     }
 
-    pub fn all() -> [SourceKind; 8] {
+    pub fn all() -> [SourceKind; 9] {
         [
             SourceKind::Off,
             SourceKind::Static,
@@ -97,6 +99,7 @@ impl SourceKind {
             SourceKind::Chroma,
             SourceKind::Screen,
             SourceKind::LampArray,
+            SourceKind::UsbLampArray,
             SourceKind::LampArrayMock,
             SourceKind::Replay,
         ]
