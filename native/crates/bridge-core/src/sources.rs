@@ -854,7 +854,9 @@ impl Source for LampArrayFrames {
                 }
             }
             if !self.available {
-                return Ok(SourceOutput::black(model.keys.len()));
+                return Err(SourceError::Unavailable(
+                    self.reason.clone().unwrap_or_else(|| self.detail.clone()),
+                ));
             }
         }
 
@@ -862,11 +864,11 @@ impl Source for LampArrayFrames {
             Ok(frame) if frame.lamp_count() != 63 && frame.lamp_count() != 126 => {
                 self.errors += 1;
                 self.detail = format!("driver reported an unknown topology: {} lamps", frame.lamp_count());
+                return Err(SourceError::Failed(self.detail.clone()));
             }
             Ok(frame) if !frame.frame_valid => {
-                // No frame has been committed yet since this device started:
-                // hold the last colours rather than flashing black.
                 self.detail = "waiting for the first frame".into();
+                return Err(SourceError::Unavailable(self.detail.clone()));
             }
             Ok(frame) => {
                 if self.last_epoch != Some(frame.device_epoch) {
@@ -875,7 +877,6 @@ impl Source for LampArrayFrames {
                     }
                     self.last_epoch = Some(frame.device_epoch);
                 }
-                self.last_new_at = Some(now);
                 let key = SnapshotKey::of(&frame);
                 if self.last_snapshot == Some(key) {
                     // A snapshot we have already rendered. Not an error, not new
@@ -903,6 +904,7 @@ impl Source for LampArrayFrames {
                         detail: self.detail.clone(),
                     });
                 }
+                self.last_new_at = Some(now);
                 self.last_snapshot = Some(key);
                 self.frames += 1;
                 let layout = FrameLayout {
@@ -943,15 +945,21 @@ impl Source for LampArrayFrames {
                         Err(error) => {
                             self.errors += 1;
                             self.detail = format!("the driver frame did not map: {error}");
+                            return Err(SourceError::Failed(self.detail.clone()));
                         }
                     },
                     Err(error) => {
                         self.errors += 1;
                         self.detail = format!("the LED layout was rejected: {error}");
+                        return Err(SourceError::Failed(self.detail.clone()));
                     }
                 }
             }
             Err(DriverError::NotFound) => {
+                if self.last_colours.len() != model.keys.len() {
+                    self.detail = "waiting for the first frame".into();
+                    return Err(SourceError::Unavailable(self.detail.clone()));
+                }
                 // Nothing new is the normal case on a slow light effect: hold the
                 // last colours rather than flashing black between frames.
                 self.detail = "no new frame; holding the last one".into();
@@ -961,6 +969,7 @@ impl Source for LampArrayFrames {
                 self.available = false;
                 self.reason = Some(format!("the LampArray driver stopped answering: {error}"));
                 self.detail = self.reason.clone().unwrap_or_default();
+                return Err(SourceError::Unavailable(self.detail.clone()));
             }
         }
 
@@ -1088,11 +1097,11 @@ mod lamp_array_tests {
         let mut source = super::LampArrayFrames::new(Box::new(UnavailableDriverClient::new()));
         let model = DeviceModel::from_json(device_models::BUILTIN_FUZZY63_V2)
             .expect("the built-in model parses");
-        let output = source
+        let err = source
             .sample(&model, &mapping(), DualLedMode::SameColor, Instant::now())
-            .expect("sample does not fail");
+            .expect_err("absent driver must return Err instead of flashing black");
+        assert!(matches!(err, SourceError::Unavailable(_)));
 
-        assert_eq!(output.per_key.len(), 63);
         let status = source.status();
         assert!(
             !status.available,
@@ -1116,6 +1125,43 @@ mod lamp_array_tests {
         use crate::driver_ipc::UnavailableDriverClient;
         let source = super::LampArrayFrames::new(Box::new(UnavailableDriverClient::new()));
         assert!(!source.status().simulated);
+    }
+
+    #[test]
+    fn repeated_snapshot_does_not_reset_stale_timestamp() {
+        use crate::driver_ipc::{FrameFlags, MockDriverClient};
+        use lamparray::TopologyKind;
+
+        let mut client = MockDriverClient::new(TopologyKind::Keyboard63);
+        let colours = vec![[12u8, 34, 56]; 63];
+        client
+            .server_mut()
+            .commit(&colours, FrameFlags::COMPLETE, 0)
+            .expect("63 colours");
+
+        let mut source = LampArrayFrames::new(Box::new(client));
+        let model = DeviceModel::from_json(device_models::BUILTIN_FUZZY63_V2).expect("model");
+        let t0 = Instant::now();
+        source
+            .sample(&model, &mapping(), DualLedMode::SameColor, t0)
+            .expect("first frame succeeds");
+        assert_eq!(source.last_new_at, Some(t0));
+
+        let t1 = t0 + Duration::from_secs(3);
+        let output = source
+            .sample(&model, &mapping(), DualLedMode::SameColor, t1)
+            .expect("static frame still returns held colours");
+        assert_eq!(output.per_key[0], Rgb8::from_array([12, 34, 56]));
+        assert_eq!(
+            source.last_new_at,
+            Some(t0),
+            "repeated/NotFound snapshot must not overwrite last_new_at"
+        );
+        assert!(
+            source.status().detail.contains("stale"),
+            "detail should report stale age after 3s: {}",
+            source.status().detail
+        );
     }
 }
 

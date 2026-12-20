@@ -321,8 +321,8 @@ impl Default for SettingsEdit {
 }
 
 const SOURCE_LABELS: [&str; 9] = [
-    "LampArray 本机驱动（GET_FRAME）",
-    "RP2040-Zero · USB 灯阵（63 灯）",
+    "RP2040-Zero · USB 灯阵（63 灯 · 推荐免驱）",
+    "LampArray 本机驱动（GET_FRAME，需测试签名/虚拟机）",
     "LampArray 模拟驱动（无驱动软件测试）",
     "回放录制的帧文件（JSON）",
     "Razer Chroma（读取 Chroma 共享内存）",
@@ -331,7 +331,7 @@ const SOURCE_LABELS: [&str; 9] = [
     "测试图案",
     "关闭（保持键盘原有效果）",
 ];
-const SOURCE_KINDS: [&str; 9] = ["lamp-array", "usb-lamp-array", "lamp-array-mock", "replay", "chroma", "screen", "static", "test-pattern", "off"];
+const SOURCE_KINDS: [&str; 9] = ["usb-lamp-array", "lamp-array", "lamp-array-mock", "replay", "chroma", "screen", "static", "test-pattern", "off"];
 const FPS_LABELS: [&str; 3] = ["15 FPS", "30 FPS", "60 FPS"];
 const FPS_KINDS: [&str; 3] = ["fps15", "fps30", "fps60"];
 const DUAL_LABELS: [&str; 4] = [
@@ -392,6 +392,10 @@ enum Task {
     Shutdown,
     Reconnect,
     AutoDevice,
+    VerifyDevice,
+    StartBoundedTest,
+    StopBoundedTest,
+    FlashRp2040,
 }
 
 // ---------------------------------------------------------------------------
@@ -417,6 +421,11 @@ enum MainMessage {
     RefreshChroma,
     TogglePause,
     Release,
+    VerifyDevice,
+    StartBoundedTestEsc,
+    StartBoundedTestContrast,
+    StopBoundedTest,
+    FlashRp2040,
     Scan,
     UseDevice(usize),
     RefreshDevice,
@@ -639,6 +648,29 @@ impl Component for MainWindow {
                 );
             }
             MainMessage::Release => task(context, Task::Release, json!({ "op": "release" })),
+            MainMessage::VerifyDevice => {
+                task(context, Task::VerifyDevice, json!({ "op": "verify-device" }))
+            }
+            MainMessage::StartBoundedTestEsc => task(
+                context,
+                Task::StartBoundedTest,
+                json!({ "op": "start-bounded-test", "mode": "esc", "duration_ms": 5000 }),
+            ),
+            MainMessage::StartBoundedTestContrast => task(
+                context,
+                Task::StartBoundedTest,
+                json!({ "op": "start-bounded-test", "mode": "contrast", "duration_ms": 5000 }),
+            ),
+            MainMessage::StopBoundedTest => task(
+                context,
+                Task::StopBoundedTest,
+                json!({ "op": "stop-bounded-test" }),
+            ),
+            MainMessage::FlashRp2040 => task(
+                context,
+                Task::FlashRp2040,
+                json!({ "op": "flash-rp2040", "uf2_path": null }),
+            ),
             MainMessage::Scan => task(context, Task::Scan, json!({ "op": "scan" })),
             MainMessage::UseDevice(index) => {
                 if let Some(device) = self.devices.get(index).cloned() {
@@ -788,17 +820,17 @@ impl Component for MainWindow {
                 .pane_display_mode(NavigationViewPaneDisplayMode::Left)
                 .open_pane_length(220.0)
                 .menu_items((
-                    nav_item("overview", "Overview", self.page == Page::Overview),
-                    nav_item("device", "Device", self.page == Page::Device),
-                    nav_item("lighting", "Lighting", self.page == Page::Lighting),
+                    nav_item("overview", "总览", self.page == Page::Overview),
+                    nav_item("device", "设备", self.page == Page::Device),
+                    nav_item("lighting", "灯光", self.page == Page::Lighting),
                     NavigationViewItem::new()
                         .tag("chroma")
                         .content("Chroma 接入")
                         .is_selected(self.page == Page::Chroma),
-                    nav_item("screen", "Screen mapping", self.page == Page::Screen),
-                    nav_item("logs", "Logs", self.page == Page::Logs),
-                    nav_item("diagnostics", "Diagnostics", self.page == Page::Diagnostics),
-                    nav_item("settings", "Settings", self.page == Page::Settings),
+                    nav_item("screen", "屏幕映射", self.page == Page::Screen),
+                    nav_item("logs", "日志", self.page == Page::Logs),
+                    nav_item("diagnostics", "诊断", self.page == Page::Diagnostics),
+                    nav_item("settings", "设置", self.page == Page::Settings),
                 ))
                 .on_selection_changed(context.callback(|tag: Option<Rc<str>>| {
                     MainMessage::Navigate(tag.map(|tag| tag.to_string()))
@@ -893,6 +925,7 @@ fn handle_edit_message(
                 settings::set(&mut doc, "lighting.write_budget", json!(this.light.budget.round() as i64));
                 settings::set(&mut doc, "lighting.enabled", json!(this.light.enabled));
                 let text = serde_json::to_string(&doc).unwrap_or_default();
+                this.light.doc = Some(doc);
                 task(
                     context,
                     Task::ApplySettings,
@@ -1062,6 +1095,34 @@ fn handle_edit_message(
                     context.spawn_background(|_| MainMessage::StatusPolled(fetch_status()));
                 }
                 Err(message) => this.show(Severity::Error, message),
+            },
+            Task::VerifyDevice => match result {
+                Ok(_) => {
+                    this.show(Severity::Success, "只读核验通过，已允许当前会话进行受控测试。");
+                    context.spawn_background(|_| MainMessage::StatusPolled(fetch_status()));
+                }
+                Err(message) => this.show(Severity::Error, format!("只读核验失败: {message}")),
+            },
+            Task::StartBoundedTest => match result {
+                Ok(_) => {
+                    this.show(Severity::Info, "已启动限时硬件测试 (最长 5 秒，到期自动停止)。");
+                    context.spawn_background(|_| MainMessage::StatusPolled(fetch_status()));
+                }
+                Err(message) => this.show(Severity::Error, format!("无法启动限时测试: {message}")),
+            },
+            Task::StopBoundedTest => match result {
+                Ok(_) => {
+                    this.show(Severity::Success, "已停止限时测试，键盘将恢复原厂灯效。");
+                    context.spawn_background(|_| MainMessage::StatusPolled(fetch_status()));
+                }
+                Err(message) => this.show(Severity::Error, message),
+            },
+            Task::FlashRp2040 => match result {
+                Ok(_) => {
+                    this.show(Severity::Success, "RP2040-Zero 固件已写入 RPI-RP2，开发板正在自动重启。");
+                    context.spawn_background(|_| MainMessage::StatusPolled(fetch_status()));
+                }
+                Err(message) => this.show(Severity::Error, format!("烧写 RP2040-Zero 失败: {message}")),
             },
             Task::Scan => match result.and_then(client::devices_from_value) {
                 Ok(devices) => {
@@ -1387,7 +1448,7 @@ impl MainWindow {
     fn overview_page(&self, context: &mut ViewContext<Self>) -> View {
         let ui = &self.ui;
         let mut children: Vec<View> = Vec::new();
-        children.push(page_title("Overview"));
+        children.push(page_title("总览"));
         children.push(
             TextBlock::new()
                 .text(ui.connection_text.as_str())
@@ -1399,52 +1460,90 @@ impl MainWindow {
         }
         if ui.host_notice_open {
             children.push(card_body(
-                "后台未连接 / Bridge host not connected",
+                "后台未连接",
                 TextBlock::new().text(ui.host_notice.as_str()),
             ));
         }
         if ui.writes_paused {
             children.push(card_body(
-                "写入已暂停 / Writes paused",
+                "写入已暂停",
                 TextBlock::new().text(ui.write_pause_notice.as_str()),
             ));
         }
-        children.push(TextBlock::new().text("桥接状态 / Bridge status").font_size(18.0).into());
+
+        // Primary one-click control card
+        let pause_label = if ui.paused {
+            "恢复同步"
+        } else {
+            "暂停同步"
+        };
+        let sync_label = if ui.controller_verified && ui.write_permitted {
+            "已就绪（重新核验）"
+        } else {
+            "一键核验并同步"
+        };
+        children.push(card_body(
+            "一键灯光同步",
+            StackPanel::new().spacing(8.0).children((
+                StackPanel::new()
+                    .orientation(Orientation::Horizontal)
+                    .spacing(10.0)
+                    .children((
+                        Button::new()
+                            .content(sync_label)
+                            .on_click(context.message(MainMessage::VerifyDevice)),
+                        Button::new()
+                            .content(pause_label)
+                            .on_click(context.message(MainMessage::TogglePause)),
+                        Button::new()
+                            .content("停止并恢复原厂灯效")
+                            .on_click(context.message(MainMessage::Release)),
+                    )),
+                row("当前状态", ui.control_value.as_str()),
+                row("核验状态", ui.verification_detail.as_str()),
+                TextBlock::new()
+                    .text("首次连接键盘时点击「一键核验并同步」即可开始；同一把键盘拔插重连会自动复核。单键/整板测试与 RP2040-Zero 固件烧写已归入「设置」。")
+                    .font_size(12.0)
+                    .opacity(0.65),
+            )),
+        ));
+
+        children.push(TextBlock::new().text("桥接状态").font_size(18.0).into());
 
         let t = |i: usize| -> View {
             let (title, value, detail, tone) = match i {
                 0 => (
-                    "Razer Chroma 服务 / Razer service",
+                    "Razer Chroma 服务",
                     &ui.razer_service_value,
                     &ui.razer_service_detail,
                     ui.razer_service_tone,
                 ),
                 1 => (
-                    "Windows LampArray 设备 / on this machine",
+                    "Windows 动态照明设备",
                     &ui.lamp_array_value,
                     &ui.lamp_array_detail,
                     ui.lamp_array_tone,
                 ),
                 2 => (
-                    "虚拟驱动 / Virtual HID driver",
+                    "虚拟 HID 驱动（可选）",
                     &ui.driver_value,
                     &ui.driver_detail,
                     ui.driver_tone,
                 ),
                 3 => (
-                    "Chroma Studio 接入 / Studio link",
+                    "Chroma Studio 接入",
                     &ui.studio_value,
                     &ui.studio_detail,
                     ui.studio_tone,
                 ),
                 4 => (
-                    "设备 / Device",
+                    "当前键盘",
                     &ui.device_reality_value,
                     &ui.device_reality_detail,
                     ui.device_reality_tone,
                 ),
                 _ => (
-                    "灯光来源与控制权 / Lighting source and control",
+                    "灯光来源与控制权",
                     &ui.control_value,
                     &ui.control_detail,
                     ui.control_tone,
@@ -1453,58 +1552,38 @@ impl MainWindow {
             status_tile(title, value.as_str(), detail.as_str(), tone)
         };
 
+        children.push(button_row(vec![t(4), t(5)]));
         children.push(button_row(vec![t(0), t(1)]));
         children.push(button_row(vec![t(2), t(3)]));
-        children.push(button_row(vec![t(4), t(5)]));
 
         // Rates
         children.push(card_body(
-            "速率 / Rates",
+            "运行速率",
             StackPanel::new().spacing(8.0).children((
                 StackPanel::new()
                     .orientation(Orientation::Horizontal)
                     .spacing(24.0)
                     .children((
-                        metric_block("输入帧率 / Input rate", ui.input_fps.as_str()),
-                        metric_block("输出帧率 / Output rate", ui.output_fps.as_str()),
-                        metric_block("软件桥接延迟 / Software latency", ui.bridge_latency.as_str()),
+                        metric_block("输入帧率", ui.input_fps.as_str()),
+                        metric_block("输出帧率", ui.output_fps.as_str()),
+                        metric_block("桥接延迟", ui.bridge_latency.as_str()),
                     )),
                 TextBlock::new().text(ui.rates_note.as_str()).font_size(12.0).opacity(0.6),
             )),
         ));
 
-        // Lighting control: buttons only (the keyboard preview was removed).
-        let pause_label = if ui.paused {
-            "Resume lighting"
-        } else {
-            "Pause lighting"
-        };
-        children.push(card_body(
-            "Lighting control",
-            StackPanel::new()
-                .orientation(Orientation::Horizontal)
-                .spacing(8.0)
-                .children((
-                    Button::new()
-                        .content(pause_label)
-                        .on_click(context.message(MainMessage::TogglePause)),
-                    Button::new()
-                        .content("Release to the board")
-                        .on_click(context.message(MainMessage::Release)),
-                )),
-        ));
         // Stage timings + session and resources
         children.push(button_row(vec![
             card_body(
-                "Stage timings (most recent frame)",
+                "最近一帧耗时",
                 StackPanel::new().spacing(4.0).children((
-                    row("Source sample", ui.capture_ms.as_str()),
-                    row("Colour processing", ui.process_ms.as_str()),
-                    row("Device write", ui.write_ms.as_str()),
+                    row("数据源采样", ui.capture_ms.as_str()),
+                    row("色彩处理", ui.process_ms.as_str()),
+                    row("键盘写入", ui.write_ms.as_str()),
                 )),
             ),
             card_body(
-                "Session and resources",
+                "会话与资源",
                 StackPanel::new().spacing(4.0).children((
                     TextBlock::new().text(ui.atk_summary.as_str()),
                     TextBlock::new().text(ui.session_traffic.as_str()).font_size(12.0).opacity(0.7),
@@ -1626,7 +1705,7 @@ impl MainWindow {
     fn lighting_page(&self, context: &mut ViewContext<Self>) -> View {
         let light = &self.light;
         let mut children: Vec<View> = Vec::new();
-        children.push(page_title("Lighting"));
+        children.push(page_title("灯光"));
         if let Some(bar) = self.notice_bar() {
             children.push(bar);
         }
@@ -1642,6 +1721,10 @@ impl MainWindow {
                     .text(source_note(light.source))
                     .font_size(12.0)
                     .opacity(0.7),
+                Button::new()
+                    .content("应用灯光来源")
+                    .is_enabled(light.doc.is_some())
+                    .on_click(context.message(MainMessage::LightApply)),
             )),
         ));
 
@@ -1661,10 +1744,10 @@ impl MainWindow {
             1000.0 / per_frame
         };
         children.push(card_body(
-            "Output",
+            "输出参数",
             StackPanel::new().spacing(12.0).children((
                 StackPanel::new().orientation(Orientation::Horizontal).spacing(16.0).children((
-                    TextBlock::new().text("Target frame rate").width(170.0),
+                    TextBlock::new().text("目标帧率").width(170.0),
                     ComboBox::new()
                         .items_source(FPS_LABELS)
                         .selected_index(light.fps)
@@ -1672,7 +1755,7 @@ impl MainWindow {
                         .on_selection_changed(context.callback(MainMessage::LightFps)),
                 )),
                 StackPanel::new().orientation(Orientation::Horizontal).spacing(16.0).children((
-                    TextBlock::new().text("Dual LED mapping").width(170.0),
+                    TextBlock::new().text("双灯位映射").width(170.0),
                     ComboBox::new()
                         .items_source(DUAL_LABELS)
                         .selected_index(light.dual)
@@ -1680,7 +1763,7 @@ impl MainWindow {
                         .on_selection_changed(context.callback(MainMessage::LightDual)),
                 )),
                 slider_row(
-                    "LED writes per frame",
+                    "每帧写入灯数上限",
                     light.budget,
                     1.0,
                     126.0,
@@ -1690,8 +1773,8 @@ impl MainWindow {
                 ),
                 TextBlock::new()
                     .text(format!(
-                        "协议每颗 LED 需要一个 32 字节报文，没有整帧写入命令。按模拟链路 0.9 ms/报文估算，{:.0} 颗/帧 的上限约为 {:.0} FPS；真实键盘到手后需实测替换该估算值。",
-                        budget, ceiling
+                        "仅在逐灯差分模式下生效。按估算上限约 {:.0} FPS；当前双包整帧模式不受此限。",
+                        ceiling
                     ))
                     .font_size(12.0)
                     .opacity(0.6),
@@ -1699,10 +1782,10 @@ impl MainWindow {
         ));
 
         children.push(card_body(
-            "Colour",
+            "色彩调节",
             StackPanel::new().spacing(8.0).children((
                 slider_row(
-                    "Brightness",
+                    "亮度",
                     light.brightness,
                     0.0,
                     2.0,
@@ -1711,7 +1794,7 @@ impl MainWindow {
                     context.callback(MainMessage::LightBrightness),
                 ),
                 slider_row(
-                    "Saturation",
+                    "饱和度",
                     light.saturation,
                     0.0,
                     2.0,
@@ -1720,7 +1803,7 @@ impl MainWindow {
                     context.callback(MainMessage::LightSaturation),
                 ),
                 slider_row(
-                    "Gamma",
+                    "伽马 (Gamma)",
                     light.gamma,
                     0.4,
                     2.6,
@@ -1729,7 +1812,7 @@ impl MainWindow {
                     context.callback(MainMessage::LightGamma),
                 ),
                 slider_row(
-                    "Dark boost",
+                    "暗部提亮",
                     light.dark_boost,
                     0.0,
                     1.5,
@@ -1738,7 +1821,7 @@ impl MainWindow {
                     context.callback(MainMessage::LightDarkBoost),
                 ),
                 slider_row(
-                    "Smoothing",
+                    "平滑度",
                     light.smoothing,
                     0.0,
                     0.95,
@@ -1746,12 +1829,16 @@ impl MainWindow {
                     format!("{:.2}", light.smoothing),
                     context.callback(MainMessage::LightSmoothing),
                 ),
+                Button::new()
+                    .content("应用色彩调节")
+                    .is_enabled(light.doc.is_some())
+                    .on_click(context.message(MainMessage::LightApply)),
             )),
         ));
 
         children.push(button_row(vec![
             Button::new()
-                .content("Apply")
+                .content("应用全部灯光设置")
                 .on_click(context.message(MainMessage::LightApply))
                 .into(),
             Button::new()
@@ -1835,6 +1922,16 @@ impl MainWindow {
             )),
         ));
 
+        children.push(card_body(
+            "RP2040-Zero 免驱接入路线（本机推荐）",
+            StackPanel::new().spacing(6.0).children((
+                TextBlock::new().text("宿主机无需安装未签名的虚拟内核驱动，也无需关闭内存完整性 (HVCI)。"),
+                TextBlock::new()
+                    .text("1. 烧录并插入 RP2040-Zero（Overview 页可一键烧写），Windows 会自动识别为 ATK Chroma USB Bridge。\n2. 在 Windows 动态照明 → 背景光控制 中，将 Razer / RazerAppEngine 拖到最顶部。\n3. 在 Lighting 页选择「RP2040-Zero · USB 灯阵（63 灯 · 推荐免驱）」并点击应用。\n4. 在 Device 页选中真实 ATK FUZZY63 V2 键盘，回 Overview 页点击「只读核验 / Verify」即可开始同步。")
+                    .font_size(12.0)
+                    .opacity(0.8),
+            )),
+        ));
         children.push(card_body(
             "虚拟设备 / Virtual LampArray",
             StackPanel::new().spacing(10.0).children((
@@ -2155,85 +2252,114 @@ impl MainWindow {
         let ui = &self.ui;
         let set = &self.set;
         let mut children: Vec<View> = Vec::new();
-        children.push(page_title("Settings"));
+        children.push(page_title("设置"));
         if let Some(bar) = self.notice_bar() {
             children.push(bar);
         }
         children.push(card_body(
-            "Startup and lifetime",
+            "硬件调试与固件工具",
+            StackPanel::new().spacing(10.0).children((
+                StackPanel::new()
+                    .orientation(Orientation::Horizontal)
+                    .spacing(8.0)
+                    .children((
+                        Button::new()
+                            .content("单键测试 (5秒)")
+                            .on_click(context.message(MainMessage::StartBoundedTestEsc)),
+                        Button::new()
+                            .content("整板测试 (5秒)")
+                            .on_click(context.message(MainMessage::StartBoundedTestContrast)),
+                        Button::new()
+                            .content("立即停止测试")
+                            .on_click(context.message(MainMessage::StopBoundedTest)),
+                        Button::new()
+                            .content("烧写 RP2040-Zero 固件")
+                            .on_click(context.message(MainMessage::FlashRp2040)),
+                    )),
+                row("只读核验状态", ui.verification_detail.as_str()),
+                row("写入门控", ui.write_block_reason.as_str()),
+                row("限时测试", ui.bounded_test_summary.as_str()),
+                TextBlock::new()
+                    .text("烧写固件前请按住 RP2040-Zero 的 BOOT 键再插入电脑，待出现 RPI-RP2 盘符后点击「烧写 RP2040-Zero 固件」。")
+                    .font_size(12.0)
+                    .opacity(0.7),
+            )),
+        ));
+        children.push(card_body(
+            "启动与后台运行",
             StackPanel::new().spacing(10.0).children((
                 ToggleSwitch::new()
                     .is_on(ui.autostart)
-                    .header("Launch at sign-in")
-                    .on_content("On")
-                    .off_content("Off")
+                    .header("开机自动启动")
+                    .on_content("开启")
+                    .off_content("关闭")
                     .on_toggled(context.callback(MainMessage::SetLaunchAtLogin)),
                 ToggleSwitch::new()
                     .is_on(set.close_to_tray)
-                    .header("Keep running when the window closes")
-                    .on_content("Keep running")
-                    .off_content("Exit")
+                    .header("关闭窗口时保持后台运行")
+                    .on_content("保持运行")
+                    .off_content("退出程序")
                     .on_toggled(context.callback(MainMessage::SetCloseToTray)),
                 ToggleSwitch::new()
                     .is_on(set.release_on_exit)
-                    .header("Release lighting control on exit")
-                    .on_content("Release")
-                    .off_content("Leave as-is")
+                    .header("退出时释放灯光控制权")
+                    .on_content("释放")
+                    .off_content("保持现状")
                     .on_toggled(context.callback(MainMessage::SetReleaseOnExit)),
                 TextBlock::new()
-                    .text("后台是独立进程（atkbridge-host.exe），因此关闭窗口不会停止灯效。托盘图标在后台进程里，菜单提供打开界面、暂停与退出。")
+                    .text("后台是独立进程（atkbridge-host.exe），关闭窗口不会停止灯效；右键托盘图标可重新打开界面、暂停或退出。")
                     .font_size(12.0)
                     .opacity(0.7),
             )),
         ));
         children.push(card_body(
-            "Device",
+            "设备连接",
             StackPanel::new().spacing(10.0).children((
                 ToggleSwitch::new()
                     .is_on(set.auto_reconnect)
-                    .header("Reconnect after a disconnect")
-                    .on_content("Reconnect")
-                    .off_content("Stay disconnected")
+                    .header("断线后自动重连")
+                    .on_content("自动重连")
+                    .off_content("保持断开")
                     .on_toggled(context.callback(MainMessage::SetAutoReconnect)),
                 TextBlock::new()
-                    .text("ATK HUB 与本程序会争用同一个配置集合。同一时间只应有一个程序写入；关闭 ATK HUB 的灯效控制后再切换到硬件模式。")
+                    .text("ATK HUB 与本程序会争用同一个配置集合，同一时间只应有一个程序写入；如写入冲突请关闭 ATK HUB 的灯效控制。")
                     .font_size(12.0)
                     .opacity(0.7),
             )),
         ));
         children.push(card_body(
-            "Experimental",
+            "实验选项",
             StackPanel::new().spacing(10.0).children((
                 ToggleSwitch::new()
                     .is_on(set.experimental)
-                    .header("Allow unverified writes")
-                    .on_content("Enabled")
-                    .off_content("Disabled")
+                    .header("允许未验证通道写入")
+                    .on_content("已开启")
+                    .off_content("已关闭")
                     .on_toggled(context.callback(MainMessage::SetExperimental)),
                 TextBlock::new()
-                    .text("开启后会允许写入证据等级仅为「同类推断」的通道。除非你已经完成实机校准，否则不要打开：磁轴触发点、RT 与键位映射都在这个范围内。")
+                    .text("开启后会允许写入证据等级仅为「同类推断」的通道。除非你已完成实机校准，否则请保持关闭。")
                     .font_size(12.0)
                     .opacity(0.7),
             )),
         ));
         children.push(card_body(
-            "Logging",
+            "日志级别",
             ComboBox::new()
                 .items_source(LOG_LEVEL_LABELS)
                 .selected_index(set.log_level)
-                .header("Log level")
+                .header("日志等级")
                 .width(220.0)
                 .on_selection_changed(context.callback(MainMessage::SetLogLevel)),
         ));
         children.push(card_body(
-            "Danger zone",
+            "重置",
             StackPanel::new().spacing(8.0).children((
                 TextBlock::new()
-                    .text("重置会删除设置文件并回到默认值（模拟设备 + 测试图案）。不会触碰设备定义。")
+                    .text("重置会删除设置文件并回到默认值（模拟设备 + 测试图案），不会触碰设备定义。")
                     .font_size(12.0)
                     .opacity(0.7),
                 button_row(vec![
-                    Button::new().content("Reset to defaults").on_click(context.message(MainMessage::SettingsResetConfirm(true))).into(),
+                    Button::new().content("恢复默认设置").on_click(context.message(MainMessage::SettingsResetConfirm(true))).into(),
                     Button::new().content("Cancel reset").on_click(context.message(MainMessage::SettingsResetConfirm(false))).into(),
                     Button::new().content("Reload from host").on_click(context.message(MainMessage::LoadSettings)).into(),
                 ]),

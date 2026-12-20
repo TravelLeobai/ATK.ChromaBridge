@@ -9,8 +9,10 @@ pub mod driver_ipc;
 pub mod engine;
 pub mod ipc;
 pub mod output;
+pub mod rp2040_flash;
 pub mod sources;
 mod usb_lamp;
+pub mod velota_output;
 pub mod windows_transport;
 
 pub use config::{
@@ -23,6 +25,7 @@ pub use engine::{
 };
 pub use ipc::{DeviceEntry, Preview, PreviewKey, Request, Response};
 pub use sources::{Source, SourceOutput, SourceStatus};
+pub use velota_output::{BoundedTestMode, BoundedTestStatus};
 
 /// The version string the host reports to the app.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

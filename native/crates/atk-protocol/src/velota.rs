@@ -43,8 +43,8 @@ pub fn velota_reports_planes(
             for col in 0..count {
                 wire.push(match (start, col) {
                     (28, 0) if caps_lock => [255, 0, 0],
-                    (41, 13) | (54, 3..=5) | (54, 7..=9) => [0; 3],
-                    (54, 6) => plane[57],
+                    (41, 13) => plane[53],
+                    (54, 3..=9) => plane[57],
                     (54, 10..=14) => plane[58 + col - 10],
                     _ => plane[start + col],
                 });
@@ -98,8 +98,8 @@ mod tests {
         let px = pixels(&parts);
         assert_eq!(px.len(), 140);
 
-        // Every logical key appears exactly once in the upper pass and once in
-        // the lower pass; blank/indicator slots stay black.
+        // Every logical key appears in the upper pass and lower pass; filler
+        // LEDs under row 3 (41,13) and the spacebar (54,3..=9) mirror key 53 and 57.
         let mut seen_upper = [0u8; 63];
         let mut seen_lower = [0u8; 63];
         for p in &px {
@@ -114,12 +114,18 @@ mod tests {
                 panic!("unexpected mixed pixel {p:?}");
             }
         }
-        // Key 0 is black in both frames, so it cannot be counted above; every
-        // other key must be present once per plane and key 0 has its slots.
-        assert!(seen_upper[1..].iter().all(|&n| n == 1));
-        assert!(seen_lower[1..].iter().all(|&n| n == 1));
+        assert!(seen_upper[1..].iter().enumerate().all(|(i, &n)| match i + 1 {
+            53 => n == 2,
+            57 => n == 7,
+            _ => n == 1,
+        }));
+        assert!(seen_lower[1..].iter().enumerate().all(|(i, &n)| match i + 1 {
+            53 => n == 2,
+            57 => n == 7,
+            _ => n == 1,
+        }));
 
-        // Pinning the layout at row boundaries and remapped keys.
+        // Pinning the layout at row boundaries and remapped/mirrored keys.
         for (slot, colour) in [
             (0, [0, 0, 0]),
             (13, [13, 0, 0]),
@@ -134,29 +140,29 @@ mod tests {
             (69, [0, 28, 0]),
             (81, [0, 40, 0]),
             (82, [41, 0, 0]),
-            (95, [0, 0, 0]),
+            (95, [53, 0, 0]),
             (96, [0, 41, 0]),
-            (109, [0, 0, 0]),
+            (109, [0, 53, 0]),
             (110, [54, 0, 0]),
             (111, [55, 0, 0]),
             (112, [56, 0, 0]),
-            (113, [0, 0, 0]),
-            (114, [0, 0, 0]),
-            (115, [0, 0, 0]),
+            (113, [57, 0, 0]),
+            (114, [57, 0, 0]),
+            (115, [57, 0, 0]),
             (116, [57, 0, 0]),
-            (117, [0, 0, 0]),
-            (118, [0, 0, 0]),
-            (119, [0, 0, 0]),
+            (117, [57, 0, 0]),
+            (118, [57, 0, 0]),
+            (119, [57, 0, 0]),
             (120, [58, 0, 0]),
             (124, [62, 0, 0]),
             (125, [0, 54, 0]),
-            (128, [0, 0, 0]),
-            (129, [0, 0, 0]),
-            (130, [0, 0, 0]),
+            (128, [0, 57, 0]),
+            (129, [0, 57, 0]),
+            (130, [0, 57, 0]),
             (131, [0, 57, 0]),
-            (132, [0, 0, 0]),
-            (133, [0, 0, 0]),
-            (134, [0, 0, 0]),
+            (132, [0, 57, 0]),
+            (133, [0, 57, 0]),
+            (134, [0, 57, 0]),
             (135, [0, 58, 0]),
             (139, [0, 62, 0]),
         ] {
@@ -219,10 +225,13 @@ mod tests {
         ] {
             assert_eq!(pixels[slot], frame[k]);
         }
+        for slot in [95, 109] {
+            assert_eq!(pixels[slot], frame[53]);
+        }
         for slot in [
-            95, 109, 113, 114, 115, 117, 118, 119, 128, 129, 130, 132, 133, 134,
+            113, 114, 115, 117, 118, 119, 128, 129, 130, 132, 133, 134,
         ] {
-            assert_eq!(pixels[slot], [0, 0, 0]);
+            assert_eq!(pixels[slot], frame[57]);
         }
         let on = velota_reports(&frame, true).unwrap();
         for (i, (a, b)) in parts[0][5..380]

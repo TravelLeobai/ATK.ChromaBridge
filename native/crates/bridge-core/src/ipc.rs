@@ -92,6 +92,19 @@ pub enum Request {
     SetTopology {
         topology: String,
     },
+    /// Read-only verification on the currently attached hardware handle.
+    VerifyDevice,
+    /// Start a user-triggered bounded hardware write test (max 5000 ms).
+    StartBoundedTest {
+        mode: crate::velota_output::BoundedTestMode,
+        duration_ms: u64,
+    },
+    /// Explicitly stop any active bounded test; keyboard restores via timeout.
+    StopBoundedTest,
+    /// Flash `ATK-Zero-Lab.uf2` onto a mounted `RPI-RP2` BOOTSEL drive.
+    FlashRp2040 {
+        uf2_path: Option<String>,
+    },
     Shutdown,
 }
 

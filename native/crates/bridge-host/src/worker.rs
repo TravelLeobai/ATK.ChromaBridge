@@ -176,7 +176,7 @@ impl Worker {
             }
             last_wall = wall;
 
-            if !self.paused {
+            if !self.paused || self.bridge.status().bounded_test.active {
                 match self.bridge.tick(Instant::now()) {
                     TickOutcome::Idle => {}
                     TickOutcome::Sent { .. }
@@ -386,7 +386,50 @@ impl Worker {
             }
             Request::SetPaused { paused } => {
                 self.paused = paused;
+                if paused {
+                    self.bridge.stop_bounded_test("paused by user");
+                }
                 Response::Ok
+            }
+            Request::VerifyDevice => match self.bridge.verify_device() {
+                Ok(message) => {
+                    tracing::info!(%message, "device verified (read-only)");
+                    Response::Status {
+                        status: self.status(),
+                        session_stats: self.bridge.session_stats(),
+                    }
+                }
+                Err(message) => Response::Error { message },
+            },
+            Request::StartBoundedTest { mode, duration_ms } => {
+                match self.bridge.start_bounded_test(mode, duration_ms, Instant::now()) {
+                    Ok(message) => {
+                        tracing::info!(%message, "bounded hardware test started");
+                        Response::Status {
+                            status: self.status(),
+                            session_stats: self.bridge.session_stats(),
+                        }
+                    }
+                    Err(message) => Response::Error { message },
+                }
+            }
+            Request::StopBoundedTest => {
+                self.bridge.stop_bounded_test("stopped by user");
+                tracing::info!("bounded hardware test stopped");
+                Response::Status {
+                    status: self.status(),
+                    session_stats: self.bridge.session_stats(),
+                }
+            }
+            Request::FlashRp2040 { uf2_path } => {
+                let explicit = uf2_path.as_deref().map(std::path::Path::new);
+                match bridge_core::rp2040_flash::flash_rp2040_auto(explicit) {
+                    Ok(message) => {
+                        tracing::info!(%message, "RP2040-Zero flashed");
+                        Response::Ok
+                    }
+                    Err(message) => Response::Error { message },
+                }
             }
             Request::SetSource { kind } => {
                 let mut settings = self.bridge.settings().clone();

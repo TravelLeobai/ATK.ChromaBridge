@@ -180,5 +180,7 @@ mod tests {
             wrong[idx] = bad;
             assert!(decode(&wrong).is_err());
         }
+        // Unchanged sequence (42) still decodes cleanly for static colour holds.
+        assert_eq!(decode(&b).unwrap().per_key[1], Rgb8::from_array([1, 24, 49]));
     }
 }

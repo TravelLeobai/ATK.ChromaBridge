@@ -1,73 +1,64 @@
 # ATK.ChromaBridge
 
-让 **ATK VELOTA FUZZY63 V2**（Hall-effect 键盘，VID 373B / PID 12A6，usage FF60:0061，63 键，8K）以标准 Windows **HID LampArray** 设备的身份出现在 Windows 动态照明里，由 Razer Chroma 原生后台（RazerAppEngine / razerwdl）直接控制，再把灯光同步回实体键盘。
+让 **ATK VELOTA FUZZY63 V2**（Hall-effect 键盘，VID `373B` / PID `12A6`，usage `FF60:0061`，63 键，8K）通过 **RP2040-Zero USB HID LampArray（推荐免驱）** 或可选虚拟 HID LampArray 驱动，接入 Windows 动态照明与 Razer Chroma（`RazerAppEngine` / `razerwdl`），并将灯光实时同步至实体键盘。
 
 不冒充 Razer 的 VID/PID，不改 Synapse，不改 `Devices.xml`/白名单，不注入 Synapse，不绕过驱动签名，不动宿主 HVCI / Secure Boot / testsigning。
 
-## 当前状态（2026-12-17，master）
+## 当前版本亮点（2026-12-20）
 
-- 前端：Rust + rust-reactor，8 页（Overview / Device / Lighting / Chroma / Screen mapping / Logs / Diagnostics / Settings），托盘、关窗进托盘、登录自启、真实设备数据。
-- 后端：`atkbridge-host.exe`（命名管道 `\\.\pipe\ATK.ChromaBridge.v1`，4 字节 LE 长度 + JSON）+ `bridge-core` 引擎（源、驱动 IPC、Chroma 后端、照明引擎、Windows 传输）。
-- 虚拟设备驱动：`drivers/ATK.VirtualLampArray`（KMDF + VHF，ABI v2，63 / 126 灯拓扑，从设备参数 `LampCount` 读取）。
-- 客机实验室（ATKLampLab25H2）已验证：
-  - Razer → Windows → Razer 控制权对照通过（Windows 阶段颜色 0,120,212，Razer 阶段 seq/setFeature 持续增长，rejected=0，epoch 不变）。
-  - 原生 DriverFrame → 实体键盘（`atkbridge velota-test live`）通过 4 次，Caps Lock 红灯保持、用户确认。
-  - `scripts/Run-M3.ps1 -Runs 3` 3/3 PASS；`cargo test --workspace --locked --offline` 292 passed / 1 ignored / 0 failed。
-  - 虚拟设备开关（`pnputil /disable-device` / `/enable-device`）与拓扑切换（写 `LampCount` + `pnputil /restart-device`）实测生效。
-  - 本机 LampArray 数据源（`source=lamp-array`，读 `GET_FRAME`）客机实测 available=true；`lamp-array-mock` 为模拟源并标 `simulated=true`。
-- 驱动签名：**未完成**。宿主 HVCI 下只认微软签名；仓库里没有正式签名包。已产出 Release 构建、Inf2Cat、InfVerif、submission CAB、SHA256 清单与可重复构建脚本（见下）。
+- **RP2040-Zero 免驱方案已实板打通**：
+  - 无需在宿主机安装未签名的虚拟内核驱动，也无需关闭内存完整性（HVCI）。
+  - Windows 原生识别 `ATK Chroma USB Bridge`（`VID_CAFE&PID_A763`），Rust 后台通过自定义 HID Feature 8 读取 63 键实时 RGB 帧并转发给实体键盘。
+  - **内置一键烧写**：已集成 RP2040-Zero `ATK-Zero-Lab.uf2` 自动检测与烧写功能（位于 **设置 → 硬件调试与固件工具**），严格校验 `RPI-RP2` 与 `INFO_UF2.TXT`（仅适配 RP2040-Zero，自动跳过 `G:\` 与非 RP2040 设备）。
+- **Velota 临时 RGB 双包协议正式接入**：
+  - 复用 `atk_protocol::velota::velota_reports_planes`（`125 + 15 = 140` 槽位、每包 `384` 字节）。
+  - **顶灯 + 底灯全控**：按模型实际的 `led_upper`（平面 0）和 `led_lower`（平面 1）逐键读取全部 126 颗 LED。
+  - **无写死黑灯槽**：原硬编码为 `[0, 0, 0]` 的空格键左右 6 颗灯槽（`54, 3..=5`、`54, 7..=9`）已改为镜像空格键 `plane[57]`；第 3 行右侧多出的 1 颗灯槽（`41, 13`）改为镜像相邻键 `plane[53]`；保留 Caps Lock `(28, 0)` 红色指示灯覆写。
+- **中文精简界面与安全控制**：
+  - 侧边栏与 **总览 / 灯光 / 设置** 全面中文化；**灯光 → 灯光来源** 将 **RP2040-Zero · USB 灯阵（63 灯 · 推荐免驱）** 置顶，并支持卡片内直接应用光源与色彩调节。
+  - **总览** 页精简为 3 个主操作按钮：**一键核验并同步**、**暂停同步 / 恢复同步**、**停止并恢复原厂灯效**；调试测试与固件烧写收纳至 **设置** 页。
+  - 默认保持写入门控关闭；首次核验通过后记住当前 `VID:PID`，**同一把键盘拔插重连会自动执行只读复核并恢复同步**（不同设备仍会拦截）。
+  - 修复 `LampArray` 数据源断流/无效时返回黑帧或陈旧缓存帧的问题，以及 `LightApply` 未同步刷新内存配置文档的问题。
+- **Windows 安装包（`ATK-Bridge-Setup-x64.exe`）**：
+  - 内置 `atkbridge-host.exe`、`atkbridge-ui.exe`、`ATK Bridge.exe`、`vcruntime140.dll`、`firmware\ATK-Zero-Lab.uf2`。
+  - 同时打包可选的 `driver\`（`ATK.VirtualLampArray.inf/.sys/.cat`），在安装组件页默认不勾选，仅供已开启测试签名的实验环境按需安装。
 
-## 目录
+## 快速使用（RP2040-Zero 免驱路线）
 
-```
+1. 从 GitHub Releases 下载并运行 **`ATK-Bridge-Setup-x64.exe`**（默认安装到 `%LOCALAPPDATA%\Programs\ATKBridge`）。
+2. 如 RP2040-Zero 尚未烧录固件：拔掉开发板，按住 **`BOOT`** 键重新插入 USB，待出现 `RPI-RP2` 盘符后打开 ATK Bridge → **设置 → 硬件调试与固件工具 → 烧写 RP2040-Zero 固件**。
+3. 在 **Windows 设置 → 个性化 → 动态照明 → 背景光控制** 中，将 **Razer / RazerAppEngine** 拖至列表最顶部，并在雷云中启用目标灯效。
+4. 在 **ATK Bridge → 灯光** 中选择 **`RP2040-Zero · USB 灯阵（63 灯 · 推荐免驱）`** 并点击 **应用灯光来源**（如需顶底灯完全一致，将 **双灯位映射** 设为 **上下同色**，并将 **平滑度** 设为 `0.00`）。
+5. 回到 **总览** 页点击 **一键核验并同步**（若此前开着 ATK Hub 且出现写入冲突，请先退出 ATK Hub）。
+
+## 目录结构
+
+```text
 native/crates/
-  bridge-core       IPC 协议、引擎、源（lamp-array / chroma / screen / static / test-pattern / off）、driver_ipc、windows_transport
-  bridge-host       atkbridge-host.exe
-  bridge-ui         atkbridge-ui.exe（rust-reactor）
+  bridge-core       IPC 协议、引擎、Velota 双包输出、RP2040 烧录、USB/LampArray 数据源
+  bridge-host       atkbridge-host.exe（托盘与命名管道后台 \\.\pipe\ATK.ChromaBridge.v1）
+  bridge-ui         atkbridge-ui.exe（rust-reactor 中文桌面界面）
   bridge-cli        atkbridge.exe（devices / inspect / probe / velota-test …）
-  chroma-backend / lamparray / atk-hid / atk-protocol / device-models / lighting-engine / capture-backend
-drivers/ATK.VirtualLampArray   KMDF + VHF 驱动源码、INF、安装脚本、构建脚本
-scripts/             Run-M3.ps1、Build-DriverRelease.ps1、native_relay.py（客机测试后端）、native_compare_winrm.py …
-docs/C-line/         各阶段结果文档
-_coord/              交接与对照记录
+  atk-protocol / atk-hid / device-models / lighting-engine / chroma-backend / lamparray
+firmware/ATK.UsbLampArray   RP2040-Zero USB HID LampArray 实验固件源码、检查与测试脚本
+drivers/ATK.VirtualLampArray   可选 KMDF + VHF 虚拟驱动源码、INF 与打包文件
+packaging/windows/          NSIS 安装包脚本（setup.nsi / launcher.nsi / build.py）
+docs/                       阶段交接与设计文档
 ```
 
-## 构建与测试
+## 构建与打包
 
 ```powershell
-# Rust 工作区
-cd native
-cargo build --release
-cargo test --workspace --locked --offline
+# Rust 工作区测试与 Release 构建
+cargo test --manifest-path native/Cargo.toml --workspace --locked --offline
+cargo build --manifest-path native/Cargo.toml --release --locked --offline -p bridge-host -p bridge-ui
 
-# 驱动（EWDK 挂载在 F:）
-pwsh -File scripts\Build-DriverRelease.ps1
-# → _atkbuild\pkg-release：INF + SYS + CAT + ATK.VirtualLampArray-submission.cab + SHA256SUMS.txt
+# 打包 Windows 安装程序（需 Python 3 与 Unicode NSIS）
+python packaging\windows\build.py --nsis "E:\atk-pico\setup\nsis\makensis.exe" --crt "C:\Windows\System32" --out dist
 ```
-
-## 运行
-
-1. 启动 `atkbridge-host.exe`（提供命名管道）。
-2. 启动 `atkbridge-ui.exe`；UI 与 host 需同一完整性级别（提权 host 配提权 UI）。
-3. 在 Lighting 页选择灯光来源：
-   - `lamp-array` — 读本机虚拟 LampArray 驱动 `GET_FRAME`（正式路径，需要已安装的签名驱动）；
-   - `lamp-array-mock` — 合成帧模拟源（`simulated=true`，无驱动软件测试）；
-   - `chroma` / `screen` / `static` / `test-pattern` / `off`。
-
-## 已知限制
-
-- 宿主上没有安装正式签名驱动，`lamp-array` 在宿主报告不可用（原因：`the virtual LampArray driver is not installed`）。
-- 跨机测试需要 WinRM（`scripts/native_*.py`，pywinrm + NTLM）。
-- 录制文件逐帧回放尚未实现；epoch / stale 只体现在 detail 文本里。
-- `velota-test live` 短时写入需要用户授权与在场；长期自动写入未开放。
 
 ## 文档
 
-- `docs/C-line/Native-Relay-20261217.md` — 第 1/2/4 步结果与复现
-- `docs/C-line/Driver-Signing-20261217.md` — P0 发布准备与 P3 RP2040 方向
-- docs/C-line/P1-LocalDriverSource-20261217.md — P1 本机数据源
-- `docs/C-line/P2-Keyboard-Preservation-20261217.md` — P2 原有键盘功能保留
-- `docs/C-line/P3-USB-HID-LampArray-20261217.md` — P3 RP2040 USB HID LampArray 评估
-- `_coord/C-vhf-chroma/10-DSH-Native-20261217/` — 交接文档与取证脚本
-
-
+- `docs/ANTIGRAVITY-ATK-Bridge.md` — 正式后台集成与 RP2040-Zero 联调交接规范
+- `firmware/ATK.UsbLampArray/README.md` — RP2040-Zero 固件构建、校验与首次烧录说明
+- `docs/C-line/Native-Relay-20261217.md` — 虚拟机 VHF 路线实验记录

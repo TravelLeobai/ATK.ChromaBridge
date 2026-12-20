@@ -86,6 +86,12 @@ pub struct UiState {
     pub write_pause_remaining_secs: u64,
     /// Bilingual explanation shown in the Overview banner and control tile.
     pub write_pause_notice: String,
+    pub controller_verified: bool,
+    pub verification_detail: String,
+    pub write_permitted: bool,
+    pub write_block_reason: String,
+    pub bounded_test_active: bool,
+    pub bounded_test_summary: String,
     pub autostart: bool,
 
     // ---- overview status tiles ----
@@ -183,6 +189,12 @@ impl UiState {
             writes_paused: false,
             write_pause_remaining_secs: 0,
             write_pause_notice: String::new(),
+            controller_verified: false,
+            verification_detail: "未核验 / not verified".into(),
+            write_permitted: false,
+            write_block_reason: "未核验 / not verified".into(),
+            bounded_test_active: false,
+            bounded_test_summary: "空闲 / idle".into(),
             autostart: false,
             razer_service_value: UNKNOWN.into(),
             razer_service_detail: "后台未上报 / not reported by the host".into(),
@@ -254,6 +266,12 @@ impl UiState {
         self.writes_paused = false;
         self.write_pause_remaining_secs = 0;
         self.write_pause_notice.clear();
+        self.controller_verified = false;
+        self.verification_detail = UNKNOWN.into();
+        self.write_permitted = false;
+        self.write_block_reason = UNKNOWN.into();
+        self.bounded_test_active = false;
+        self.bounded_test_summary = UNKNOWN.into();
         self.input_fps = "—".into();
         self.output_fps = "—".into();
         self.bridge_latency = "—".into();
@@ -419,6 +437,38 @@ impl UiState {
             String::new()
         };
         self.autostart = status.autostart;
+        self.controller_verified = status.controller_verified;
+        self.verification_detail = status
+            .verification_detail
+            .clone()
+            .unwrap_or_else(|| {
+                if status.controller_verified {
+                    "已核验 / verified".into()
+                } else {
+                    "未核验 / not verified".into()
+                }
+            });
+        self.write_permitted = status.write_permitted;
+        self.write_block_reason = status
+            .write_block_reason
+            .clone()
+            .unwrap_or_else(|| "允许写入 / permitted".into());
+        self.bounded_test_active = status.bounded_test.active;
+        self.bounded_test_summary = if status.bounded_test.active {
+            let mode = status
+                .bounded_test
+                .mode
+                .map(|m| m.as_str())
+                .unwrap_or("test");
+            format!(
+                "进行中 ({mode}) · 剩余 {} ms",
+                status.bounded_test.remaining_ms
+            )
+        } else if let Some(reason) = &status.bounded_test.ended_reason {
+            format!("已停止 · {reason}")
+        } else {
+            "空闲 / idle".into()
+        };
 
         self.update_device_reality(&status);
         self.update_control_ownership(&status);
@@ -476,6 +526,12 @@ impl UiState {
             self.control_tone = Tone::Bad;
             return;
         }
+        if status.bounded_test.active {
+            self.control_value = "限时硬件测试中 / Bounded test active".into();
+            self.control_detail = self.bounded_test_summary.clone();
+            self.control_tone = Tone::Info;
+            return;
+        }
         if status.writes_paused {
             self.control_value = "写入已暂停 / Writes paused".into();
             self.control_detail = if self.write_pause_notice.is_empty() {
@@ -483,6 +539,15 @@ impl UiState {
             } else {
                 self.write_pause_notice.clone()
             };
+            self.control_tone = Tone::Warn;
+            return;
+        }
+        if !status.write_permitted {
+            self.control_value = "写入受保护关闭 / WriteGate locked".into();
+            self.control_detail = format!(
+                "只读核验: {} · 原因: {}",
+                self.verification_detail, self.write_block_reason
+            );
             self.control_tone = Tone::Warn;
             return;
         }

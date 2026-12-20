@@ -1,3 +1,5 @@
+> **历史记录**　请先阅读 [当前 Antigravity 开发交接](./ANTIGRAVITY-ATK-Bridge.md)。下文分支、提交及进度已过时。
+
 # 交接 Prompt：ATK.ChromaBridge 开发移交
 
 把下面整段内容作为首个 prompt 交给 Antigravity。它自带项目背景、进度、环境事实和坑，不需要再问一遍。

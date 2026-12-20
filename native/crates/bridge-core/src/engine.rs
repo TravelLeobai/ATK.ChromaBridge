@@ -20,6 +20,7 @@
 use crate::config::{LightingWeights, Settings, SourceKind};
 use crate::connection::SessionProvider;
 use crate::output::{OutputStrategy, WriteGate};
+use crate::velota_output::{self, BoundedTestMode, BoundedTestState, BoundedTestStatus};
 use crate::windows_transport::{ConnectionState, ErrorSeverity, ReconnectStateMachine};
 use crate::sources::{
     OffSource, ScreenSource, Source, SourceError, SourceOutput, SourceStatus, StaticSource,
@@ -120,6 +121,21 @@ pub struct BridgeStatus {
     /// Milliseconds until the next discovery attempt while disconnected.
     #[serde(default)]
     pub next_retry_ms: Option<u64>,
+    /// Whether the current connected session passed read-only controller verification.
+    #[serde(default)]
+    pub controller_verified: bool,
+    /// Human-readable result of the latest read-only verification on this session.
+    #[serde(default)]
+    pub verification_detail: Option<String>,
+    /// Whether the write gate currently permits sending colour frames.
+    #[serde(default)]
+    pub write_permitted: bool,
+    /// Blocking reason when `write_permitted` is false.
+    #[serde(default)]
+    pub write_block_reason: Option<String>,
+    /// Current state of the user-triggered bounded hardware test (<= 5s).
+    #[serde(default)]
+    pub bounded_test: BoundedTestStatus,
 }
 
 struct FpsWindow {
@@ -294,6 +310,16 @@ pub struct Bridge {
     /// A system resume was observed; the next maintenance pass probes the
     /// session before trusting it.
     resume_probe_due: bool,
+    /// True only after explicit read-only verification succeeded on the current session.
+    verified_for_session: bool,
+    verification_detail: Option<String>,
+    /// VID/PID explicitly verified by the user in this host session; allows
+    /// automatic read-only re-verification when the same board is replugged.
+    trusted_vid_pid: Option<(u16, u16)>,
+    /// User-triggered bounded test state (max 5s, never auto-resumes).
+    bounded_test: BoundedTestState,
+    /// Optional test override for Caps Lock state.
+    caps_lock_override: Option<bool>,
 }
 
 impl Bridge {
@@ -349,6 +375,11 @@ impl Bridge {
             next_retry_at: None,
             recoveries: 0,
             resume_probe_due: false,
+            verified_for_session: false,
+            verification_detail: None,
+            trusted_vid_pid: None,
+            bounded_test: BoundedTestState::default(),
+            caps_lock_override: None,
         }
     }
 
@@ -380,6 +411,9 @@ impl Bridge {
         // later; requiring it here would report a freshly opened board as
         // disconnected for the first frame.
         self.connected = session.is_some();
+        self.verified_for_session = false;
+        self.verification_detail = None;
+        self.bounded_test.invalidate_on_disconnect();
 
         // The gate follows the transport, not the model's hopes. A simulated
         // board streams frames because there is nothing to break; a real board
@@ -470,7 +504,13 @@ impl Bridge {
     /// already disconnected, wake is a good moment to retry rather than wait
     /// out the backoff.
     pub fn on_system_resume(&mut self, now: Instant) {
+        self.verified_for_session = false;
+        self.verification_detail = None;
+        self.bounded_test.stop("system resumed; bounded test stopped");
         if self.session.is_some() {
+            self.gate.volatile_write_verified = false;
+            self.gate.realtime_verified = false;
+            self.gate.descriptor_confirmed = false;
             self.resume_probe_due = true;
         } else if self.provider.is_some() && self.settings.device.auto_reconnect {
             self.next_retry_at = Some(now);
@@ -569,6 +609,15 @@ impl Bridge {
                 self.set_session(Some(session));
                 // Refresh the block used for "release" on the new handle.
                 self.capture_original_light();
+                if let Some(trusted) = self.trusted_vid_pid {
+                    let matches = self.session.as_ref().is_some_and(|s| {
+                        !s.info().simulated
+                            && (s.info().vendor_id, s.info().product_id) == trusted
+                    });
+                    if matches {
+                        let _ = self.verify_device();
+                    }
+                }
                 self.recoveries = self.recoveries.saturating_add(1);
                 self.last_error = None;
                 tracing::info!(
@@ -603,6 +652,8 @@ impl Bridge {
     /// undo individual per-LED writes on a board that stores them, and it says
     /// so in the returned message rather than pretending otherwise.
     pub fn release(&mut self) -> Result<String, String> {
+        self.bounded_test.stop("released device");
+        self.trusted_vid_pid = None;
         let Some(session) = self.session.as_mut() else {
             return Err("no device".into());
         };
@@ -638,6 +689,7 @@ impl Bridge {
             .set_settings(self.settings.lighting.color.clone());
         self.mapper
             .set_default_mode(self.settings.lighting.dual_led);
+        self.gate.user_authorised = self.settings.lighting.enabled;
 
         if source_changed {
             self.source = make_source(&self.settings);
@@ -676,6 +728,250 @@ impl Bridge {
         self.source.status()
     }
 
+    fn is_velota_session(&self) -> bool {
+        self.session.as_ref().is_some_and(|s| {
+            !s.info().simulated
+                && (self.model.id == "velota-fuzzy63-v2" || s.output_report_len() == 385)
+        })
+    }
+
+    /// Read-only verification on the current attached session: verifies USB
+    /// VID/PID/usage/report-length and queries protocol version without writing
+    /// any lighting or persistent state. Required before enabling writes or
+    /// starting a bounded test on real hardware.
+    pub fn verify_device(&mut self) -> Result<String, String> {
+        let is_velota = self.is_velota_session();
+        let Some(session) = self.session.as_mut() else {
+            return Err("no device connected".into());
+        };
+        if let Err(err) = session.verify_target() {
+            self.verified_for_session = false;
+            let msg = err.to_string();
+            self.verification_detail = Some(msg.clone());
+            return Err(msg);
+        }
+        if !session.info().simulated {
+            if let Err(err) = session.check_alive() {
+                self.verified_for_session = false;
+                let msg = err.to_string();
+                self.verification_detail = Some(msg.clone());
+                return Err(msg);
+            }
+        }
+        let report_len = session.output_report_len() as usize;
+        let min_len = if is_velota && !session.info().simulated {
+            385
+        } else {
+            proto::rgb_stream::VENDOR_REPORT_BYTES
+        };
+        if report_len < min_len {
+            self.verified_for_session = false;
+            let msg = format!(
+                "output report length is {} bytes, need at least {} bytes",
+                report_len, min_len
+            );
+            self.verification_detail = Some(msg.clone());
+            return Err(msg);
+        }
+
+        self.verified_for_session = true;
+        if !session.info().simulated {
+            self.trusted_vid_pid = Some((session.info().vendor_id, session.info().product_id));
+        }
+        let msg = format!(
+            "verified {:04x}:{:04x} (usage {:04x}:{:04x}, output {}B{})",
+            session.info().vendor_id,
+            session.info().product_id,
+            session.info().usage_page,
+            session.info().usage,
+            report_len,
+            if session.info().simulated { ", simulated" } else { "" }
+        );
+        self.verification_detail = Some(msg.clone());
+
+        self.gate.identity_confirmed = true;
+        self.gate.protocol_discovered = true;
+        self.gate.descriptor_confirmed = true;
+        self.gate.descriptor_read = true;
+        self.gate.endpoint_fits_frame = true;
+        self.gate.volatile_write_verified = true;
+        self.gate.realtime_verified = true;
+        self.gate.user_authorised = self.settings.lighting.enabled;
+        Ok(msg)
+    }
+
+    /// Start a user-triggered bounded hardware write test (clamped to 100..5000 ms).
+    /// Requires a verified current session and never auto-resumes on reconnect.
+    pub fn start_bounded_test(
+        &mut self,
+        mode: BoundedTestMode,
+        duration_ms: u64,
+        now: Instant,
+    ) -> Result<String, String> {
+        if self.session.is_none() {
+            return Err("no device connected".into());
+        }
+        if !self.verified_for_session {
+            return Err("device is not verified; run read-only verification first".into());
+        }
+        let clamped = duration_ms.clamp(
+            velota_output::MIN_BOUNDED_TEST_MS,
+            velota_output::MAX_BOUNDED_TEST_MS,
+        );
+        self.bounded_test.start(mode, clamped, now);
+        Ok(format!("started bounded {} test for {} ms", mode.as_str(), clamped))
+    }
+
+    /// Explicitly stop any active bounded test. The keyboard restores its own
+    /// firmware lighting via its built-in temporary-RGB timeout.
+    pub fn stop_bounded_test(&mut self, reason: &str) -> BoundedTestStatus {
+        self.bounded_test.stop(reason);
+        self.bounded_test.status(Instant::now())
+    }
+
+    /// Set a deterministic Caps Lock state for unit/fault-injection tests.
+    pub fn set_caps_lock_override_for_test(&mut self, active: Option<bool>) {
+        self.caps_lock_override = active;
+    }
+
+    fn send_report_batch(
+        &mut self,
+        reports: &[Vec<u8>],
+        total_leds: usize,
+        now: Instant,
+        write_started: Instant,
+    ) -> TickOutcome {
+        let (sent, reports_sent, lost) = {
+            let session = self.session.as_mut().expect("checked before the call");
+            let mut reports_sent = 0u64;
+            let mut lost: Option<String> = None;
+            let mut all_ok = true;
+            for bytes in reports {
+                match session.write_color_report(&bytes[..]) {
+                    Ok(()) => {
+                        reports_sent += 1;
+                        self.write_failures = 0;
+                        self.write_pause_until = None;
+                    }
+                    Err(error) => {
+                        all_ok = false;
+                        self.metrics.write_errors += 1;
+                        if error.is_device_gone() {
+                            lost = Some(error.to_string());
+                            break;
+                        }
+                        self.write_failures = self.write_failures.saturating_add(1);
+                        if self.write_failures >= 3 {
+                            self.write_pause_until =
+                                Some(Instant::now() + std::time::Duration::from_secs(5));
+                            self.last_error = Some(format!(
+                                "board writes keep failing (another application may hold the keyboard): {error}"
+                            ));
+                        } else {
+                            self.last_error =
+                                Some(format!("batch colour write failed: {error}"));
+                        }
+                        break;
+                    }
+                }
+            }
+            let sent = if all_ok && reports_sent as usize == reports.len() {
+                total_leds
+            } else {
+                0
+            };
+            (sent, reports_sent, lost)
+        };
+
+        self.metrics.write_ms = write_started.elapsed().as_secs_f32() * 1e3;
+        self.metrics.leds_written += sent as u64;
+        self.metrics.leds_skipped += total_leds.saturating_sub(sent) as u64;
+        self.metrics.reports_sent += reports_sent;
+        if let Some(reason) = lost {
+            self.note_device_lost(
+                now,
+                format!("device lost while writing a colour frame: {reason}"),
+                false,
+            );
+            return TickOutcome::NoDevice;
+        }
+        if sent > 0 {
+            self.metrics.frames_with_writes += 1;
+            self.diff.invalidate();
+        }
+        TickOutcome::Sent { leds: sent }
+    }
+
+    fn tick_bounded_test(&mut self, now: Instant) -> TickOutcome {
+        if !self.bounded_test.check_deadline(now) {
+            return TickOutcome::Idle;
+        }
+        if self.session.is_none() || self.released || !self.verified_for_session {
+            self.bounded_test.stop("bounded test stopped: device unavailable");
+            return TickOutcome::NoDevice;
+        }
+        if !self.bounded_test.should_write(now) {
+            return TickOutcome::Idle;
+        }
+        let Some(mode) = self.bounded_test.mode() else {
+            return TickOutcome::Idle;
+        };
+        let write_started = Instant::now();
+        let (upper, lower) = velota_output::bounded_test_planes(mode, self.layout.key_count);
+        let mut pixels = Vec::with_capacity(self.layout.color_count());
+        pixels.extend_from_slice(&upper);
+        if self.layout.planes >= 2 {
+            pixels.extend_from_slice(&lower);
+        }
+        let caps = self
+            .caps_lock_override
+            .unwrap_or_else(velota_output::caps_lock_active);
+
+        let reports: Vec<Vec<u8>> = if self.is_velota_session() {
+            match velota_output::encode_velota_frame(&pixels, self.layout, caps) {
+                Ok(pair) => pair.into_iter().collect(),
+                Err(err) => {
+                    self.bounded_test.stop(format!("bounded test encode failed: {err}"));
+                    self.last_error = Some(err);
+                    return TickOutcome::Sent { leds: 0 };
+                }
+            }
+        } else {
+            let report_bytes = self
+                .session
+                .as_ref()
+                .map(|s| s.output_report_len() as usize)
+                .unwrap_or(proto::rgb_stream::VENDOR_REPORT_BYTES);
+            let mut interleaved = Vec::with_capacity(self.layout.color_count());
+            for idx in 0..self.layout.key_count {
+                interleaved.push(upper[idx]);
+                if self.layout.planes >= 2 {
+                    interleaved.push(lower[idx]);
+                }
+            }
+            let frame = proto::rgb_stream::ColorFrame::stream(interleaved);
+            let mut encoded = Vec::new();
+            for part in frame.split(report_bytes) {
+                match part.encode(report_bytes) {
+                    Ok(bytes) => encoded.push(bytes),
+                    Err(err) => {
+                        self.bounded_test.stop(format!("bounded test encode failed: {err}"));
+                        self.last_error = Some(err.to_string());
+                        return TickOutcome::Sent { leds: 0 };
+                    }
+                }
+            }
+            encoded
+        };
+
+        self.bounded_test.mark_written(now);
+        let outcome = self.send_report_batch(&reports, self.layout.color_count(), now, write_started);
+        if matches!(outcome, TickOutcome::NoDevice) {
+            self.bounded_test.invalidate_on_disconnect();
+        }
+        outcome
+    }
+
     /// Encode and send the whole board as one batch colour report.
     ///
     /// Every LED in the frame comes from the same instant, so a wave or a
@@ -688,14 +984,41 @@ impl Bridge {
                 };
             }
         }
-        // The frame is plane-major (all upper, then all lower) but the board
-        // addresses its LEDs as upper/lower interleaved: key i owns LED 2i and
-        // 2i+1. Sending the planes back to back would put every lower colour on
-        // the wrong key, so they are interleaved here, once, at the boundary.
         let layout = self.layout;
+        let pixels = self.frame.pixels();
+        if pixels.len() < layout.color_count() {
+            self.metrics.write_errors += 1;
+            self.last_error = Some(format!(
+                "frame holds {} colours, the layout says {}",
+                pixels.len(),
+                layout.color_count()
+            ));
+            return TickOutcome::Sent { leds: 0 };
+        }
+
+        if self.is_velota_session() {
+            let caps = self
+                .caps_lock_override
+                .unwrap_or_else(velota_output::caps_lock_active);
+            return match velota_output::encode_velota_frame_for_model(
+                &self.frame,
+                &self.model,
+                caps,
+            ) {
+                Ok(pair) => {
+                    let reports: Vec<Vec<u8>> = pair.into_iter().collect();
+                    self.send_report_batch(&reports, layout.color_count(), now, write_started)
+                }
+                Err(error) => {
+                    self.metrics.write_errors += 1;
+                    self.last_error = Some(format!("Velota frame encode failed: {error}"));
+                    TickOutcome::Sent { leds: 0 }
+                }
+            };
+        }
+
         let planes = layout.planes.max(1);
         let leds = layout.leds_per_plane;
-        let pixels = self.frame.pixels();
         let mut colors: Vec<[u8; 3]> = Vec::with_capacity(layout.color_count());
         for led in 0..leds {
             for plane in 0..planes {
@@ -711,90 +1034,19 @@ impl Bridge {
             .map(|session| session.output_report_len() as usize)
             .unwrap_or(proto::rgb_stream::VENDOR_REPORT_BYTES);
 
-        if colors.len() != layout.color_count() {
-            // Refuse rather than truncate: a frame of the wrong size means the
-            // topology changed under us, and writing it would put colours on the
-            // wrong LEDs.
-            self.metrics.write_errors += 1;
-            self.last_error = Some(format!(
-                "frame holds {} colours, the layout says {}",
-                colors.len(),
-                layout.color_count()
-            ));
-            return TickOutcome::Sent { leds: 0 };
-        }
-
-        let frame = proto::rgb_stream::ColorFrame::stream(colors.clone());
-        let parts = frame.split(report_bytes);
-
-        let (sent, reports, lost) = {
-            let session = self.session.as_mut().expect("checked before the call");
-            let mut sent = 0usize;
-            let mut reports = 0u64;
-            let mut lost: Option<String> = None;
-            for part in &parts {
-                match part.encode(report_bytes) {
-                    Ok(bytes) => match session.write_color_report(&bytes[..]) {
-                        Ok(()) => {
-                            sent += part.colors.len();
-                            reports += 1;
-                            self.write_failures = 0;
-                            self.write_pause_until = None;
-                        }
-                        Err(error) => {
-                            self.metrics.write_errors += 1;
-                            if error.is_device_gone() {
-                                // The device was unplugged, re-enumerated or
-                                // its handle died across sleep. Do not count
-                                // this as "another application holds the
-                                // keyboard" and do not retry the rest of the
-                                // frame: drop the handle and let the retry
-                                // schedule discover the board again.
-                                lost = Some(error.to_string());
-                                break;
-                            }
-                            self.write_failures = self.write_failures.saturating_add(1);
-                            if self.write_failures >= 3 {
-                                self.write_pause_until =
-                                    Some(Instant::now() + std::time::Duration::from_secs(5));
-                                self.last_error = Some(format!(
-                                    "board writes keep failing (another application may hold the keyboard): {error}"
-                                ));
-                            } else {
-                                self.last_error =
-                                    Some(format!("batch colour write failed: {error}"));
-                            }
-                            break;
-                        }
-                    },
-                    Err(error) => {
-                        self.metrics.write_errors += 1;
-                        self.last_error = Some(format!("batch colour encode failed: {error}"));
-                        break;
-                    }
+        let frame = proto::rgb_stream::ColorFrame::stream(colors);
+        let mut encoded = Vec::new();
+        for part in frame.split(report_bytes) {
+            match part.encode(report_bytes) {
+                Ok(bytes) => encoded.push(bytes),
+                Err(error) => {
+                    self.metrics.write_errors += 1;
+                    self.last_error = Some(format!("batch colour encode failed: {error}"));
+                    return TickOutcome::Sent { leds: 0 };
                 }
             }
-            (sent, reports, lost)
-        };
-
-        self.metrics.write_ms = write_started.elapsed().as_secs_f32() * 1e3;
-        self.metrics.leds_written += sent as u64;
-        self.metrics.leds_skipped += colors.len().saturating_sub(sent) as u64;
-        self.metrics.reports_sent += reports;
-        if let Some(reason) = lost {
-            self.note_device_lost(
-                now,
-                format!("device lost while writing a colour frame: {reason}"),
-                false,
-            );
-            return TickOutcome::NoDevice;
         }
-        if sent > 0 {
-            self.metrics.frames_with_writes += 1;
-            // Nothing is dirty any more: the whole board was written.
-            self.diff.invalidate();
-        }
-        TickOutcome::Sent { leds: sent }
+        self.send_report_batch(&encoded, layout.color_count(), now, write_started)
     }
 
     /// Whether colour writes are currently paused after repeated failures.
@@ -839,6 +1091,11 @@ impl Bridge {
             next_retry_ms: self.next_retry_at.map(|at| {
                 at.saturating_duration_since(Instant::now()).as_millis() as u64
             }),
+            controller_verified: self.verified_for_session,
+            verification_detail: self.verification_detail.clone(),
+            write_permitted: self.gate.allows_realtime() || self.gate.allows_continuous_diff(),
+            write_block_reason: self.gate.blocking_reason(),
+            bounded_test: self.bounded_test.status(Instant::now()),
         }
     }
 
@@ -852,6 +1109,9 @@ impl Bridge {
 
     /// Run one frame if it is due.
     pub fn tick(&mut self, now: Instant) -> TickOutcome {
+        if self.bounded_test.is_active() {
+            return self.tick_bounded_test(now);
+        }
         if !self.settings.lighting.enabled || self.released {
             return TickOutcome::Idle;
         }
@@ -2302,6 +2562,7 @@ mod tests {
                     let mut mock = MockTransport::new(MockConfig {
                         latency: Duration::from_micros(10),
                         jitter: Duration::ZERO,
+                        output_report_len: 385,
                         ..Default::default()
                     });
                     mock.set_identity(DeviceIdentity {
@@ -2599,6 +2860,181 @@ mod tests {
             bridge.last_report().is_none(),
             "nothing may reach the transport"
         );
+    }
+
+    #[test]
+    fn wrong_device_is_refused_by_verify_device_and_keeps_gate_locked() {
+        let model = DeviceModel::from_json(device_models::BUILTIN_FUZZY63_V2).expect("model");
+        let mut bridge = Bridge::new(model.clone(), Settings::default());
+        let mut mock = MockTransport::new(MockConfig {
+            latency: Duration::from_micros(10),
+            jitter: Duration::ZERO,
+            output_report_len: 385,
+            ..Default::default()
+        });
+        mock.set_identity(DeviceIdentity {
+            vendor_id: 0x1234,
+            product_id: 0x5678,
+            usage_page: 0xff60,
+            usage: 0x61,
+            output_report_len: 385,
+        });
+        let info = SessionInfo {
+            vendor_id: 0x373b,
+            product_id: 0x12a6,
+            usage_page: 0xff60,
+            usage: 0x61,
+            firmware: Some("2.10".into()),
+            simulated: false,
+            ..Default::default()
+        };
+        bridge.set_session(Some(AtkSession::new(
+            Box::new(mock),
+            SafetyPolicy::default(),
+            info,
+        )));
+
+        let err = bridge
+            .verify_device()
+            .expect_err("wrong VID/PID must fail read-only verification");
+        assert!(err.contains("identity changed"), "got {err}");
+        assert!(!bridge.status().controller_verified);
+        assert!(!bridge.status().write_permitted);
+    }
+
+    #[test]
+    fn bounded_test_requires_verification_stops_on_timeout_and_never_resumes_on_reconnect() {
+        let model = DeviceModel::from_json(device_models::BUILTIN_FUZZY63_V2).expect("model");
+        let mut bridge = Bridge::new(model.clone(), Settings::default());
+        let mut mock = MockTransport::new(MockConfig {
+            latency: Duration::from_micros(10),
+            jitter: Duration::ZERO,
+            output_report_len: 385,
+            ..Default::default()
+        });
+        mock.set_identity(DeviceIdentity {
+            vendor_id: 0x373b,
+            product_id: 0x12a6,
+            usage_page: 0xff60,
+            usage: 0x61,
+            output_report_len: 385,
+        });
+        let handle = mock.handle();
+        let info = SessionInfo {
+            vendor_id: 0x373b,
+            product_id: 0x12a6,
+            usage_page: 0xff60,
+            usage: 0x61,
+            firmware: Some("2.10".into()),
+            simulated: false,
+            ..Default::default()
+        };
+        bridge.set_session(Some(AtkSession::new(
+            Box::new(mock),
+            SafetyPolicy::default(),
+            info,
+        )));
+
+        let t0 = Instant::now();
+        assert!(
+            bridge
+                .start_bounded_test(BoundedTestMode::Esc, 500, t0)
+                .is_err(),
+            "unverified session must not start bounded test"
+        );
+
+        bridge.verify_device().expect("matching VID/PID passes verify");
+        bridge.set_caps_lock_override_for_test(Some(true));
+        bridge
+            .start_bounded_test(BoundedTestMode::Esc, 500, t0)
+            .expect("verified session starts bounded test");
+
+        let outcome = bridge.tick(t0 + Duration::from_millis(10));
+        assert!(matches!(outcome, TickOutcome::Sent { leds: 126 }), "got {outcome:?}");
+        assert_eq!(bridge.status().metrics.reports_sent, 2);
+
+        let before_timeout_reports = bridge.status().metrics.reports_sent;
+        // After deadline expires, bounded test stops and emits zero further reports.
+        assert_eq!(bridge.tick(t0 + Duration::from_millis(600)), TickOutcome::Idle);
+        assert!(!bridge.status().bounded_test.active);
+        assert_eq!(bridge.status().metrics.reports_sent, before_timeout_reports);
+
+        // Restart test, then disconnect: test must stop and never auto-resume on reconnect.
+        bridge
+            .start_bounded_test(BoundedTestMode::Contrast, 2_000, t0 + Duration::from_millis(700))
+            .expect("restart bounded test");
+        handle.set_connected(false);
+        assert_eq!(
+            bridge.tick(t0 + Duration::from_millis(710)),
+            TickOutcome::NoDevice
+        );
+        assert!(!bridge.status().bounded_test.active);
+        assert!(!bridge.status().controller_verified);
+    }
+
+    #[test]
+    fn trusted_device_auto_verifies_on_reconnect_while_wrong_vid_pid_is_refused() {
+        let model = DeviceModel::from_json(device_models::BUILTIN_FUZZY63_V2).expect("model");
+        let mut bridge = Bridge::new(model.clone(), Settings::default());
+        let (provider, _calls) = FakeProvider::new(&model, FakeSession::RealUnverified, 0);
+        bridge.install_session_provider(Box::new(provider));
+
+        let mut mock = MockTransport::new(MockConfig {
+            latency: Duration::from_micros(10),
+            jitter: Duration::ZERO,
+            output_report_len: 385,
+            ..Default::default()
+        });
+        mock.set_identity(DeviceIdentity {
+            vendor_id: 0x373b,
+            product_id: 0x12a6,
+            usage_page: 0xff60,
+            usage: 0x61,
+            output_report_len: 385,
+        });
+        let handle = mock.handle();
+        let info = SessionInfo {
+            vendor_id: 0x373b,
+            product_id: 0x12a6,
+            usage_page: 0xff60,
+            usage: 0x61,
+            firmware: Some("2.10".into()),
+            simulated: false,
+            ..Default::default()
+        };
+        bridge.set_session(Some(AtkSession::new(
+            Box::new(mock),
+            SafetyPolicy::default(),
+            info,
+        )));
+        bridge.verify_device().expect("initial user verification");
+
+        let t0 = Instant::now();
+        handle.set_connected(false);
+        assert_eq!(bridge.tick(t0 + Duration::from_millis(100)), TickOutcome::NoDevice);
+
+        // Reconnect attaches the trusted VID/PID and auto-runs read-only verification.
+        let _ = bridge.tick(t0 + Duration::from_millis(800));
+        assert!(bridge.is_connected());
+        assert!(bridge.status().controller_verified);
+        assert!(bridge.status().write_permitted);
+    }
+
+    #[test]
+    fn unavailable_lamparray_source_defers_without_sending_black_frame() {
+        let mut settings = Settings::default();
+        settings.source.kind = SourceKind::LampArray;
+        let model = simulated_bridge().model().clone();
+        let mut bridge = Bridge::new(model.clone(), settings);
+        bridge.set_session(Some(AtkSession::simulated(&model)));
+        bridge.source = Box::new(crate::sources::LampArrayFrames::new(Box::new(
+            crate::driver_ipc::UnavailableDriverClient::new(),
+        )));
+
+        let outcome = bridge.tick(Instant::now() + Duration::from_millis(30));
+        assert!(matches!(outcome, TickOutcome::Deferred { .. }), "got {outcome:?}");
+        assert_eq!(bridge.status().metrics.reports_sent, 0);
+        assert!(bridge.last_report().is_none());
     }
 }
 
