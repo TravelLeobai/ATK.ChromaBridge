@@ -341,9 +341,10 @@ impl Settings {
         self.lighting.weights.main_key = self.lighting.weights.main_key_weight();
         self.lighting.weights.ambient = self.lighting.weights.ambient_weight();
         self.lighting.color.brightness = self.lighting.color.brightness.clamp(0.0, 2.0);
-        self.lighting.color.saturation = self.lighting.color.saturation.clamp(0.0, 2.0);
+        self.lighting.color.saturation = self.lighting.color.saturation.clamp(0.0, 4.0);
         self.lighting.color.gamma = self.lighting.color.gamma.clamp(0.4, 2.6);
         self.lighting.color.smoothing = self.lighting.color.smoothing.clamp(0.0, 0.95);
+        self.lighting.color.output_gain = self.lighting.color.output_gain.clamp(0.0, 6.0);
         self.source.region = SampleRegion::new(
             self.source.region.x,
             self.source.region.y,

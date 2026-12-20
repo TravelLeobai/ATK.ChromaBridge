@@ -371,6 +371,10 @@ impl LatestSlot {
 
 /// User-facing colour controls, all applied in linear light except brightness,
 /// which scales after gamma so the slider behaves the way people expect.
+fn default_output_gain() -> f32 {
+    1.0
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ColorSettings {
@@ -384,6 +388,10 @@ pub struct ColorSettings {
     pub dark_boost: f32,
     /// One-pole temporal filter. 0 = no smoothing, 1 = frozen.
     pub smoothing: f32,
+    /// Post-sRGB linear multiplier (0.0 to 6.0; 1.0 untouched) so dim Ambient
+    /// Awareness frames can still reach full 255 LED output.
+    #[serde(default = "default_output_gain")]
+    pub output_gain: f32,
     /// Hard ceiling on any channel after processing, 0 to 255.
     pub max_level: u8,
 }
@@ -396,6 +404,7 @@ impl Default for ColorSettings {
             gamma: 1.0,
             dark_boost: 0.0,
             smoothing: 0.0,
+            output_gain: 1.0,
             max_level: 255,
         }
     }
@@ -408,6 +417,7 @@ impl ColorSettings {
             && (self.saturation - 1.0).abs() < f32::EPSILON
             && (self.gamma - 1.0).abs() < f32::EPSILON
             && self.dark_boost <= 0.0
+            && (self.output_gain - 1.0).abs() < f32::EPSILON
             && self.max_level == 255
     }
 }
@@ -462,11 +472,11 @@ impl ColorProcessor {
             //    chroma along with luma instead of washing colour out
             if s.dark_boost > 0.0 {
                 let luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-                if luma < 0.5 {
+                if luma > 0.001 && luma < 0.5 {
                     let lift = (1.0 - luma / 0.5).powi(2) * s.dark_boost;
-                    r += lift * r.max(0.02);
-                    g += lift * g.max(0.02);
-                    b += lift * b.max(0.02);
+                    r += lift * r;
+                    g += lift * g;
+                    b += lift * b;
                 }
             }
 
@@ -504,13 +514,16 @@ impl ColorProcessor {
             previous[1] = g;
             previous[2] = b;
 
-            // 7. back to sRGB, clamped by max_level
+            // 7. back to sRGB, apply post-sRGB output gain, clamped by max_level
             let ceiling = s.max_level as f32 / 255.0;
-            *pixel = [
-                clamp_level(linear_to_srgb(r), s.max_level, ceiling),
-                clamp_level(linear_to_srgb(g), s.max_level, ceiling),
-                clamp_level(linear_to_srgb(b), s.max_level, ceiling),
-            ];
+            let gain = s.output_gain.clamp(0.0, 6.0);
+            let scale = |ch: f32| -> u8 {
+                let base = clamp_level(linear_to_srgb(ch), s.max_level, ceiling);
+                ((base as f32) * gain)
+                    .round()
+                    .clamp(0.0, s.max_level as f32) as u8
+            };
+            *pixel = [scale(r), scale(g), scale(b)];
         }
     }
 
@@ -758,6 +771,7 @@ pub enum TargetFps {
     Fps15,
     Fps30,
     Fps60,
+    Fps120,
 }
 
 impl TargetFps {
@@ -766,11 +780,17 @@ impl TargetFps {
             TargetFps::Fps15 => 15,
             TargetFps::Fps30 => 30,
             TargetFps::Fps60 => 60,
+            TargetFps::Fps120 => 120,
         }
     }
 
-    pub fn all() -> [TargetFps; 3] {
-        [TargetFps::Fps15, TargetFps::Fps30, TargetFps::Fps60]
+    pub fn all() -> [TargetFps; 4] {
+        [
+            TargetFps::Fps15,
+            TargetFps::Fps30,
+            TargetFps::Fps60,
+            TargetFps::Fps120,
+        ]
     }
 }
 

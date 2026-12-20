@@ -87,7 +87,7 @@ impl UsbLamp {
                         device = None;
                         2000
                     } else {
-                        30
+                        8
                     };
                     if let Some(slot) = weak.upgrade() {
                         *slot.lock() = Some((Instant::now(), result));

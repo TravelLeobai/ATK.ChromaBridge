@@ -33,7 +33,7 @@
     "ledCount": 126,
     "ledTopology": "vertical-dual",
     "channelOrder": "rgb",
-    "maxUpdateRateHz": 60,
+    "maxUpdateRateHz": 120,
     "realtime": "unverified",
     "persistent": false,
     "requiresExplicitSave": true,

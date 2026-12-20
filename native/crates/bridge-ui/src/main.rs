@@ -248,6 +248,7 @@ struct LightingEdit {
     gamma: f64,
     dark_boost: f64,
     smoothing: f64,
+    output_gain: f64,
     budget: f64,
     enabled: bool,
     dirty: bool,
@@ -265,6 +266,7 @@ impl Default for LightingEdit {
             gamma: 1.0,
             dark_boost: 0.0,
             smoothing: 0.0,
+            output_gain: 1.0,
             budget: 24.0,
             enabled: true,
             dirty: false,
@@ -332,8 +334,8 @@ const SOURCE_LABELS: [&str; 9] = [
     "关闭（保持键盘原有效果）",
 ];
 const SOURCE_KINDS: [&str; 9] = ["usb-lamp-array", "lamp-array", "lamp-array-mock", "replay", "chroma", "screen", "static", "test-pattern", "off"];
-const FPS_LABELS: [&str; 3] = ["15 FPS", "30 FPS", "60 FPS"];
-const FPS_KINDS: [&str; 3] = ["fps15", "fps30", "fps60"];
+const FPS_LABELS: [&str; 4] = ["15 FPS", "30 FPS", "60 FPS", "120 FPS"];
+const FPS_KINDS: [&str; 4] = ["fps15", "fps30", "fps60", "fps120"];
 const DUAL_LABELS: [&str; 4] = [
     "上下同色",
     "上下分割（按键内）",
@@ -396,6 +398,8 @@ enum Task {
     StartBoundedTest,
     StopBoundedTest,
     FlashRp2040,
+    ExportSettings,
+    ImportSettings,
 }
 
 // ---------------------------------------------------------------------------
@@ -426,6 +430,8 @@ enum MainMessage {
     StartBoundedTestContrast,
     StopBoundedTest,
     FlashRp2040,
+    ExportSettings,
+    ImportSettings,
     Scan,
     UseDevice(usize),
     RefreshDevice,
@@ -443,6 +449,7 @@ enum MainMessage {
     LightGamma(f64),
     LightDarkBoost(f64),
     LightSmoothing(f64),
+    LightOutputGain(f64),
     LightBudget(f64),
     LightEnabled(bool),
     LightApply,
@@ -671,6 +678,48 @@ impl Component for MainWindow {
                 Task::FlashRp2040,
                 json!({ "op": "flash-rp2040", "uf2_path": null }),
             ),
+            MainMessage::ExportSettings => {
+                context.spawn_background(|_| {
+                    let result = (|| -> Result<String, String> {
+                        let value = client::call_value(&json!({ "op": "settings" }))?;
+                        let text = value
+                            .get("json")
+                            .and_then(|v| v.as_str())
+                            .ok_or_else(|| "后台未返回设置内容".to_string())?;
+                        let parsed: Value = serde_json::from_str(text)
+                            .map_err(|e| format!("设置 JSON 格式无效: {e}"))?;
+                        let pretty = serde_json::to_string_pretty(&parsed)
+                            .map_err(|e| format!("序列化失败: {e}"))?;
+                        let path = settings_backup_path();
+                        if let Some(parent) = path.parent() {
+                            std::fs::create_dir_all(parent)
+                                .map_err(|e| format!("无法创建目录: {e}"))?;
+                        }
+                        std::fs::write(&path, pretty)
+                            .map_err(|e| format!("写入失败: {e}"))?;
+                        Ok(path.display().to_string())
+                    })();
+                    MainMessage::TaskDone(Task::ExportSettings, result.map(Value::String))
+                });
+            }
+            MainMessage::ImportSettings => {
+                context.spawn_background(|_| {
+                    let result = (|| -> Result<String, String> {
+                        let path = settings_backup_path();
+                        let text = std::fs::read_to_string(&path)
+                            .map_err(|e| format!("读取 {} 失败: {e}", path.display()))?;
+                        let _: Value = serde_json::from_str(&text)
+                            .map_err(|e| format!("导入文件不是有效 JSON: {e}"))?;
+                        let resp = client::call_value(&json!({
+                            "op": "apply-settings",
+                            "settings": text
+                        }))?;
+                        client::ok_or_error(resp)?;
+                        Ok(path.display().to_string())
+                    })();
+                    MainMessage::TaskDone(Task::ImportSettings, result.map(Value::String))
+                });
+            }
             MainMessage::Scan => task(context, Task::Scan, json!({ "op": "scan" })),
             MainMessage::UseDevice(index) => {
                 if let Some(device) = self.devices.get(index).cloned() {
@@ -749,6 +798,7 @@ impl Component for MainWindow {
                             gamma: 1.0,
                             dark_boost: 0.0,
                             smoothing: 0.0,
+                            output_gain: 1.0,
                             budget: 24.0,
                             enabled: true,
                             dirty: false,
@@ -764,6 +814,8 @@ impl Component for MainWindow {
                                 settings::get_number(doc, "lighting.color.dark_boost").unwrap_or(0.0);
                             self.light.smoothing =
                                 settings::get_number(doc, "lighting.color.smoothing").unwrap_or(0.0);
+                            self.light.output_gain =
+                                settings::get_number(doc, "lighting.color.output_gain").unwrap_or(1.0);
                             self.light.budget =
                                 settings::get_number(doc, "lighting.write_budget").unwrap_or(24.0);
                             self.light.enabled =
@@ -896,6 +948,10 @@ fn handle_edit_message(
             this.light.smoothing = value;
             this.light.dirty = true;
         }
+        MainMessage::LightOutputGain(value) => {
+            this.light.output_gain = value;
+            this.light.dirty = true;
+        }
         MainMessage::LightBudget(value) => {
             this.light.budget = value;
             this.light.dirty = true;
@@ -922,6 +978,7 @@ fn handle_edit_message(
                 settings::set(&mut doc, "lighting.color.gamma", json!(this.light.gamma));
                 settings::set(&mut doc, "lighting.color.dark_boost", json!(this.light.dark_boost));
                 settings::set(&mut doc, "lighting.color.smoothing", json!(this.light.smoothing));
+                settings::set(&mut doc, "lighting.color.output_gain", json!(this.light.output_gain));
                 settings::set(&mut doc, "lighting.write_budget", json!(this.light.budget.round() as i64));
                 settings::set(&mut doc, "lighting.enabled", json!(this.light.enabled));
                 let text = serde_json::to_string(&doc).unwrap_or_default();
@@ -1123,6 +1180,26 @@ fn handle_edit_message(
                     context.spawn_background(|_| MainMessage::StatusPolled(fetch_status()));
                 }
                 Err(message) => this.show(Severity::Error, format!("烧写 RP2040-Zero 失败: {message}")),
+            },
+            Task::ExportSettings => match result {
+                Ok(Value::String(path)) => {
+                    this.show(Severity::Success, format!("设置已导出至：{path}"));
+                }
+                Ok(_) => this.show(Severity::Success, "设置已导出。"),
+                Err(message) => this.show(Severity::Error, format!("导出设置失败: {message}")),
+            },
+            Task::ImportSettings => match result {
+                Ok(Value::String(path)) => {
+                    this.show(Severity::Success, format!("已导入并应用设置：{path}"));
+                    context.spawn_background(|_| MainMessage::LoadSettings);
+                    context.spawn_background(|_| MainMessage::StatusPolled(fetch_status()));
+                }
+                Ok(_) => {
+                    this.show(Severity::Success, "已导入并应用设置。");
+                    context.spawn_background(|_| MainMessage::LoadSettings);
+                    context.spawn_background(|_| MainMessage::StatusPolled(fetch_status()));
+                }
+                Err(message) => this.show(Severity::Error, format!("导入设置失败: {message}")),
             },
             Task::Scan => match result.and_then(client::devices_from_value) {
                 Ok(devices) => {
@@ -1797,7 +1874,7 @@ impl MainWindow {
                     "饱和度",
                     light.saturation,
                     0.0,
-                    2.0,
+                    4.0,
                     0.05,
                     format!("{:.2}", light.saturation),
                     context.callback(MainMessage::LightSaturation),
@@ -1828,6 +1905,15 @@ impl MainWindow {
                     0.05,
                     format!("{:.2}", light.smoothing),
                     context.callback(MainMessage::LightSmoothing),
+                ),
+                slider_row(
+                    "输出增益 (sRGB 直乘)",
+                    light.output_gain,
+                    0.0,
+                    6.0,
+                    0.1,
+                    format!("{:.1}x", light.output_gain),
+                    context.callback(MainMessage::LightOutputGain),
                 ),
                 Button::new()
                     .content("应用色彩调节")
@@ -2352,6 +2438,29 @@ impl MainWindow {
                 .on_selection_changed(context.callback(MainMessage::SetLogLevel)),
         ));
         children.push(card_body(
+            "配置导出与导入",
+            StackPanel::new().spacing(8.0).children((
+                StackPanel::new()
+                    .orientation(Orientation::Horizontal)
+                    .spacing(8.0)
+                    .children((
+                        Button::new()
+                            .content("导出设置")
+                            .on_click(context.message(MainMessage::ExportSettings)),
+                        Button::new()
+                            .content("导入设置")
+                            .on_click(context.message(MainMessage::ImportSettings)),
+                    )),
+                TextBlock::new()
+                    .text(format!(
+                        "文件路径：{}",
+                        settings_backup_path().display()
+                    ))
+                    .font_size(12.0)
+                    .opacity(0.7),
+            )),
+        ));
+        children.push(card_body(
             "重置",
             StackPanel::new().spacing(8.0).children((
                 TextBlock::new()
@@ -2386,6 +2495,21 @@ fn metric_block(label: &str, value: &str) -> View {
         TextBlock::new().text(label).font_size(12.0).opacity(0.7),
         TextBlock::new().text(value).font_size(22.0),
     )).into()
+}
+
+fn settings_backup_path() -> std::path::PathBuf {
+    if let Ok(profile) = std::env::var("USERPROFILE") {
+        let docs = std::path::PathBuf::from(profile).join("Documents");
+        if docs.is_dir() {
+            return docs.join("ATKBridge-settings.json");
+        }
+    }
+    if let Ok(local) = std::env::var("LOCALAPPDATA") {
+        return std::path::PathBuf::from(local)
+            .join("ATK.ChromaBridge")
+            .join("ATKBridge-settings.json");
+    }
+    std::path::PathBuf::from("ATKBridge-settings.json")
 }
 
 fn source_note(index: Option<usize>) -> &'static str {
