@@ -105,6 +105,11 @@ pub enum Request {
     FlashRp2040 {
         uf2_path: Option<String>,
     },
+    /// Fetch color-capable `light.*` entities and light groups from Home Assistant.
+    HaFetchLights {
+        url: String,
+        token: String,
+    },
     Shutdown,
 }
 
@@ -155,6 +160,10 @@ pub enum Response {
         supported: bool,
         unavailable: Option<String>,
         access: serde_json::Value,
+    },
+    /// Color-capable Home Assistant lights and light groups.
+    HaLights {
+        lights: Vec<crate::ha_sink::HaLightEntity>,
     },
 }
 

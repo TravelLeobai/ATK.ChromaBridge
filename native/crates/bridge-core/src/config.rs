@@ -243,6 +243,9 @@ pub struct GeneralSettings {
     pub experimental: bool,
     /// Run a real HID write outside the lighting channel. Only for the CLI.
     pub allow_non_lighting_writes: bool,
+    /// True once the user finished the first-run setup/flash wizard.
+    #[serde(default)]
+    pub onboarding_done: bool,
 }
 
 impl Default for GeneralSettings {
@@ -256,6 +259,7 @@ impl Default for GeneralSettings {
             log_level: "info".into(),
             experimental: false,
             allow_non_lighting_writes: false,
+            onboarding_done: false,
         }
     }
 }
@@ -276,6 +280,8 @@ pub struct Settings {
     pub lighting: LightingSettings,
     pub general: GeneralSettings,
     pub diagnostics: DiagnosticsSettings,
+    #[serde(default)]
+    pub ha: crate::ha_sink::HaConfig,
 }
 
 impl Default for Settings {
@@ -287,6 +293,7 @@ impl Default for Settings {
             lighting: LightingSettings::default(),
             general: GeneralSettings::default(),
             diagnostics: DiagnosticsSettings::default(),
+            ha: crate::ha_sink::HaConfig::default(),
         }
     }
 }
@@ -345,6 +352,10 @@ impl Settings {
         self.lighting.color.gamma = self.lighting.color.gamma.clamp(0.4, 2.6);
         self.lighting.color.smoothing = self.lighting.color.smoothing.clamp(0.0, 0.95);
         self.lighting.color.output_gain = self.lighting.color.output_gain.clamp(0.0, 6.0);
+        self.lighting.color.lower_gain = self.lighting.color.lower_gain.clamp(0.0, 2.0);
+        self.lighting.color.black_floor = self.lighting.color.black_floor.min(60);
+        self.lighting.color.denoise = self.lighting.color.denoise.min(20);
+        self.ha = self.ha.clamped();
         self.source.region = SampleRegion::new(
             self.source.region.x,
             self.source.region.y,

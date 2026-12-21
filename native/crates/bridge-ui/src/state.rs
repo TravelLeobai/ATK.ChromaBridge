@@ -92,6 +92,11 @@ pub struct UiState {
     pub write_block_reason: String,
     pub bounded_test_active: bool,
     pub bounded_test_summary: String,
+    pub ha_enabled: bool,
+    pub ha_connected: bool,
+    pub ha_value: String,
+    pub ha_detail: String,
+    pub ha_tone: Tone,
     pub autostart: bool,
 
     // ---- overview status tiles ----
@@ -195,6 +200,11 @@ impl UiState {
             write_block_reason: "未核验 / not verified".into(),
             bounded_test_active: false,
             bounded_test_summary: "空闲 / idle".into(),
+            ha_enabled: false,
+            ha_connected: false,
+            ha_value: "未启用".into(),
+            ha_detail: "在「米家联动」页配置 Home Assistant 局域网地址与令牌".into(),
+            ha_tone: Tone::Unknown,
             autostart: false,
             razer_service_value: UNKNOWN.into(),
             razer_service_detail: "后台未上报 / not reported by the host".into(),
@@ -272,6 +282,10 @@ impl UiState {
         self.write_block_reason = UNKNOWN.into();
         self.bounded_test_active = false;
         self.bounded_test_summary = UNKNOWN.into();
+        self.ha_connected = false;
+        self.ha_value = UNKNOWN.into();
+        self.ha_detail = "后台未连接".into();
+        self.ha_tone = Tone::Unknown;
         self.input_fps = "—".into();
         self.output_fps = "—".into();
         self.bridge_latency = "—".into();
@@ -469,6 +483,23 @@ impl UiState {
         } else {
             "空闲 / idle".into()
         };
+        self.ha_enabled = status.ha_status.enabled;
+        self.ha_connected = status.ha_status.connected;
+        self.ha_detail = if status.ha_status.detail.is_empty() {
+            "未启用".into()
+        } else {
+            status.ha_status.detail.clone()
+        };
+        if !status.ha_status.enabled {
+            self.ha_value = "未启用".into();
+            self.ha_tone = Tone::Unknown;
+        } else if status.ha_status.connected {
+            self.ha_value = format!("同步中 ({} 帧)", status.ha_status.sent);
+            self.ha_tone = Tone::Ok;
+        } else {
+            self.ha_value = "未连接".into();
+            self.ha_tone = Tone::Warn;
+        }
 
         self.update_device_reality(&status);
         self.update_control_ownership(&status);

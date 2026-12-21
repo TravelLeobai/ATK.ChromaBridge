@@ -249,6 +249,9 @@ struct LightingEdit {
     dark_boost: f64,
     smoothing: f64,
     output_gain: f64,
+    lower_gain: f64,
+    black_floor: f64,
+    denoise: f64,
     budget: f64,
     enabled: bool,
     dirty: bool,
@@ -267,6 +270,9 @@ impl Default for LightingEdit {
             dark_boost: 0.0,
             smoothing: 0.0,
             output_gain: 1.0,
+            lower_gain: 1.0,
+            black_floor: 0.0,
+            denoise: 0.0,
             budget: 24.0,
             enabled: true,
             dirty: false,
@@ -351,6 +357,89 @@ const TOPOLOGY_LABELS: [&str; 2] = [
     "126 LED 实验 / 126-LED dual (experimental)",
 ];
 const TOPOLOGY_KINDS: [&str; 2] = ["keyboard63", "dual-led-126"];
+const HA_ZONE_LABELS: [&str; 4] = ["整板平均色", "键盘左区", "键盘中区", "键盘右区"];
+const HA_ZONE_KINDS: [&str; 4] = ["avg", "left", "center", "right"];
+
+#[derive(Clone)]
+struct HaEdit {
+    doc: Option<Value>,
+    enabled: bool,
+    host: String,
+    port: String,
+    token: String,
+    entities: Vec<String>,
+    discovered: Vec<bridge_core::ha_sink::HaLightEntity>,
+    min_interval_ms: f64,
+    delta_threshold: f64,
+    turn_off_on_black: bool,
+    auto_brightness: bool,
+    zone: Option<usize>,
+    brightness: f64,
+    saturation: f64,
+    output_gain: f64,
+    black_floor: f64,
+    denoise: f64,
+    filter_area: Option<usize>,
+    filter_source: Option<usize>,
+}
+
+impl Default for HaEdit {
+    fn default() -> Self {
+        Self {
+            doc: None,
+            enabled: false,
+            host: "http://homeassistant.local".into(),
+            port: "8123".into(),
+            token: String::new(),
+            entities: Vec::new(),
+            discovered: Vec::new(),
+            min_interval_ms: 200.0,
+            delta_threshold: 6.0,
+            turn_off_on_black: false,
+            auto_brightness: false,
+            zone: Some(0),
+            brightness: 1.0,
+            saturation: 1.0,
+            output_gain: 1.0,
+            black_floor: 0.0,
+            denoise: 0.0,
+            filter_area: Some(0),
+            filter_source: Some(0),
+        }
+    }
+}
+
+fn ha_split_url(raw: &str) -> (String, String) {
+    let trimmed = raw.trim().trim_end_matches('/');
+    let (scheme, rest) = if let Some(r) = trimmed.strip_prefix("http://") {
+        ("http://", r)
+    } else if let Some(r) = trimmed.strip_prefix("ws://") {
+        ("http://", r)
+    } else {
+        ("http://", trimmed)
+    };
+    let host_port = rest.split('/').next().unwrap_or(rest);
+    if let Some((h, p)) = host_port.rsplit_once(':') {
+        (format!("{scheme}{h}"), p.to_string())
+    } else {
+        (format!("{scheme}{host_port}"), "8123".into())
+    }
+}
+
+fn ha_build_url(host: &str, port: &str) -> String {
+    let h = host.trim().trim_end_matches('/');
+    let p = port.trim();
+    let base = if h.starts_with("http://") || h.starts_with("ws://") {
+        h.to_string()
+    } else {
+        format!("http://{h}")
+    };
+    if p.is_empty() {
+        base
+    } else {
+        format!("{base}:{p}")
+    }
+}
 
 fn index_of<const N: usize>(kinds: &[&str; N], value: Option<&str>) -> Option<usize> {
     let value = value?;
@@ -362,6 +451,7 @@ enum Page {
     Overview,
     Device,
     Lighting,
+    Ha,
     Chroma,
     Screen,
     Logs,
@@ -400,6 +490,7 @@ enum Task {
     FlashRp2040,
     ExportSettings,
     ImportSettings,
+    HaFetchLights,
 }
 
 // ---------------------------------------------------------------------------
@@ -432,6 +523,34 @@ enum MainMessage {
     FlashRp2040,
     ExportSettings,
     ImportSettings,
+    // Home Assistant Mi Home page edits
+    HaEnabled(bool),
+    HaHost(String),
+    HaPort(String),
+    HaToken(String),
+    HaInterval(f64),
+    HaDelta(f64),
+    HaTurnOffOnBlack(bool),
+    HaAutoBrightness(bool),
+    HaZone(Option<usize>),
+    HaBrightness(f64),
+    HaSaturation(f64),
+    HaOutputGain(f64),
+    HaBlackFloor(f64),
+    HaDenoise(f64),
+    HaPreset(u64),
+    HaToggleEntity(String, bool),
+    HaBatchEntities(Vec<String>, bool, String),
+    HaFilterArea(Option<usize>),
+    HaFilterSource(Option<usize>),
+    HaOneClickConnect,
+    HaApply,
+    // Onboarding wizard
+    OnboardingStart,
+    OnboardingNext,
+    OnboardingPrev,
+    OnboardingFinish,
+    OnboardingUseRp2040,
     Scan,
     UseDevice(usize),
     RefreshDevice,
@@ -450,6 +569,9 @@ enum MainMessage {
     LightDarkBoost(f64),
     LightSmoothing(f64),
     LightOutputGain(f64),
+    LightLowerGain(f64),
+    LightBlackFloor(f64),
+    LightDenoise(f64),
     LightBudget(f64),
     LightEnabled(bool),
     LightApply,
@@ -500,8 +622,12 @@ struct MainWindow {
     export_note: String,
     action_note: String,
     light: LightingEdit,
+    ha: HaEdit,
     screen: ScreenEdit,
     set: SettingsEdit,
+    onboarding_open: bool,
+    onboarding_step: usize,
+    onboarding_done: bool,
     pending_topology: Option<usize>,
     logs: Vec<LogRow>,
     log_filter: usize,
@@ -545,6 +671,18 @@ impl Component for MainWindow {
             });
             MainMessage::HelloFetched(version)
         });
+        context.spawn_background(|_| {
+            let value = client::call_value(&json!({ "op": "settings" }));
+            MainMessage::SettingsLoaded(
+                value.and_then(|v| {
+                    let s = v
+                        .get("json")
+                        .and_then(|j| j.as_str())
+                        .ok_or_else(|| "missing settings json".to_string())?;
+                    serde_json::from_str::<Value>(s).map_err(|e| e.to_string())
+                }),
+            )
+        });
         let mut window = Self {
             app: input.app.clone(),
             page: Page::Overview,
@@ -556,8 +694,12 @@ impl Component for MainWindow {
             export_note: String::new(),
             action_note: String::new(),
             light: LightingEdit::default(),
+            ha: HaEdit::default(),
             screen: ScreenEdit::default(),
             set: SettingsEdit::default(),
+            onboarding_open: false,
+            onboarding_step: 0,
+            onboarding_done: true,
             pending_topology: None,
             logs: Vec::new(),
             log_filter: 0,
@@ -616,6 +758,7 @@ impl Component for MainWindow {
                     self.page = match tag.as_str() {
                         "device" => Page::Device,
                         "lighting" => Page::Lighting,
+                        "ha" => Page::Ha,
                         "chroma" => Page::Chroma,
                         "screen" => Page::Screen,
                         "logs" => Page::Logs,
@@ -624,7 +767,7 @@ impl Component for MainWindow {
                         _ => Page::Overview,
                     };
                     self.arm_page_wants();
-                    if matches!(self.page, Page::Lighting | Page::Screen | Page::Settings) {
+                    if matches!(self.page, Page::Lighting | Page::Ha | Page::Screen | Page::Settings) {
                         context.spawn_background(|_| MainMessage::LoadSettings);
                     }
                     if self.page == Page::Chroma {
@@ -799,6 +942,9 @@ impl Component for MainWindow {
                             dark_boost: 0.0,
                             smoothing: 0.0,
                             output_gain: 1.0,
+                            lower_gain: 1.0,
+                            black_floor: 0.0,
+                            denoise: 0.0,
                             budget: 24.0,
                             enabled: true,
                             dirty: false,
@@ -816,10 +962,66 @@ impl Component for MainWindow {
                                 settings::get_number(doc, "lighting.color.smoothing").unwrap_or(0.0);
                             self.light.output_gain =
                                 settings::get_number(doc, "lighting.color.output_gain").unwrap_or(1.0);
+                            self.light.lower_gain =
+                                settings::get_number(doc, "lighting.color.lower_gain").unwrap_or(1.0);
+                            self.light.black_floor =
+                                settings::get_number(doc, "lighting.color.black_floor").unwrap_or(0.0);
+                            self.light.denoise =
+                                settings::get_number(doc, "lighting.color.denoise").unwrap_or(0.0);
                             self.light.budget =
                                 settings::get_number(doc, "lighting.write_budget").unwrap_or(24.0);
                             self.light.enabled =
                                 settings::get_bool(doc, "lighting.enabled").unwrap_or(true);
+                        }
+                    }
+                    Page::Ha => {
+                        let doc = document;
+                        let url = settings::get_string(&doc, "ha.url")
+                            .unwrap_or_else(|| "http://homeassistant.local:8123".into());
+                        let (host, port) = ha_split_url(&url);
+                        let zone = settings::get_string(&doc, "ha.zone");
+                        let entities: Vec<String> = doc
+                            .get("ha")
+                            .and_then(|h| h.get("entities"))
+                            .and_then(|v| v.as_array())
+                            .map(|a| {
+                                a.iter()
+                                    .filter_map(|x| x.as_str().map(|s| s.to_string()))
+                                    .collect()
+                            })
+                            .unwrap_or_default();
+                        self.ha.doc = Some(doc.clone());
+                        self.ha.enabled = settings::get_bool(&doc, "ha.enabled").unwrap_or(false);
+                        self.ha.host = host;
+                        self.ha.port = port;
+                        self.ha.token = settings::get_string(&doc, "ha.token").unwrap_or_default();
+                        self.ha.entities = entities;
+                        self.ha.min_interval_ms =
+                            settings::get_number(&doc, "ha.min_interval_ms").unwrap_or(200.0);
+                        self.ha.delta_threshold =
+                            settings::get_number(&doc, "ha.delta_threshold").unwrap_or(6.0);
+                        self.ha.turn_off_on_black =
+                            settings::get_bool(&doc, "ha.turn_off_on_black").unwrap_or(false);
+                        self.ha.auto_brightness =
+                            settings::get_bool(&doc, "ha.auto_brightness").unwrap_or(false);
+                        self.ha.zone = index_of(&HA_ZONE_KINDS, zone.as_deref()).or(Some(0));
+                        self.ha.brightness =
+                            settings::get_number(&doc, "ha.brightness").unwrap_or(1.0);
+                        self.ha.saturation =
+                            settings::get_number(&doc, "ha.saturation").unwrap_or(1.0);
+                        self.ha.output_gain =
+                            settings::get_number(&doc, "ha.output_gain").unwrap_or(1.0);
+                        self.ha.black_floor =
+                            settings::get_number(&doc, "ha.black_floor").unwrap_or(0.0);
+                        self.ha.denoise = settings::get_number(&doc, "ha.denoise").unwrap_or(0.0);
+                        if self.ha.discovered.is_empty() && !self.ha.token.trim().is_empty() {
+                            let url = ha_build_url(&self.ha.host, &self.ha.port);
+                            let token = self.ha.token.trim().to_string();
+                            task(
+                                context,
+                                Task::HaFetchLights,
+                                json!({ "op": "ha-fetch-lights", "url": url, "token": token }),
+                            );
                         }
                     }
                     Page::Screen => {
@@ -833,8 +1035,20 @@ impl Component for MainWindow {
                             doc: Some(doc),
                         };
                     }
+                    Page::Overview => {
+                        let done = settings::get_bool(&document, "general.onboarding_done")
+                            .unwrap_or(false);
+                        let src = settings::get_string(&document, "source.kind")
+                            .unwrap_or_default();
+                        self.onboarding_done = done;
+                        if !done && src != "usb-lamp-array" && !self.ui.controller_verified {
+                            self.onboarding_open = true;
+                        }
+                    }
                     Page::Settings => {
                         let doc = document;
+                        self.onboarding_done =
+                            settings::get_bool(&doc, "general.onboarding_done").unwrap_or(false);
                         winclose::set_hide_on_close(
                             settings::get_bool(&doc, "general.close_to_tray").unwrap_or(true),
                         );
@@ -875,10 +1089,8 @@ impl Component for MainWindow {
                     nav_item("overview", "总览", self.page == Page::Overview),
                     nav_item("device", "设备", self.page == Page::Device),
                     nav_item("lighting", "灯光", self.page == Page::Lighting),
-                    NavigationViewItem::new()
-                        .tag("chroma")
-                        .content("Chroma 接入")
-                        .is_selected(self.page == Page::Chroma),
+                    nav_item("ha", "米家联动", self.page == Page::Ha),
+                    nav_item("chroma", "虚拟驱动", self.page == Page::Chroma),
                     nav_item("screen", "屏幕映射", self.page == Page::Screen),
                     nav_item("logs", "日志", self.page == Page::Logs),
                     nav_item("diagnostics", "诊断", self.page == Page::Diagnostics),
@@ -916,6 +1128,110 @@ fn handle_edit_message(
     context: &ComponentContext<MainWindow>,
 ) {
     match message {
+        MainMessage::HaEnabled(v) => this.ha.enabled = v,
+        MainMessage::HaHost(v) => this.ha.host = v,
+        MainMessage::HaPort(v) => this.ha.port = v,
+        MainMessage::HaToken(v) => this.ha.token = v,
+        MainMessage::HaInterval(v) => this.ha.min_interval_ms = v,
+        MainMessage::HaDelta(v) => this.ha.delta_threshold = v,
+        MainMessage::HaTurnOffOnBlack(v) => this.ha.turn_off_on_black = v,
+        MainMessage::HaAutoBrightness(v) => this.ha.auto_brightness = v,
+        MainMessage::HaZone(v) => this.ha.zone = v,
+        MainMessage::HaBrightness(v) => this.ha.brightness = v,
+        MainMessage::HaSaturation(v) => this.ha.saturation = v,
+        MainMessage::HaOutputGain(v) => this.ha.output_gain = v,
+        MainMessage::HaBlackFloor(v) => this.ha.black_floor = v,
+        MainMessage::HaDenoise(v) => this.ha.denoise = v,
+        MainMessage::HaPreset(ms) => {
+            this.ha.min_interval_ms = ms as f64;
+            this.show(Severity::Info, format!("已切换推送间隔为 {ms} ms，点击「应用米家设置」生效。"));
+        }
+        MainMessage::HaToggleEntity(entity_id, on) => {
+            if on {
+                if !this.ha.entities.contains(&entity_id) {
+                    this.ha.entities.push(entity_id);
+                }
+            } else {
+                this.ha.entities.retain(|id| id != &entity_id);
+            }
+            apply_ha_settings(this, context);
+        }
+        MainMessage::HaBatchEntities(ids, on, label) => {
+            let mut changed = 0usize;
+            if on {
+                for id in ids {
+                    if !this.ha.entities.contains(&id) {
+                        this.ha.entities.push(id);
+                        changed += 1;
+                    }
+                }
+                this.show(
+                    Severity::Success,
+                    format!("{label}：已新增接入 {changed} 个灯具（当前共 {} 个），正在应用。", this.ha.entities.len()),
+                );
+            } else {
+                let before = this.ha.entities.len();
+                this.ha.entities.retain(|id| !ids.contains(id));
+                changed = before.saturating_sub(this.ha.entities.len());
+                this.show(
+                    Severity::Info,
+                    format!("{label}：已放弃 {changed} 个灯具接入，正在恢复其接入前状态。"),
+                );
+            }
+            apply_ha_settings(this, context);
+        }
+        MainMessage::HaFilterArea(idx) => this.ha.filter_area = idx,
+        MainMessage::HaFilterSource(idx) => this.ha.filter_source = idx,
+        MainMessage::HaOneClickConnect => {
+            let url = ha_build_url(&this.ha.host, &this.ha.port);
+            let token = this.ha.token.trim().to_string();
+            task(
+                context,
+                Task::HaFetchLights,
+                json!({ "op": "ha-fetch-lights", "url": url, "token": token }),
+            );
+        }
+        MainMessage::HaApply => {
+            apply_ha_settings(this, context);
+        }
+        MainMessage::OnboardingStart => {
+            this.onboarding_open = true;
+            this.onboarding_step = 0;
+            this.page = Page::Overview;
+        }
+        MainMessage::OnboardingNext => {
+            if this.onboarding_step < 3 {
+                this.onboarding_step += 1;
+            }
+        }
+        MainMessage::OnboardingPrev => {
+            if this.onboarding_step > 0 {
+                this.onboarding_step -= 1;
+            }
+        }
+        MainMessage::OnboardingUseRp2040 => {
+            let mut doc = this.light.doc.clone().unwrap_or_else(|| json!({}));
+            settings::set(&mut doc, "source.kind", json!("usb-lamp-array"));
+            let text = serde_json::to_string(&doc).unwrap_or_default();
+            this.light.doc = Some(doc);
+            task(
+                context,
+                Task::ApplySettings,
+                json!({ "op": "apply-settings", "settings": text }),
+            );
+        }
+        MainMessage::OnboardingFinish => {
+            this.onboarding_open = false;
+            this.onboarding_done = true;
+            let mut doc = this.light.doc.clone().or_else(|| this.ha.doc.clone()).unwrap_or_else(|| json!({}));
+            settings::set(&mut doc, "general.onboarding_done", json!(true));
+            let text = serde_json::to_string(&doc).unwrap_or_default();
+            task(
+                context,
+                Task::ApplySettings,
+                json!({ "op": "apply-settings", "settings": text }),
+            );
+        }
         MainMessage::LightSource(index) => {
             this.light.source = index;
             this.light.dirty = true;
@@ -952,6 +1268,18 @@ fn handle_edit_message(
             this.light.output_gain = value;
             this.light.dirty = true;
         }
+        MainMessage::LightLowerGain(value) => {
+            this.light.lower_gain = value;
+            this.light.dirty = true;
+        }
+        MainMessage::LightBlackFloor(value) => {
+            this.light.black_floor = value;
+            this.light.dirty = true;
+        }
+        MainMessage::LightDenoise(value) => {
+            this.light.denoise = value;
+            this.light.dirty = true;
+        }
         MainMessage::LightBudget(value) => {
             this.light.budget = value;
             this.light.dirty = true;
@@ -979,6 +1307,9 @@ fn handle_edit_message(
                 settings::set(&mut doc, "lighting.color.dark_boost", json!(this.light.dark_boost));
                 settings::set(&mut doc, "lighting.color.smoothing", json!(this.light.smoothing));
                 settings::set(&mut doc, "lighting.color.output_gain", json!(this.light.output_gain));
+                settings::set(&mut doc, "lighting.color.lower_gain", json!(this.light.lower_gain));
+                settings::set(&mut doc, "lighting.color.black_floor", json!(this.light.black_floor.round() as i64));
+                settings::set(&mut doc, "lighting.color.denoise", json!(this.light.denoise.round() as i64));
                 settings::set(&mut doc, "lighting.write_budget", json!(this.light.budget.round() as i64));
                 settings::set(&mut doc, "lighting.enabled", json!(this.light.enabled));
                 let text = serde_json::to_string(&doc).unwrap_or_default();
@@ -1180,6 +1511,46 @@ fn handle_edit_message(
                     context.spawn_background(|_| MainMessage::StatusPolled(fetch_status()));
                 }
                 Err(message) => this.show(Severity::Error, format!("烧写 RP2040-Zero 失败: {message}")),
+            },
+            Task::HaFetchLights => match result {
+                Ok(value) => {
+                    let lights: Vec<bridge_core::ha_sink::HaLightEntity> = value
+                        .get("lights")
+                        .cloned()
+                        .and_then(|v| serde_json::from_value(v).ok())
+                        .unwrap_or_default();
+                    let count = lights.len();
+                    if this.ha.entities.is_empty() && count > 0 {
+                        // Prefer light groups when auto-selecting on first setup.
+                        let groups: Vec<String> = lights
+                            .iter()
+                            .filter(|l| l.is_group)
+                            .map(|l| l.entity_id.clone())
+                            .collect();
+                        this.ha.entities = if !groups.is_empty() {
+                            groups
+                        } else {
+                            lights.iter().map(|l| l.entity_id.clone()).collect()
+                        };
+                    }
+                    this.ha.discovered = lights;
+                    if count == 0 {
+                        this.show(
+                            Severity::Warning,
+                            "已连接 Home Assistant，但未发现支持改色（rgb/rgbw/rgbww/hs/xy）的灯光或灯组。",
+                        );
+                    } else {
+                        this.ha.enabled = true;
+                        this.show(
+                            Severity::Success,
+                            format!("发现 {count} 个支持改色的灯光/灯组，已自动勾选并保存配置。"),
+                        );
+                        context.spawn_background(|_| MainMessage::HaApply);
+                    }
+                }
+                Err(message) => {
+                    this.show(Severity::Error, format!("连接 Home Assistant 失败: {message}"));
+                }
             },
             Task::ExportSettings => match result {
                 Ok(Value::String(path)) => {
@@ -1489,6 +1860,7 @@ impl MainWindow {
             Page::Overview => self.overview_page(context),
             Page::Device => self.device_page(context),
             Page::Lighting => self.lighting_page(context),
+            Page::Ha => self.ha_page(context),
             Page::Chroma => self.chroma_page(context),
             Page::Screen => self.screen_page(context),
             Page::Logs => self.logs_page(context),
@@ -1548,6 +1920,9 @@ impl MainWindow {
             ));
         }
 
+        if self.onboarding_open {
+            children.push(self.onboarding_card(context));
+        }
         // Primary one-click control card
         let pause_label = if ui.paused {
             "恢复同步"
@@ -1602,18 +1977,12 @@ impl MainWindow {
                     ui.lamp_array_tone,
                 ),
                 2 => (
-                    "虚拟 HID 驱动（可选）",
-                    &ui.driver_value,
-                    &ui.driver_detail,
-                    ui.driver_tone,
+                    "米家灯具联动",
+                    &ui.ha_value,
+                    &ui.ha_detail,
+                    ui.ha_tone,
                 ),
                 3 => (
-                    "Chroma Studio 接入",
-                    &ui.studio_value,
-                    &ui.studio_detail,
-                    ui.studio_tone,
-                ),
-                4 => (
                     "当前键盘",
                     &ui.device_reality_value,
                     &ui.device_reality_detail,
@@ -1629,9 +1998,9 @@ impl MainWindow {
             status_tile(title, value.as_str(), detail.as_str(), tone)
         };
 
-        children.push(button_row(vec![t(4), t(5)]));
+        children.push(button_row(vec![t(3), t(4)]));
         children.push(button_row(vec![t(0), t(1)]));
-        children.push(button_row(vec![t(2), t(3)]));
+        children.push(t(2));
 
         // Rates
         children.push(card_body(
@@ -1915,6 +2284,33 @@ impl MainWindow {
                     format!("{:.1}x", light.output_gain),
                     context.callback(MainMessage::LightOutputGain),
                 ),
+                slider_row(
+                    "底灯亮度系数",
+                    light.lower_gain,
+                    0.0,
+                    2.0,
+                    0.05,
+                    format!("{:.2}x", light.lower_gain),
+                    context.callback(MainMessage::LightLowerGain),
+                ),
+                slider_row(
+                    "暗场截止阈值",
+                    light.black_floor,
+                    0.0,
+                    60.0,
+                    1.0,
+                    format!("{:.0}", light.black_floor),
+                    context.callback(MainMessage::LightBlackFloor),
+                ),
+                slider_row(
+                    "暗部降噪",
+                    light.denoise,
+                    0.0,
+                    20.0,
+                    1.0,
+                    format!("{:.0}", light.denoise),
+                    context.callback(MainMessage::LightDenoise),
+                ),
                 Button::new()
                     .content("应用色彩调节")
                     .is_enabled(light.doc.is_some())
@@ -1959,10 +2355,10 @@ impl MainWindow {
     fn chroma_page(&self, context: &mut ViewContext<Self>) -> View {
         let ui = &self.ui;
         let mut children: Vec<View> = Vec::new();
-        children.push(page_title("Chroma 接入 / Chroma access"));
+        children.push(page_title("虚拟驱动（可选）"));
         children.push(
             TextBlock::new()
-                .text("这一页只报告事实：虚拟设备、驱动、拓扑、以及原生接入的验证结果。后台没有上报的项显示「未知（后台未上报）」——未知不代表「否」，也不代表「是」，只是没人测过。")
+                .text("本机推荐直接使用 RP2040-Zero 免驱方案，无需安装虚拟内核驱动。此页面集中收纳虚拟 LampArray 驱动相关的状态、开关、拓扑与验证项，仅在开启测试签名或虚拟机实验环境中使用。")
                 .font_size(12.0)
                 .opacity(0.7)
                 .into(),
@@ -1993,17 +2389,14 @@ impl MainWindow {
         }
 
         children.push(card_body(
-            "操作 / Actions",
+            "操作",
             StackPanel::new().spacing(8.0).children((
                 Button::new()
-                    .content("重新连接 / Reconnect")
+                    .content("刷新虚拟驱动状态")
                     .on_click(context.message(MainMessage::RefreshChroma)),
                 Button::new()
-                    .content("打开 Windows 动态照明设置 / Open Dynamic Lighting")
+                    .content("打开 Windows 动态照明设置")
                     .on_click(context.message(MainMessage::OpenDynamicLighting)),
-                Button::new()
-                    .content("打开 Chroma 应用 / Open Razer app")
-                    .on_click(context.message(MainMessage::OpenChromaApp)),
                 TextBlock::new().text(self.action_note.as_str()).font_size(12.0).opacity(0.6),
             )),
         ));
@@ -2450,6 +2843,9 @@ impl MainWindow {
                         Button::new()
                             .content("导入设置")
                             .on_click(context.message(MainMessage::ImportSettings)),
+                        Button::new()
+                            .content("重新开始初次配置引导")
+                            .on_click(context.message(MainMessage::OnboardingStart)),
                     )),
                 TextBlock::new()
                     .text(format!(
@@ -2495,6 +2891,442 @@ fn metric_block(label: &str, value: &str) -> View {
         TextBlock::new().text(label).font_size(12.0).opacity(0.7),
         TextBlock::new().text(value).font_size(22.0),
     )).into()
+}
+
+impl MainWindow {
+    fn onboarding_card(&self, context: &mut ViewContext<Self>) -> View {
+        let step = self.onboarding_step;
+        let (title, body, action_btn): (&str, &str, View) = match step {
+            0 => (
+                "初次配置引导（1/4）：烧写并插入 RP2040-Zero",
+                "拔掉 RP2040-Zero，按住板载 BOOT 键重新插入 USB，出现 RPI-RP2 盘符后点击下方按钮烧写。已烧写且插好可直接点下一步。",
+                Button::new()
+                    .content("烧写 RP2040-Zero 固件")
+                    .on_click(context.message(MainMessage::FlashRp2040))
+                    .into(),
+            ),
+            1 => (
+                "初次配置引导（2/4）：设置 Windows 动态照明",
+                "打开 Windows 动态照明 → 背景光控制，将 Razer / RazerAppEngine 拖到列表最顶部，并在雷云中开启所需灯效。",
+                Button::new()
+                    .content("打开 Windows 动态照明设置")
+                    .on_click(context.message(MainMessage::OpenDynamicLighting))
+                    .into(),
+            ),
+            2 => (
+                "初次配置引导（3/4）：切换为 RP2040-Zero 数据源",
+                "点击下方按钮一键将光源切换为免驱的 RP2040-Zero USB，然后到「设备」页确认已选中实体 ATK FUZZY63 V2 键盘。",
+                Button::new()
+                    .content("一键设为 RP2040-Zero 光源")
+                    .on_click(context.message(MainMessage::OnboardingUseRp2040))
+                    .into(),
+            ),
+            _ => (
+                "初次配置引导（4/4）：一键核验并完成",
+                "点击下方「一键核验并同步」即可驱动键盘顶灯+底灯同步；完成后此引导不再弹出（可随时在「设置」中重新开启）。",
+                Button::new()
+                    .content("一键核验并同步")
+                    .on_click(context.message(MainMessage::VerifyDevice))
+                    .into(),
+            ),
+        };
+        card_body(
+            title,
+            StackPanel::new().spacing(8.0).children((
+                TextBlock::new().text(body).font_size(12.0).opacity(0.85),
+                StackPanel::new()
+                    .orientation(Orientation::Horizontal)
+                    .spacing(8.0)
+                    .children((
+                        action_btn,
+                        Button::new()
+                            .content("上一步")
+                            .is_enabled(step > 0)
+                            .on_click(context.message(MainMessage::OnboardingPrev)),
+                        if step < 3 {
+                            Button::new()
+                                .content("下一步")
+                                .on_click(context.message(MainMessage::OnboardingNext))
+                        } else {
+                            Button::new()
+                                .content("完成引导")
+                                .on_click(context.message(MainMessage::OnboardingFinish))
+                        },
+                        Button::new()
+                            .content("跳过")
+                            .on_click(context.message(MainMessage::OnboardingFinish)),
+                    )),
+            )),
+        )
+    }
+
+    fn ha_page(&self, context: &mut ViewContext<Self>) -> View {
+        let ha = &self.ha;
+        let ui = &self.ui;
+        let mut children: Vec<View> = Vec::new();
+        children.push(page_title("米家灯具联动（Home Assistant）"));
+        if let Some(bar) = self.notice_bar() {
+            children.push(bar);
+        }
+        children.push(card_body(
+            "连接与一键配置（局域网 http://）",
+            StackPanel::new().spacing(10.0).children((
+                TextBlock::new()
+                    .text("仅允许支持改变颜色（rgb / rgbw / rgbww / hs / xy）的 light.* 灯光与灯光组接入。若米家中枢网关已通过官方米家集成或 Xiaomi MIoT Auto 本地模式接入 Home Assistant，指令会自动经中枢本地转发。")
+                    .font_size(12.0)
+                    .opacity(0.75),
+                StackPanel::new().orientation(Orientation::Horizontal).spacing(12.0).children((
+                    TextBlock::new().text("HA 地址").width(80.0),
+                    TextBox::new()
+                        .placeholder_text("http://192.168.1.100")
+                        .text(ha.host.as_str())
+                        .width(320.0)
+                        .on_text_changed(context.callback(|s: Rc<str>| MainMessage::HaHost(s.to_string()))),
+                    TextBlock::new().text("端口").width(40.0),
+                    TextBox::new()
+                        .placeholder_text("8123")
+                        .text(ha.port.as_str())
+                        .width(90.0)
+                        .on_text_changed(context.callback(|s: Rc<str>| MainMessage::HaPort(s.to_string()))),
+                )),
+                StackPanel::new().orientation(Orientation::Horizontal).spacing(12.0).children((
+                    TextBlock::new().text("长期令牌").width(80.0),
+                    TextBox::new()
+                        .placeholder_text("Home Assistant → 个人资料 → 长期访问令牌")
+                        .text(ha.token.as_str())
+                        .width(474.0)
+                        .on_text_changed(context.callback(|s: Rc<str>| MainMessage::HaToken(s.to_string()))),
+                )),
+                StackPanel::new().orientation(Orientation::Horizontal).spacing(8.0).children((
+                    Button::new()
+                        .content("一键配置接入（拉取彩色灯具/灯组）")
+                        .on_click(context.message(MainMessage::HaOneClickConnect)),
+                    Button::new()
+                        .content("应用米家设置")
+                        .on_click(context.message(MainMessage::HaApply)),
+                )),
+                ToggleSwitch::new()
+                    .is_on(ha.enabled)
+                    .header("启用米家灯具同步")
+                    .on_content("已开启")
+                    .off_content("已关闭")
+                    .on_toggled(context.callback(MainMessage::HaEnabled)),
+                row("当前状态", ui.ha_detail.as_str()),
+            )),
+        ));
+
+        children.push(card_body(
+            "推送速度与取色区域",
+            StackPanel::new().spacing(8.0).children((
+                StackPanel::new().orientation(Orientation::Horizontal).spacing(8.0).children((
+                    Button::new()
+                        .content("Yeelight 极速 (50 ms)")
+                        .on_click(context.message(MainMessage::HaPreset(50))),
+                    Button::new()
+                        .content("Wi-Fi MIoT 常规 (200 ms)")
+                        .on_click(context.message(MainMessage::HaPreset(200))),
+                    Button::new()
+                        .content("Mesh / Zigbee 稳健 (500 ms)")
+                        .on_click(context.message(MainMessage::HaPreset(500))),
+                )),
+                slider_row(
+                    "推送间隔 (ms)",
+                    ha.min_interval_ms,
+                    40.0,
+                    1000.0,
+                    10.0,
+                    format!("{:.0} ms", ha.min_interval_ms),
+                    context.callback(MainMessage::HaInterval),
+                ),
+                slider_row(
+                    "变化死区",
+                    ha.delta_threshold,
+                    0.0,
+                    50.0,
+                    1.0,
+                    format!("{:.0}", ha.delta_threshold),
+                    context.callback(MainMessage::HaDelta),
+                ),
+                StackPanel::new().orientation(Orientation::Horizontal).spacing(16.0).children((
+                    TextBlock::new().text("取色区域").width(150.0),
+                    ComboBox::new()
+                        .items_source(HA_ZONE_LABELS)
+                        .selected_index(ha.zone)
+                        .width(240.0)
+                        .on_selection_changed(context.callback(MainMessage::HaZone)),
+                )),
+                ToggleSwitch::new()
+                    .is_on(ha.turn_off_on_black)
+                    .header("纯黑时发送关灯指令 (turn_off)")
+                    .on_content("关灯")
+                    .off_content("保持最低亮")
+                    .on_toggled(context.callback(MainMessage::HaTurnOffOnBlack)),
+            )),
+        ));
+
+        children.push(card_body(
+            "米家灯具光效调节（独立于键盘）",
+            StackPanel::new().spacing(8.0).children((
+                ToggleSwitch::new()
+                    .is_on(ha.auto_brightness)
+                    .header("跟随雷蛇颜色明暗自动调光 (brightness)")
+                    .on_content("已开启（随雷蛇明暗自动调亮度）")
+                    .off_content("已关闭（保持灯具原有亮度）")
+                    .on_toggled(context.callback(MainMessage::HaAutoBrightness)),
+                slider_row(
+                    "亮度",
+                    ha.brightness,
+                    0.0,
+                    2.0,
+                    0.05,
+                    format!("{:.2}", ha.brightness),
+                    context.callback(MainMessage::HaBrightness),
+                ),
+                slider_row(
+                    "饱和度",
+                    ha.saturation,
+                    0.0,
+                    4.0,
+                    0.05,
+                    format!("{:.2}", ha.saturation),
+                    context.callback(MainMessage::HaSaturation),
+                ),
+                slider_row(
+                    "输出增益",
+                    ha.output_gain,
+                    0.0,
+                    6.0,
+                    0.1,
+                    format!("{:.1}x", ha.output_gain),
+                    context.callback(MainMessage::HaOutputGain),
+                ),
+                slider_row(
+                    "暗场截止阈值",
+                    ha.black_floor,
+                    0.0,
+                    60.0,
+                    1.0,
+                    format!("{:.0}", ha.black_floor),
+                    context.callback(MainMessage::HaBlackFloor),
+                ),
+                slider_row(
+                    "暗部降噪",
+                    ha.denoise,
+                    0.0,
+                    20.0,
+                    1.0,
+                    format!("{:.0}", ha.denoise),
+                    context.callback(MainMessage::HaDenoise),
+                ),
+                Button::new()
+                    .content("应用米家光效与连接设置")
+                    .on_click(context.message(MainMessage::HaApply)),
+            )),
+        ));
+
+        let mut light_rows: Vec<View> = Vec::new();
+        if ha.discovered.is_empty() {
+            let hint = if ha.entities.is_empty() {
+                "尚未拉取灯具，请在上方填入地址与令牌后点击「一键配置接入」。".to_string()
+            } else {
+                format!("已保存 {} 个目标：{}", ha.entities.len(), ha.entities.join(", "))
+            };
+            light_rows.push(TextBlock::new().text(hint).font_size(12.0).opacity(0.7).into());
+        } else {
+            let mut areas: Vec<String> = vec!["全部房间".into()];
+            let mut sources: Vec<String> = vec!["全部来源".into()];
+            for item in &ha.discovered {
+                if !item.area.is_empty() && !areas.contains(&item.area) {
+                    areas.push(item.area.clone());
+                }
+                if !item.source.is_empty() && !sources.contains(&item.source) {
+                    sources.push(item.source.clone());
+                }
+            }
+            let area_idx = ha.filter_area.unwrap_or(0).min(areas.len().saturating_sub(1));
+            let source_idx = ha.filter_source.unwrap_or(0).min(sources.len().saturating_sub(1));
+            let selected_area = if area_idx > 0 { Some(areas[area_idx].as_str()) } else { None };
+            let selected_source = if source_idx > 0 { Some(sources[source_idx].as_str()) } else { None };
+
+            let filtered_ids: Vec<String> = ha
+                .discovered
+                .iter()
+                .filter(|item| selected_area.map_or(true, |a| item.area == a))
+                .filter(|item| selected_source.map_or(true, |s| item.source == s))
+                .map(|item| item.entity_id.clone())
+                .collect();
+            let room_ids: Vec<String> = selected_area
+                .map(|a| {
+                    ha.discovered
+                        .iter()
+                        .filter(|item| item.area == a)
+                        .map(|item| item.entity_id.clone())
+                        .collect()
+                })
+                .unwrap_or_default();
+            let room_label = selected_area.unwrap_or("全部房间").to_string();
+
+            light_rows.push(
+                StackPanel::new()
+                    .orientation(Orientation::Horizontal)
+                    .spacing(12.0)
+                    .children((
+                        TextBlock::new().text("房间").width(40.0),
+                        ComboBox::new()
+                            .items_source(areas.clone())
+                            .selected_index(Some(area_idx))
+                            .width(180.0)
+                            .on_selection_changed(context.callback(MainMessage::HaFilterArea)),
+                        TextBlock::new().text("来源").width(40.0),
+                        ComboBox::new()
+                            .items_source(sources.clone())
+                            .selected_index(Some(source_idx))
+                            .width(200.0)
+                            .on_selection_changed(context.callback(MainMessage::HaFilterSource)),
+                    ))
+                    .into(),
+            );
+            light_rows.push(button_row(vec![
+                Button::new()
+                    .content(format!("全选当前筛选 ({})", filtered_ids.len()))
+                    .is_enabled(!filtered_ids.is_empty())
+                    .on_click(context.message(MainMessage::HaBatchEntities(
+                        filtered_ids.clone(),
+                        true,
+                        "当前筛选".into(),
+                    )))
+                    .into(),
+                Button::new()
+                    .content(format!("放弃当前筛选 ({})", filtered_ids.len()))
+                    .is_enabled(!filtered_ids.is_empty())
+                    .on_click(context.message(MainMessage::HaBatchEntities(
+                        filtered_ids.clone(),
+                        false,
+                        "当前筛选".into(),
+                    )))
+                    .into(),
+                Button::new()
+                    .content(if selected_area.is_some() {
+                        format!("接入该房间全部 ({})", room_ids.len())
+                    } else {
+                        "接入该房间全部（请先选房间）".into()
+                    })
+                    .is_enabled(selected_area.is_some() && !room_ids.is_empty())
+                    .on_click(context.message(MainMessage::HaBatchEntities(
+                        room_ids.clone(),
+                        true,
+                        format!("房间「{room_label}」"),
+                    )))
+                    .into(),
+                Button::new()
+                    .content(if selected_area.is_some() {
+                        format!("放弃该房间全部 ({})", room_ids.len())
+                    } else {
+                        "放弃该房间全部（请先选房间）".into()
+                    })
+                    .is_enabled(selected_area.is_some() && !room_ids.is_empty())
+                    .on_click(context.message(MainMessage::HaBatchEntities(
+                        room_ids.clone(),
+                        false,
+                        format!("房间「{room_label}」"),
+                    )))
+                    .into(),
+            ]));
+            light_rows.push(
+                TextBlock::new()
+                    .text("单个切换或批量操作会立即应用到后台；放弃灯光接入后，后台会自动将其恢复为接入前的开关与颜色状态。")
+                    .font_size(12.0)
+                    .opacity(0.65)
+                    .into(),
+            );
+
+            let mut shown = 0usize;
+            for item in &ha.discovered {
+                if let Some(a) = selected_area {
+                    if item.area != a {
+                        continue;
+                    }
+                }
+                if let Some(s) = selected_source {
+                    if item.source != s {
+                        continue;
+                    }
+                }
+                shown += 1;
+                let id = item.entity_id.clone();
+                let selected = ha.entities.contains(&id);
+                let meta = format!("[{} · {}]", item.area, item.source);
+                let label = if item.is_group {
+                    format!(
+                        "{meta} [灯组 · {} 成员] {} ({})",
+                        item.member_count, item.friendly_name, item.entity_id
+                    )
+                } else {
+                    format!("{meta} {} ({})", item.friendly_name, item.entity_id)
+                };
+                let id_cb = id.clone();
+                light_rows.push(
+                    ToggleSwitch::new()
+                        .is_on(selected)
+                        .header(label)
+                        .on_content("已接入")
+                        .off_content("未接入")
+                        .on_toggled(context.callback(move |on| {
+                            MainMessage::HaToggleEntity(id_cb.clone(), on)
+                        }))
+                        .into(),
+                );
+            }
+            if shown == 0 {
+                light_rows.push(
+                    TextBlock::new()
+                        .text("当前筛选条件下没有匹配的彩色灯具或灯组。")
+                        .font_size(12.0)
+                        .opacity(0.7)
+                        .into(),
+                );
+            }
+        }
+        children.push(card_body(
+            "已筛选的彩色灯光与灯光组",
+            StackPanel::new().spacing(8.0).children(light_rows),
+        ));
+
+        ScrollViewer::new()
+            .content(StackPanel::new().margin(24.0).spacing(16.0).children(children))
+            .into()
+    }
+}
+
+fn apply_ha_settings(this: &mut MainWindow, context: &ComponentContext<MainWindow>) {
+    let mut doc = this.ha.doc.clone().unwrap_or_else(|| json!({}));
+    let url = ha_build_url(&this.ha.host, &this.ha.port);
+    let zone = this
+        .ha
+        .zone
+        .and_then(|i| HA_ZONE_KINDS.get(i).copied())
+        .unwrap_or("avg");
+    settings::set(&mut doc, "ha.enabled", json!(this.ha.enabled));
+    settings::set(&mut doc, "ha.url", json!(url));
+    settings::set(&mut doc, "ha.token", json!(this.ha.token.trim()));
+    settings::set(&mut doc, "ha.entities", json!(this.ha.entities));
+    settings::set(&mut doc, "ha.min_interval_ms", json!(this.ha.min_interval_ms.round() as u64));
+    settings::set(&mut doc, "ha.delta_threshold", json!(this.ha.delta_threshold.round() as u8));
+    settings::set(&mut doc, "ha.turn_off_on_black", json!(this.ha.turn_off_on_black));
+    settings::set(&mut doc, "ha.auto_brightness", json!(this.ha.auto_brightness));
+    settings::set(&mut doc, "ha.zone", json!(zone));
+    settings::set(&mut doc, "ha.brightness", json!(this.ha.brightness));
+    settings::set(&mut doc, "ha.saturation", json!(this.ha.saturation));
+    settings::set(&mut doc, "ha.output_gain", json!(this.ha.output_gain));
+    settings::set(&mut doc, "ha.black_floor", json!(this.ha.black_floor.round() as u8));
+    settings::set(&mut doc, "ha.denoise", json!(this.ha.denoise.round() as u8));
+    let text = serde_json::to_string(&doc).unwrap_or_default();
+    this.ha.doc = Some(doc);
+    task(
+        context,
+        Task::ApplySettings,
+        json!({ "op": "apply-settings", "settings": text }),
+    );
 }
 
 fn settings_backup_path() -> std::path::PathBuf {

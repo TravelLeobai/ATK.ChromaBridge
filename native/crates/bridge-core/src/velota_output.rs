@@ -226,6 +226,7 @@ pub fn encode_velota_frame_for_model(
     frame: &Frame,
     model: &DeviceModel,
     caps_lock: bool,
+    lower_gain: f32,
 ) -> Result<[Vec<u8>; 2], String> {
     if model.keys.len() != VELOTA_KEY_COUNT {
         return Err(format!(
@@ -233,6 +234,18 @@ pub fn encode_velota_frame_for_model(
             model.keys.len()
         ));
     }
+    let gain = lower_gain.clamp(0.0, 2.0);
+    let scale_lower = |rgb: [u8; 3]| -> [u8; 3] {
+        if (gain - 1.0).abs() < f32::EPSILON {
+            rgb
+        } else {
+            [
+                (rgb[0] as f32 * gain).round().clamp(0.0, 255.0) as u8,
+                (rgb[1] as f32 * gain).round().clamp(0.0, 255.0) as u8,
+                (rgb[2] as f32 * gain).round().clamp(0.0, 255.0) as u8,
+            ]
+        }
+    };
     let lower_plane = if frame.planes() > 1 { 1 } else { 0 };
     let stride = frame.led_count();
     let pixels = frame.pixels();
@@ -248,7 +261,7 @@ pub fn encode_velota_frame_for_model(
             .and_then(|led| pixels.get(lower_plane * stride + led as usize).copied())
             .unwrap_or(up);
         upper.push(up);
-        lower.push(low);
+        lower.push(scale_lower(low));
     }
     proto::velota::velota_reports_planes(&upper, &lower, caps_lock).map_err(|e| e.to_string())
 }
@@ -308,7 +321,7 @@ mod tests {
             .collect();
         mapper.apply(&mut frame, &model, &sampled, Some(&bands));
 
-        let reports = encode_velota_frame_for_model(&frame, &model, false).expect("encode");
+        let reports = encode_velota_frame_for_model(&frame, &model, false, 1.0).expect("encode");
         assert!(proto::velota::valid_stream_report(&reports[0]));
         assert!(proto::velota::valid_stream_report(&reports[1]));
 
@@ -319,6 +332,11 @@ mod tests {
         assert_eq!(slot(13), &[14, 10, 20], "key 13 upper");
         assert_eq!(slot(14), &[30, 40, 100], "key 0 lower");
         assert_eq!(slot(27), &[30, 40, 113], "key 13 lower");
+
+        let dimmed = encode_velota_frame_for_model(&frame, &model, false, 0.5).expect("dim");
+        let dslot = |s: usize| &dimmed[0][5 + s * 3..5 + s * 3 + 3];
+        assert_eq!(dslot(0), &[1, 10, 20], "lower_gain must not change upper");
+        assert_eq!(dslot(14), &[15, 20, 50], "lower_gain 0.5 halves lower LEDs");
     }
 
     #[test]

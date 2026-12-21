@@ -136,6 +136,9 @@ pub struct BridgeStatus {
     /// Current state of the user-triggered bounded hardware test (<= 5s).
     #[serde(default)]
     pub bounded_test: BoundedTestStatus,
+    /// Live telemetry for the optional Home Assistant Mi Home color-light sink.
+    #[serde(default)]
+    pub ha_status: crate::ha_sink::HaStatus,
 }
 
 struct FpsWindow {
@@ -320,6 +323,8 @@ pub struct Bridge {
     bounded_test: BoundedTestState,
     /// Optional test override for Caps Lock state.
     caps_lock_override: Option<bool>,
+    /// Asynchronous Home Assistant Mi Home color-light output sink.
+    ha_sink: crate::ha_sink::HaSink,
 }
 
 impl Bridge {
@@ -347,6 +352,7 @@ impl Bridge {
             ColorProcessor::new(settings.lighting.color.clone(), planes * led_count);
         processor.reset_history();
 
+        let ha_sink = crate::ha_sink::HaSink::new(settings.ha.clone());
         Self {
             preview: LatestSlot::new(planes, led_count),
             diff: DiffEncoder::new(planes * led_count),
@@ -380,6 +386,7 @@ impl Bridge {
             trusted_vid_pid: None,
             bounded_test: BoundedTestState::default(),
             caps_lock_override: None,
+            ha_sink,
         }
     }
 
@@ -690,6 +697,7 @@ impl Bridge {
         self.mapper
             .set_default_mode(self.settings.lighting.dual_led);
         self.gate.user_authorised = self.settings.lighting.enabled;
+        self.ha_sink.update_config(self.settings.ha.clone());
 
         if source_changed {
             self.source = make_source(&self.settings);
@@ -1004,6 +1012,7 @@ impl Bridge {
                 &self.frame,
                 &self.model,
                 caps,
+                self.settings.lighting.color.lower_gain,
             ) {
                 Ok(pair) => {
                     let reports: Vec<Vec<u8>> = pair.into_iter().collect();
@@ -1096,6 +1105,7 @@ impl Bridge {
             write_permitted: self.gate.allows_realtime() || self.gate.allows_continuous_diff(),
             write_block_reason: self.gate.blocking_reason(),
             bounded_test: self.bounded_test.status(Instant::now()),
+            ha_status: self.ha_sink.status(),
         }
     }
 
@@ -1160,6 +1170,19 @@ impl Bridge {
         let process_started = Instant::now();
         self.processor.process(&mut self.frame);
         self.metrics.process_ms = process_started.elapsed().as_secs_f32() * 1e3;
+
+        // --- 3b. optional Home Assistant Mi Home sink (non-blocking) ------
+        if self.settings.ha.enabled {
+            let pixels = self.frame.pixels();
+            let upper_keys: Vec<[u8; 3]> = self
+                .model
+                .keys
+                .iter()
+                .filter_map(|k| k.led_upper.and_then(|led| pixels.get(led as usize).copied()))
+                .collect();
+            let rgb = crate::ha_sink::sample_zone_rgb(&upper_keys, &self.settings.ha.zone);
+            self.ha_sink.submit_rgb(rgb);
+        }
 
         // --- 4. publish the preview ---------------------------------------
         let preview_frame = self.frame.clone();

@@ -375,6 +375,10 @@ fn default_output_gain() -> f32 {
     1.0
 }
 
+fn default_lower_gain() -> f32 {
+    1.0
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ColorSettings {
@@ -392,6 +396,19 @@ pub struct ColorSettings {
     /// Awareness frames can still reach full 255 LED output.
     #[serde(default = "default_output_gain")]
     pub output_gain: f32,
+    /// Relative multiplier for the lower LED plane (0.0 to 2.0; 1.0 matches upper).
+    #[serde(default = "default_lower_gain")]
+    pub lower_gain: f32,
+    /// sRGB cutoff threshold (0 to 60; 0 disables). Pixels whose max channel is
+    /// at or below this value are forced to pure black `[0, 0, 0]` before any
+    /// saturation, dark boost, or output gain runs.
+    #[serde(default)]
+    pub black_floor: u8,
+    /// Low-chroma noise suppression (0 to 20; 0 disables). Pixels whose
+    /// `max - min` channel spread is at or below this value are collapsed to
+    /// neutral grey before saturation so compression tint is not amplified.
+    #[serde(default)]
+    pub denoise: u8,
     /// Hard ceiling on any channel after processing, 0 to 255.
     pub max_level: u8,
 }
@@ -405,6 +422,9 @@ impl Default for ColorSettings {
             dark_boost: 0.0,
             smoothing: 0.0,
             output_gain: 1.0,
+            lower_gain: 1.0,
+            black_floor: 0,
+            denoise: 0,
             max_level: 255,
         }
     }
@@ -418,6 +438,9 @@ impl ColorSettings {
             && (self.gamma - 1.0).abs() < f32::EPSILON
             && self.dark_boost <= 0.0
             && (self.output_gain - 1.0).abs() < f32::EPSILON
+            && (self.lower_gain - 1.0).abs() < f32::EPSILON
+            && self.black_floor == 0
+            && self.denoise == 0
             && self.max_level == 255
     }
 }
@@ -462,11 +485,44 @@ impl ColorProcessor {
         // Spatial-only path: no previous frame needed, so smoothing cannot lag.
         let smoothing = s.smoothing.clamp(0.0, 0.95);
 
+        let floor = s.black_floor.min(60);
+        let denoise = s.denoise.min(20);
+
         for (index, pixel) in frame.pixels.iter_mut().enumerate() {
+            // 0. black floor cutoff + soft linear remap, plus low-chroma denoise
+            let mut pr = pixel[0];
+            let mut pg = pixel[1];
+            let mut pb = pixel[2];
+            let hi = pr.max(pg).max(pb);
+            let lo = pr.min(pg).min(pb);
+            if floor > 0 {
+                if hi <= floor {
+                    pr = 0;
+                    pg = 0;
+                    pb = 0;
+                } else {
+                    let span = (255 - floor) as f32;
+                    let remap = |c: u8| -> u8 {
+                        ((c.saturating_sub(floor) as f32) * 255.0 / span)
+                            .round()
+                            .clamp(0.0, 255.0) as u8
+                    };
+                    pr = remap(pr);
+                    pg = remap(pg);
+                    pb = remap(pb);
+                }
+            }
+            if denoise > 0 && hi > 0 && hi.saturating_sub(lo) <= denoise {
+                let grey = ((pr as u16 + pg as u16 + pb as u16) / 3) as u8;
+                pr = grey;
+                pg = grey;
+                pb = grey;
+            }
+
             // 1. decode to linear light
-            let mut r = srgb_to_linear(pixel[0]);
-            let mut g = srgb_to_linear(pixel[1]);
-            let mut b = srgb_to_linear(pixel[2]);
+            let mut r = srgb_to_linear(pr);
+            let mut g = srgb_to_linear(pg);
+            let mut b = srgb_to_linear(pb);
 
             // 2. dark boost, in linear light, before saturation so it lifts
             //    chroma along with luma instead of washing colour out
@@ -1290,6 +1346,34 @@ mod tests {
         assert!(scheduler.is_due(later));
         assert!(!scheduler.is_due(later + Duration::from_micros(100)));
         assert_eq!(scheduler.stats().frames_due, 2);
+    }
+
+    #[test]
+    fn black_floor_and_denoise_kill_dark_compression_noise() {
+        let settings = ColorSettings {
+            brightness: 1.0,
+            saturation: 4.0,
+            gamma: 1.0,
+            dark_boost: 1.5,
+            smoothing: 0.0,
+            output_gain: 6.0,
+            lower_gain: 1.0,
+            black_floor: 20,
+            denoise: 6,
+            max_level: 255,
+        };
+        let mut proc = ColorProcessor::new(settings, 2);
+        let mut frame = Frame::new(1, 2);
+        // Pixel 0: video black noise <= 20 -> must stay completely black [0, 0, 0].
+        frame.set(0, 0, Rgb8::from_array([12, 16, 20]));
+        // Pixel 1: dark grey with slight cyan tint (spread 5 <= 6) -> neutral grey.
+        frame.set(0, 1, Rgb8::from_array([40, 42, 45]));
+        proc.process(&mut frame);
+
+        assert_eq!(frame.get(0, 0), Rgb8::BLACK, "black floor must crush noise");
+        let p1 = frame.get(0, 1);
+        assert_eq!(p1.r, p1.g, "denoise must remove tint before saturation");
+        assert_eq!(p1.g, p1.b, "denoise must remove tint before saturation");
     }
 }
 

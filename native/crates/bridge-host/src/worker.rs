@@ -431,6 +431,12 @@ impl Worker {
                     Err(message) => Response::Error { message },
                 }
             }
+            Request::HaFetchLights { url, token } => {
+                match bridge_core::ha_sink::fetch_color_lights(&url, &token) {
+                    Ok(lights) => Response::HaLights { lights },
+                    Err(message) => Response::Error { message },
+                }
+            }
             Request::SetSource { kind } => {
                 let mut settings = self.bridge.settings().clone();
                 match serde_json::from_value::<bridge_core::SourceKind>(serde_json::Value::String(

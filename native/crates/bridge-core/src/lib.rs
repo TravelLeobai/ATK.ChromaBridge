@@ -7,6 +7,7 @@ pub mod config;
 pub mod connection;
 pub mod driver_ipc;
 pub mod engine;
+pub mod ha_sink;
 pub mod ipc;
 pub mod output;
 pub mod rp2040_flash;
