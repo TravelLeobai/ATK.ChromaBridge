@@ -4,7 +4,17 @@
 
 不冒充 Razer 的 VID/PID，不改 Synapse，不改 `Devices.xml`/白名单，不注入 Synapse，不绕过驱动签名，不动宿主 HVCI / Secure Boot / testsigning。
 
-## 当前版本亮点（2026-12-20）
+## 当前版本亮点（2026-12-22）
+
+- **Home Assistant / 米家灯效联动（v0.3.0）**：
+  - 新增 **米家联动** 页，纯 std WebSocket 客户端直连 Home Assistant（HTTP/WS），按能力筛选 light.* 实体与分组（rgb / rgbw / rgbww / hs / xy）。
+  - 最新帧合并（transition: 0）+ 变化阈值，自动亮度（按处理后峰值发 1..255 动态亮度并归一回 gb_color），可选 	urn_off_on_black。
+  - 用 HA 注册表补全区域/平台信息，支持按房间/筛选一键全选；接管前快照每盏灯原状态，停止、禁用或关闭时自动还原。
+- **低光过滤**：lower_gain（0.0–2.0x，平衡上下灯位亮度）、lack_floor（0–60 截断后线性重映射）、denoise（0–20 低彩度折叠），抑制近黑画面的杂光。
+- **高刷与色彩增强**：120 FPS 目标帧率、sRGB 输出增益 0–6x、饱和度上限 4.0、纯黑熄灭（移除 dark_boost 0.02 底噪）、配置文件导出/导入。
+- **Velota 顶/底双平面输出**：按 led_upper / led_lower 读满 126 颗灯，移除写死黑灯槽，保留 Caps Lock 红色覆写；RP2040-Zero 一键烧写（设置 → 硬件调试与固件工具）。
+- **中文精简界面 + 4 步首次运行向导**：总览只留「一键核验并同步 / 暂停·恢复同步 / 停止并恢复原厂灯效」；虚拟驱动选项合并到一页；新增可重启的首次运行向导。
+- **Windows 安装包 ATK-Bridge-Setup-x64.exe（含 SHA256 校验文件）**。
 
 - **RP2040-Zero 免驱方案已实板打通**：
   - 无需在宿主机安装未签名的虚拟内核驱动，也无需关闭内存完整性（HVCI）。
@@ -68,3 +78,4 @@ python packaging\windows\build.py --nsis "E:\atk-pico\setup\nsis\makensis.exe" -
 - `docs/ANTIGRAVITY-ATK-Bridge.md` — 正式后台集成与 RP2040-Zero 联调交接规范
 - `firmware/ATK.UsbLampArray/README.md` — RP2040-Zero 固件构建、校验与首次烧录说明
 - `docs/C-line/Native-Relay-20261217.md` — 虚拟机 VHF 路线实验记录
+
